@@ -31,13 +31,13 @@ The Screen Time API (FamilyControls → DeviceActivity → ManagedSettings) is t
 
 ## Register your App ID (if not done)
 
-Bundle ID convention: `com.<your-domain>.aura` (host app). Reserve these for later extensions:
-- `com.<your-domain>.aura.keyboard` (custom keyboard)
-- `com.<your-domain>.aura.deviceactivity` (DeviceActivityMonitor extension)
-- `com.<your-domain>.aura.shieldconfig` (ShieldConfiguration extension)
-- `com.<your-domain>.aura.shieldaction` (ShieldAction extension)
+Bundle ID convention: `com.jasper.aura` (host app). Reserve these for later extensions:
+- `com.jasper.aura.keyboard` (custom keyboard)
+- `com.jasper.aura.deviceactivity` (DeviceActivityMonitor extension)
+- `com.jasper.aura.shieldconfig` (ShieldConfiguration extension)
+- `com.jasper.aura.shieldaction` (ShieldAction extension)
 
-Enable an **App Group**: `group.com.<your-domain>.aura` (shared keyboard↔app container — also needed for `flutter_secure_storage` Keychain Sharing).
+Enable an **App Group**: `group.com.jasper.aura` (shared keyboard↔app container — also needed for `flutter_secure_storage` Keychain Sharing).
 
 ---
 
@@ -46,7 +46,7 @@ Enable an **App Group**: `group.com.<your-domain>.aura` (shared keyboard↔app c
 Apple asks for a justification. Keep it factual, specific, and non-medical (decision #1: wellness-only). Tailor the bracketed parts.
 
 > **App name:** Aura
-> **Bundle ID:** com.[your-domain].aura
+> **Bundle ID:** com.jasper.aura
 >
 > **Description of Family Controls use:**
 > Aura is a wellness app that helps adults pause and reflect before sending text messages they may regret. The user configures, at onboarding, a small set of their own apps (for example, specific social or messaging apps) that they want temporarily restricted when they notice themselves escalating emotionally.
