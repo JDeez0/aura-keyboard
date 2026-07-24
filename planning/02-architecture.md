@@ -73,10 +73,8 @@ USER TYPES IN ANY APP
 - Can additionally host a **floating overlay** via `SYSTEM_ALERT_WINDOW` + `TYPE_APPLICATION_OVERLAY` (Android-only feature; iOS has no equivalent) for a richer pause screen. Gate behind the FGS below.
 
 **In-keyboard ML — the FAST tier (cross-platform core)**
-- A **tiny classifier**, not an LLM (~10–30 MB). **Two signal families (hurdle H2):**
-  - **Behavioral (primary):** typing speed, message length, cadence, time-of-day → the hypergraphia/escalation proxy. Less biased, more reliable.
-  - **Linguistic (secondary):** emotion-intensity from text (note: raw emotion-from-short-text is weak, F1 ≈ 0.31–0.46, and biased — AAVE misread as "angry" 2.5×; **bias-audit before ship, tune precision over recall**).
-  - Combine into a single escalation score. **Event-triggered sampling** (every few seconds / on length-threshold), not per-keystroke — battery (H5) and accuracy both favor batching.
+- A **tiny classifier**, not an LLM (~10–30 MB). **Primary signal = semantic content of what's typed** — the core product insight ("understands the content of what someone is typing"). The task is framed as **escalation / regret-risk in a message**, **not** generic emotion labeling (which is inaccurate and biased — see `06-classifier-design.md`). **Length is a contextual modulator** (the founder's "lengthy messages" problem), not the detection basis; behavioral cues modulate *when* to nudge, not *whether* content is escalating.
+- **Event-triggered sampling** (analyze the current message buffer on a timer / length-threshold), not per-keystroke — battery (H5) and accuracy both favor batching.
 - Runs in-process via **ONNX Runtime Mobile** or **LiteRT** (both support the constrained extension process; Core AI on iOS 27 is the Apple-native path).
 - **Ring buffer of last N characters / last M seconds; process → emit score → discard text.** No persistence in the keyboard (C7).
 

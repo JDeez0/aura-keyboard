@@ -32,7 +32,7 @@ The iOS re-scope has since been **exhaustively verified** across 9 alternative p
 6. **Deep-tier runtime = MLX (iOS-native); model = Phi-4-mini (Q4) to start, LFM2.5-8B-A1B as Phase-2 swap-in.** Chosen for smoothest development; the founder has a paid Apple Developer account and an iPhone 15 for testing. See [`planning/05-stack.md`](planning/05-stack.md).
 
 > **All strategic decisions are now locked.**
-> **Hurdles deep-dive (the genuine unknowns, researched July 2026):** [`research/hurdles-deep-dive.md`](research/hurdles-deep-dive.md). Two findings changed the plan: (1) the keyboard **must function without Full Access** (App Store rule → v1 now has a degraded offline mode), and (2) the classifier must be **behavioral-primary + bias-audited** (emotion-from-text is weak/biased).
+> **Hurdles deep-dive (the genuine unknowns, researched July 2026):** [`research/hurdles-deep-dive.md`](research/hurdles-deep-dive.md). Two findings changed the plan: (1) the keyboard **must function without Full Access** (App Store rule → v1 now has a degraded offline mode), and (2) content-classification must be **bias-audited** — but the fix for "emotion-from-text is biased" is to engineer around it, **not** to abandon semantic detection (content-understanding is the product). See `planning/06-classifier-design.md`.
 >
 > **▶ Status: Pre-flight (Phase 0) is scaffolded and ready to execute.** See [`pre-flight/README.md`](pre-flight/README.md) for the day-1 sequence. The two long-lead items (Family Controls entitlement — weeks of Apple review; FDA-lawyer consult) should be kicked off **now**, in parallel with the first feasibility spike on the iPhone 15.
 
@@ -55,7 +55,9 @@ aura/
 │   ├── 02-architecture.md          ← the buildable v1 architecture
 │   ├── 03-build-plan.md            ← phased, gated roadmap
 │   ├── 04-risk-register.md         ← what can kill us, ranked
-│   └── 05-stack.md                 ← finalized tech stack
+│   ├── 05-stack.md                 ← finalized tech stack
+│   ├── 06-classifier-design.md     ← content classifier (the core IP)
+│   └── 07-phase1-tasks.md          ← Phase-1 ticket backlog
 ├── research/                       ← research dumps (all sourced)
 ├── app-host/                       ← (Phase 1) Flutter host app + native keyboards
 ├── models/                         ← model files (gitignored; download-on-launch)

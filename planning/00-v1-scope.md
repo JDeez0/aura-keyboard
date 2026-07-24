@@ -14,7 +14,7 @@ Exactly five user-facing capabilities. Nothing else ships.
 
 0. **A functional offline keyboard (no Full Access required).** *App Store submission requirement (H1).* The keyboard must be genuinely useful with `Allow Full Access` OFF — real keys, a bundled autocorrect lexicon, the next-keyboard (globe) button, and a static reflection prompt. Content-analysis is layered on top only when the user opts in. Detect via `hasFullAccess`; **never hard-block typing.** [Apple — App Store Guidelines](https://developer.apple.com/app-store/review/guidelines/)
 
-1. **The keyboard detects escalation in real time (Full Access mode).** A tiny on-device classifier watches typing on a ring buffer, text never persisted. **Two signal families combined:** (a) **behavioral** — typing speed, length, cadence, time-of-day (the hypergraphia proxy; less biased, more reliable) and (b) **linguistic** — emotion-intensity from text. Behavioral signals are primary; linguistic is secondary. This combination is the sensor that nothing else on the market has.
+1. **The keyboard detects escalation in real time (Full Access mode).** A tiny on-device classifier reads the **semantic content** of what's being typed — the core product insight. **Primary signal = what the words actually say** (is this a heated / escalating / regret-prone message?). Behavioral cues (e.g. unusual length — relevant to the founder's "lengthy messages" problem) are a **secondary/contextual** input that modulates when to nudge, not the basis of detection. This content-awareness is the sensor that nothing else on the market has.
 
 2. **A real-time in-keyboard nudge.** When escalation crosses the user's threshold, the keyboard shows a reflect/pause card (a breath timer, a "you've been typing fast & intense for 90s — pause?" prompt). This is the core intervention — and it's the *only* real-time surface we own on iOS.
 
@@ -24,7 +24,7 @@ Exactly five user-facing capabilities. Nothing else ships.
 
 **That's it.** Settings/onboarding/insights exist only in service of those five. Insights (§B-6) is the one borderline item — kept minimal.
 
-> **Ship-blocker quality gate (from H2):** before launch, the classifier must be **bias-audited** across demographics (esp. AAVE). If any group triggers disproportionately, fix before ship — do not ship a wellness tool that misreads AAVE speakers as "angry." Tune **precision over recall**; every intervention is a user-dismissable nudge, never an auto-lock.
+> **Ship-blocker quality gate (from H2):** the content classifier must be **bias-audited** across demographics (esp. AAVE) before launch — but the fix for "emotion-from-text is biased" is to **engineer around the bias** (re-frame the task, curated data, debiasing, demographic-aware eval), **not** to abandon semantic detection. **Content-understanding is the product.** Tune **precision over recall**; every intervention is a user-dismissable nudge, never an auto-lock.
 
 ---
 
@@ -98,7 +98,7 @@ Default answer to "can we also add X in v1?" is **no, log it in §B and revisit 
 ## G. What "streamlined on the main use case" means in practice
 
 - The **keyboard has TWO modes**: a functional offline baseline (no Full Access — required by Apple) and the full content-aware mode (with Full Access). The offline mode is real typing, not a "please enable Full Access" wall.
-- The **classifier combines behavioral + linguistic signals**, with behavioral primary (less biased). It is **NOT** raw emotion classification — that's too inaccurate (F1 ≈ 0.31–0.46) and too biased (AAVE → "angry" 2.5×). Trained on escalation in personal-messaging contexts, not anger-vs-mania-vs-drunk. Bias-audited before ship.
+- The **classifier reads the semantic content** of what's being typed — that *is* the product. It does **not** do generic 27-way emotion labeling (that's inaccurate, GoEmotions F1≈0.46, and biased — AAVE → "angry" 2.5×). Instead the task is reframed as **"escalation / regret-risk in this message"**, a narrower, less-biased target, with length as a contextual modulator. Bias is addressed by design (task framing, curated data, debiasing, demographic eval) — not by retreating to typing-speed. See `planning/06-classifier-design.md`.
 - The **reflection prompts are ONE family**: "pause and notice what you're feeling" CBT-style. Not a general chatbot, not a prose editor, not a therapist.
 - The **onboarding asks for the minimum**: install keyboard → (optional) enable Full Access → Screen Time Access → pick ≤5 danger apps → set sensitivity. No 12-screen setup.
 - The **shielding is ONE mode**: time-bounded cooldown on pre-selected apps. Not per-app rules engines, not schedules, not categories.
