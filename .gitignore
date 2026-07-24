@@ -1,0 +1,58 @@
+# === Secrets & keys ===
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+AuthKey_*.p8
+**/GoogleService-Info.plist
+**/secrets.*
+.env
+.env.*
+!.env.example
+
+# === Apple / Xcode ===
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.swp
+.DS_Store
+build/
+DerivedData/
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# === Flutter / Dart ===
+**/flutter/ephemeral/
+**/flutter/.dart_tool/
+**/flutter/.packages
+**/flutter/.pub-cache/
+**/flutter/.pub/
+**/flutter/build/
+**/flutter/.flutter-plugins
+**/flutter/.flutter-plugins-dependencies
+**/flutter/ios/Pods/
+**/flutter/ios/.symlinks/
+**/flutter/android/.gradle/
+**/flutter/android/local.properties
+*.lock
+!pubspec.lock
+
+# === Models (large, download-on-first-launch — never commit) ===
+models/*.gguf
+models/*.mlmodel
+models/*.safetensors
+models/*.onnx
+models/*.tflite
+!models/.gitkeep
+!models/README.md
+
+# === Node (if any tooling) ===
+node_modules/
+
+# === Editor ===
+.vscode/
+.idea/
+*.swp
+*~
