@@ -53,7 +53,7 @@ Apple asks for a justification. Keep it factual, specific, and non-medical (deci
 >
 > We use the Screen Time API as follows:
 > - **FamilyControls / FamilyActivityPicker:** the user explicitly selects which of *their own* apps and categories to include. Aura never selects apps on the user's behalf.
-> - **DeviceActivity:** schedules a short, time-bounded cooldown window (1–3 minutes) that begins when the user chooses to pause.
+> - **DeviceActivity:** schedules a time-bounded cooldown window of **user-chosen length** (the user sets the duration per rule — from minutes up to a sane maximum) that begins when the user's self-defined trigger fires.
 > - **ManagedSettings:** applies a shield to the user's pre-selected apps only during that cooldown, then automatically clears it.
 > - **ShieldConfiguration / ShieldAction:** presents a custom, non-alarming shield UI with a supportive message and a way back to the host app.
 >

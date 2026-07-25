@@ -9,9 +9,9 @@ This folder is the working home for Aura. Start here.
 
 ## ⚠️ Read this first — the one-line v1
 
-> **Aura is an iOS keyboard that notices when you're typing something you'll regret, nudges you to pause in the moment, and gives you a private on-device reflection right after — keeping your dangerous apps at bay for a few minutes while you cool down.**
+> **Aura is a personalizable iOS keyboard that you train to your own patterns: you define what "escalating" means for *you*, which apps to lock, for how long, and what the on-device bot says to you when it steps in. When it notices you're typing something you'll regret, it pauses you — locks the apps you chose, for the duration you chose — and talks it through with you, explaining why it intervened. Everything is on-device; nothing you type ever leaves your phone.**
 
-If a feature doesn't serve that sentence, it's not v1. **The definitive scope — what's IN, what's OUT, and the anti-goals — is [`planning/00-v1-scope.md`](planning/00-v1-scope.md). Read it before building anything.** Default answer to "can we also add X in v1?" is *no, log it and revisit post-launch.*
+The core differentiator is **personalization**: Aura isn't a one-size-fits-all blocker — it's a tool you configure to *your* triggers, *your* apps, *your* cooldowns, and *your* voice. If a feature doesn't serve *that*, it's not v1. **The definitive scope — what's IN, what's OUT, and the anti-goals — is [`planning/00-v1-scope.md`](planning/00-v1-scope.md). Read it before building anything.** Default answer to "can we also add X in v1?" is *no, log it and revisit post-launch.*
 
 ---
 

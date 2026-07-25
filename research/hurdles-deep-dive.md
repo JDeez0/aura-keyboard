@@ -59,9 +59,9 @@
 1. **Native SwiftUI reflection screen** — build *just* the reflection flow in Swift with `mlx-swift` directly, skip Flutter for that one screen. Keeps MLX on its best-supported path (native Swift, WWDC-2025-blessed). [WWDC25 — LLMs on Apple Silicon with MLX](https://developer.apple.com/videos/play/wwdc2025/298/)
 2. **llama.cpp via FFI** — the mature, well-trodden Flutter path (the `Flutter-On-device-LLM` reference pattern), at the cost of less Apple-specific optimization.
 
-**Recommendation:** start with `lib_mlx`, but treat the deep-LLM reflection as a **Phase-2** feature (it's not in v1's four core capabilities until the user opts to pause). Phase 1 = keyboard + classifier + reflect card (no deep LLM needed). By Phase 2 you'll know if `lib_mlx` is production-ready or whether to fall back to native-SwiftUI or llama.cpp. **This sequencing already de-risks it.**
+**Recommendation:** start with `lib_mlx`, but resolve the binding choice **early** (Phase-1 ticket B1) because the conversational bot is now **v1 critical path** (scope §A-3) — the bot that explains its interventions *is* the v1 experience, so the deep LLM can't be deferred. If `lib_mlx` isn't production-ready at B1, fall back immediately to (a) native SwiftUI bot screen using `mlx-swift` directly (the WWDC-2025-blessed path), or (b) llama.cpp FFI. **This is no longer a "we'll deal with it later" — it's on the front of the schedule.** Escalates this hurdle from 🟠 to effectively 🔴-adjacent for v1 timeline.
 
-**Net effect:** low risk *because the deep LLM is Phase 2*. Keep options open; don't commit the host-app architecture to a single MLX binding until Phase 2.
+**Net effect (updated 2026-07-24):** the deep LLM moved from Phase 2 to v1 (conversational bot requirement). `lib_mlx` risk is now critical-path; B1 is an early go/no-go decision point with proven fallbacks.
 
 ---
 
@@ -140,7 +140,7 @@ Severity
 
 1. **NEW v1 scope item (H1):** a **degraded offline keyboard mode** (functional typing without Full Access) is now *required for App Store submission*. Add to `00-v1-scope.md` §A and `02-architecture.md` §2.1.
 2. **Classifier redesign (H2):** behavioral signals (typing speed/length/cadence) must be a first-class part of the trigger, not just text emotion. Bias-audit is a ship-blocker. Add to `00-v1-scope.md` §A-1 and `03-build-plan.md` Phase 1 gate.
-3. **Deep-LLM timing reaffirmed (H3):** MLX reflection stays Phase 2; keep `lib_mlx`/native-SwiftUI/llama.cpp options open. No change to `03-build-plan.md` (already Phase 2).
+3. **Deep-LLM timing ESCALATED (H3):** the conversational bot is now **v1** (scope §A-3), not Phase 2. MLX integration is critical-path; B1 is an early go/no-go with fallbacks (native SwiftUI + `mlx-swift`, or llama.cpp FFI). `07-phase1-tasks.md` Epic 5 added.
 4. **Battery pattern (H5):** event-triggered sampling is a Phase-1 implementation requirement. Add to `05-stack.md` §2.
 5. **Pre-flight spike reaffirmed (H4):** the keyboard-memory spike is the right first action — it surfaces the build gotchas cheaply.
 

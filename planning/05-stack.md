@@ -3,7 +3,7 @@
 **Status:** Locked 2026-07-24. Reflects all six founder decisions. iOS-first v1; Android in Phase 3.
 **Context docs:** [`02-architecture.md`](02-architecture.md) (architecture), [`research/ios-rescope-investigation.md`](../research/ios-rescope-investigation.md) (iOS constraints), [`research/litert-and-small-llm-benchmarks.md`](../research/litert-and-small-llm-benchmarks.md) (runtime/benchmark notes).
 
-> **One-line summary:** Native iOS keyboard (Swift + KeyboardKit) running a tiny on-device classifier → Flutter host app running a Q4 small LLM via **MLX** → Screen Time for delayed (1–3 min) app shielding → signal-only cloud (Twilio). **Raw text never leaves the device.**
+> **One-line summary:** Native iOS keyboard (Swift + KeyboardKit) running a tiny on-device classifier → Flutter host app running a Q4 small LLM via **MLX** (the conversational bot that explains its interventions) → Screen Time for user-customizable app shielding (minutes → capped days) → signal-only cloud (Twilio). **Raw text never leaves the device.**
 
 ---
 
@@ -55,7 +55,7 @@ This split is **mandatory**, not optional — a 360M+ model blows the keyboard m
 
 ### 5. App restriction layer (iOS) — **Screen Time suite**
 - **FamilyControls** (entitlement required — request early via paid dev account) → `FamilyActivityPicker` for the user to **pre-select** danger apps at onboarding.
-- **DeviceActivity** + **`DeviceActivityMonitor` extension** → apply/lift shields on the **delayed 1–3 min** trigger (the "one sec" model). This is the realistic Aura loop.
+- **DeviceActivity** + **`DeviceActivityMonitor` extension** → apply/lift shields on a **user-customizable duration per rule** (minutes → a sane max cap, with critical apps exempt). The "delayed shield" pattern (proven by competitors like *one sec*) is the model; Aura extends it to user-chosen windows.
 - **ManagedSettings** → applies the shield.
 - **ShieldConfiguration** + **ShieldAction** extensions → custom blocking UI.
 - **Hard limit:** shields apply to the **pre-selected set**, not dynamically to "whatever they opened." Real-time content cannot trigger a shield on a new app. (See the investigation doc.)

@@ -3,7 +3,7 @@
 **Goal:** prove the **only production-legal iOS app-blocking primitive** works the way we need:
 1. ✅ `FamilyActivityPicker` lets the user pick their own apps.
 2. ✅ `ManagedSettings` applies a **shield** to those apps.
-3. ✅ `DeviceActivity` + `DeviceActivityMonitor` can apply the shield on a **time-bounded cooldown** and **lift it automatically** after N minutes (the "one sec" delayed-intervention model).
+3. ✅ `DeviceActivity` + `DeviceActivityMonitor` can apply the shield on a **time-bounded cooldown** and **lift it automatically** after a user-chosen duration (minutes → a capped max; this proves the mechanism, including for long multi-hour windows).
 4. ✅ `ShieldConfiguration` shows our custom shield UI.
 5. ✅ The whole thing is **user-overridable** from Settings (by design — verify, don't fight it).
 

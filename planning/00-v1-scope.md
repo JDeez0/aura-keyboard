@@ -16,21 +16,23 @@ Locked decisions behind this scope: wellness-only · iOS-first · one brand · o
 
 ## A. IN v1 (the whole product)
 
-Exactly five user-facing capabilities. Nothing else ships.
+Six user-facing capabilities. Nothing else ships. **The throughline is personalization** — the user configures their own triggers, apps, durations, and what the bot says. Aura is not a one-size-fits-all blocker; it's a tool shaped to the individual.
 
 0. **A functional offline keyboard (no Full Access required).** *App Store submission requirement (H1).* The keyboard must be genuinely useful with `Allow Full Access` OFF — real keys, a bundled autocorrect lexicon, the next-keyboard (globe) button, and a static reflection prompt. Content-analysis is layered on top only when the user opts in. Detect via `hasFullAccess`; **never hard-block typing.** [Apple — App Store Guidelines](https://developer.apple.com/app-store/review/guidelines/)
 
-1. **The keyboard detects escalation in real time (Full Access mode).** A tiny on-device classifier reads the **semantic content** of what's being typed — the core product insight. **Primary signal = what the words actually say** (is this a heated / escalating / regret-prone message?). Behavioral cues (e.g. unusual length — relevant to the founder's "lengthy messages" problem) are a **secondary/contextual** input that modulates when to nudge, not the basis of detection. This content-awareness is the sensor that nothing else on the market has.
+1. **The keyboard detects escalation in real time (Full Access mode) — by user-defined rules.** A tiny on-device classifier reads the **semantic content** of what's being typed — the core product insight. **Primary signal = what the words actually say** (is this a heated / escalating / regret-prone message?). Behavioral cues (e.g. unusual length — relevant to the founder's "lengthy messages" problem) are a **secondary/contextual** input that modulates when to nudge, not the basis of detection. **Crucially, the user defines what "escalating" means for *them*** — custom trigger rules, not just a sensitivity slider on Aura's classifier. This content-awareness + per-user rules is the sensor nothing else on the market has.
 
-2. **A real-time in-keyboard nudge.** When escalation crosses the user's threshold, the keyboard shows a reflect/pause card (a breath timer, a "This is getting intense — pause for a breath?" prompt). This is the core intervention — and it's the *only* real-time surface we own on iOS.
+2. **A real-time in-keyboard nudge.** When a trigger fires, the keyboard shows a reflect/pause card (breath timer + a prompt **the user wrote or customized**). This is the *only* real-time surface we own on iOS.
 
-3. **A short on-device reflection.** When the user chooses to pause, the host app (Phi-4-mini via MLX) generates a brief, private, CBT-flavored reflection prompt from the *derived signal* (not stored text). User can journal a response if they want. This is the paid-tier value. *(Phase 2 — not required for the Phase-1 MVP keyboard.)*
+3. **A conversational on-device bot that explains its intervention.** *(Now in v1 — was Phase 2.)* When the user is paused/locked, the host app's on-device LLM (Phi-4-mini via MLX) carries a **back-and-forth conversation** — not a one-shot prompt. The bot **explains why it locked the user's apps** (referencing the trigger and the user's own pre-configured rules), talks it through with them, and references their past reflections over time. Input to the LLM is the *derived signal* + the user's own goal text, never stored typed text. **This is the heart of the v1 experience**, which means the MLX integration is on the critical path from day one (see `02-architecture.md` §4, `04-risk-register.md` H3).
 
-4. **Delayed app shielding (optional, user-configured).** Via Screen Time, the user pre-selects their danger apps at onboarding; on escalation, those apps get shielded for a cooldown window (1–3 min, the "one sec" model). *Pre-selected apps only; not real-time; user-overridable by design.*
+4. **User-customizable app shielding via Screen Time.** The user pre-selects their danger apps and sets **per-rule lockout durations — fully their choice, from minutes to days**, with a **sane cap and critical-app exemptions** (Phone, Maps, emergency services, and a user-editable list are exempt by default so a bad day can't lock someone out of essentials). On a trigger, the chosen apps get shielded for the user-chosen window. *Pre-selected apps only; not real-time; user-overridable by design.*
 
-**That's it.** Settings/onboarding/insights exist only in service of those five. Insights (§B-6) is the one borderline item — kept minimal.
+5. **The bot learns the user over time.** The conversation references past reflections and the user's stated goals; the personalization deepens with use. (Storage is derived signals + the user's own goal/rule text only — never raw typed messages.)
 
-> **Ship-blocker quality gate (from H2):** the content classifier must be **bias-audited** across demographics (esp. AAVE) before launch — but the fix for "emotion-from-text is biased" is to **engineer around the bias** (re-frame the task, curated data, debiasing, demographic-aware eval), **not** to abandon semantic detection. **Content-understanding is the product.** Tune **precision over recall**; every intervention is a user-dismissable nudge, never an auto-lock.
+**That's it.** Settings/onboarding/insights exist only in service of those six. Insights (§B-6) is the one borderline item — kept minimal.
+
+> **Ship-blocker quality gate (from H2):** the content classifier must be **bias-audited** across demographics (esp. AAVE) before launch — but the fix for "emotion-from-text is biased" is to **engineer around the bias** (re-frame the task, curated data, debiasing, demographic-aware eval), **not** to abandon semantic detection. **Content-understanding is the product.** Tune **precision over recall**; every intervention is a user-dismissable nudge, never an unexplained auto-lock (the bot always explains).
 
 ---
 
@@ -75,7 +77,7 @@ These are more important than the IN list — they're the failure modes.
 
 ## D. The one-line v1 (the elevator pitch we build to)
 
-> **Aura is an iOS keyboard that notices when you're typing something you'll regret, nudges you to pause in the moment, and gives you a private on-device reflection right after — keeping your dangerous apps at bay for a few minutes while you cool down.**
+> **Aura is a personalizable iOS keyboard that you train to your own patterns: you define what "escalating" means for you, which apps to lock, for how long, and what the on-device bot says when it steps in. When it notices you're typing something you'll regret, it locks the apps you chose for the duration you chose — and talks it through with you, explaining why. Everything is on-device; nothing you type ever leaves your phone.**
 
 If a proposed feature doesn't serve *that sentence*, it's not v1.
 
@@ -108,9 +110,10 @@ Default answer to "can we also add X in v1?" is **no, log it in §B and revisit 
 
 - The **keyboard has TWO modes**: a functional offline baseline (no Full Access — required by Apple) and the full content-aware mode (with Full Access). The offline mode is real typing, not a "please enable Full Access" wall.
 - The **classifier reads the semantic content** of what's being typed — that *is* the product. It does **not** do generic 27-way emotion labeling (that's inaccurate, GoEmotions F1≈0.46, and biased — AAVE → "angry" 2.5×). Instead the task is reframed as **"escalation / regret-risk in this message"**, a narrower, less-biased target, with length as a contextual modulator. Bias is addressed by design (task framing, curated data, debiasing, demographic eval) — not by retreating to typing-speed. See `planning/06-classifier-design.md`.
-- The **reflection prompts are ONE family**: "pause and notice what you're feeling" CBT-style. Not a general chatbot, not a prose editor, not a therapist.
-- The **onboarding asks for the minimum**: install keyboard → (optional) enable Full Access → Screen Time Access → pick ≤5 danger apps → set sensitivity. No 12-screen setup.
-- The **shielding is ONE mode**: time-bounded cooldown on pre-selected apps. Not per-app rules engines, not schedules, not categories.
+- The **intervention is conversational and personalized**: the bot explains *why* it locked your apps (per your rules), talks it through, and remembers your past reflections. Not a one-shot prompt, not a general chatbot, not a therapist, not a prose editor.
+- The **personalization is the point**: the user defines their triggers, picks their apps, sets per-rule durations (minutes → capped-at-days), and shapes what the bot says. This is the core differentiator, not a settings menu.
+- The **onboarding teaches the personalization model**: install keyboard → enable Full Access → Screen Time Access → set up your first custom rule (trigger + apps + duration + bot message) → refine over time. Not a wall of toggles.
+- The **shielding is user-shaped**: per-rule apps + per-rule durations, with critical apps (Phone/Maps/emergency) exempt by default and a sane max cap. Not a fixed "1–3 min" cooldown.
 - The **brand is ONE voice**: calm, private, adult, non-clinical. Not playful, not clinical.
 
 Everything else is a Phase 5+ conversation.

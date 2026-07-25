@@ -38,29 +38,39 @@
 *Proven feasible by spike-2.*
 
 - **R1 · FamilyControls auth + picker.** `requestAuthorization(for: .individual)`; `FamilyActivityPicker` for pre-selected apps. **AC:** user picks own apps; tokens stored in App Group.
-- **R2 · Delayed shield apply/lift.** `DeviceActivityMonitor` extension applies `ManagedSettingsStore` shield on escalation signal; auto-lifts after 1–3 min cooldown. **AC:** shield applies within ~2 s; lifts reliably from background (the spike-2 critical test).
+- **R2 · User-customizable shield apply/lift.** `DeviceActivityMonitor` extension applies `ManagedSettingsStore` shield on a trigger, for the **per-rule user-chosen duration** (minutes → capped max; critical apps exempt by default), then auto-lifts. **AC:** shield applies within ~2 s; lifts reliably from background even for long (multi-hour) windows (the spike-2 critical test); user can override via Settings.
 - **R3 · Custom shield UI.** `ShieldConfiguration` + `ShieldAction` — calm copy, "Open Aura" button. **AC:** matches `docs/claims-language.md` 🟢; non-alarming.
 
+## Epic 5 — Conversational bot (the heart of v1 — CRITICAL PATH)
+*Why critical path: the bot that explains its intervention IS the v1 experience (scope §A-3). The MLX/lib_mlx integration (hurdle H3) is therefore on the front of the schedule, not deferred.*
+
+- **B1 · MLX runtime integration.** Get Phi-4-mini (Q4) running on-device in the host app via MLX. Start with `lib_mlx`; if it's not production-ready (H3), fall back to (a) native SwiftUI reflection screen using `mlx-swift` directly, or (b) llama.cpp FFI. **AC:** model loads, generates text, runs in a long-lived isolate; benchmarked tokens/sec on iPhone 15. *Decision point: pick the binding by end of this ticket.*
+- **B2 · Conversation surface.** SwiftUI chat UI in the host app: user can converse back-and-forth with the bot during a pause/lockout. **AC:** streaming responses; works offline; no typed-message text fed to the LLM (only the derived signal + user's own goal/rule text).
+- **B3 · "Explain why" grounding.** The bot's opening message explains *why* it intervened: references the trigger that fired + the user's own pre-configured rule (apps, duration, custom message). **AC:** explanation is accurate to the rule, uses the user's own words where set; copy is 🟢 per claims guide.
+- **B4 · Learns over time.** The conversation references past reflections and the user's stated goals (stored as derived signals + user goal text, never raw messages). **AC:** bot recalls a prior reflection in a follow-up; storage honors privacy posture.
+- **B5 · Bot-message customization.** User can edit the bot's tone/opening message per rule. **AC:** changes reflected next trigger; no medical/clinical phrasing allowed (claims gate).
+
 ## Epic 6 — Notifications + comms
-- **N1 · Local + Time Sensitive notifications.** Escalation → notification with CBT-style copy. **AC:** respects Focus where appropriate; copy is 🟢 per claims guide.
-- **N2 · (Optional) Twilio SMS.** Signal-only payload to user's own number or accountability partner. **AC:** unit test rejects free-text payloads; consent flow; Twilio templates approved.
+- **N1 · Local + Time Sensitive notifications.** Escalation → notification that links into the bot conversation. **AC:** respects Focus where appropriate; copy is 🟢 per claims guide.
+- **N2 · (Optional) Twilio SMS.** Signal-only payload to user's own number (accountability partner is v2). **AC:** unit test rejects free-text payloads; consent flow; Twilio templates approved.
 
 ## Epic 7 — Hardening + submission readiness
-- **Q1 · Privacy enforcement audit.** Grep/code-audit: ring buffer is the only text holder; classifier output struct is text-free; crash reporter scrubbed; network egress audit. **AC:** checklist in `pre-flight/03` all green.
-- **Q2 · Battery pass.** Event-triggered inference; Low Power mode respected; measure daily drain (target <5% — well under Grammarly's 3–11%). **AC:** `notes/battery-results.md`.
-- **Q3 · a11y pass.** VoiceOver/TalkBack-equivalent (iOS only now); keyboard + host app. **AC:** navigable with VoiceOver. *(2026 store mandate.)*
-- **Q4 · Internal mock App Review.** Walk the submission: Full Access copy, Screen Time justification, privacy label, claims language (post-lawyer). **AC:** no 🟴/🔴 claims; label matches reality.
+- **Q1 · Privacy enforcement audit.** Grep/code-audit: ring buffer is the only text holder; classifier output struct is text-free; LLM input is derived-signal + user-goal-text only (never buffer contents); crash reporter scrubbed; network egress audit. **AC:** checklist in `pre-flight/03` all green.
+- **Q2 · Battery pass.** Event-triggered classifier inference; LLM only on explicit user action (pause); Low Power mode respected; measure daily drain (target <5%). **AC:** `notes/battery-results.md`.
+- **Q3 · a11y pass.** VoiceOver; keyboard + host app + bot conversation. **AC:** fully navigable with VoiceOver. *(2026 store mandate.)*
+- **Q4 · Internal mock App Review.** Walk the submission: Full Access copy, Screen Time justification, privacy label, claims language (post-lawyer), bot copy review. **AC:** no 🟴/🔴 claims; label matches reality.
 - **Q5 · TestFlight beta.** 5–10 users incl. founder, 2 weeks. **AC:** Phase-1 gate criteria met (`03-build-plan.md`).
 
 ---
 
 ## Phase 1 gate (definition of done)
-- [ ] Epics 1,2,3,4 complete (the core keyboard+classifier+app loop works without blocking/restriction)
-- [ ] Epic 5 complete (entitlement granted) — or explicitly cut to "nudge+notification only" if entitlement delayed
+- [ ] Epics 1–4 complete (keyboard + content classifier + signals + Screen Time shielding all work)
+- [ ] Epic 5 complete (conversational bot explains interventions, runs on-device) — **no longer deferrable**
+- [ ] Epic 5 entitlement granted (Screen Time) — or explicitly cut to "nudge+notification+bot only" if delayed
 - [ ] Bias audit passed (C3)
-- [ ] Privacy audit passed (Q1)
+- [ ] Privacy audit passed (Q1) — incl. LLM-input audit
 - [ ] 2-week TestFlight beta with acceptable precision in real use
 - [ ] Mock review clean
 
 ## Explicitly NOT in Phase 1 (per `00-v1-scope.md` §B)
-Deep LLM reflection (Phase 2) · Android (Phase 3) · any deferred use case · cloud text inference (never) · games/emoji · second brand.
+Android (Phase 3) · accountability partner (v2) · any deferred use case · cloud text inference (never) · games/emoji · second brand.
