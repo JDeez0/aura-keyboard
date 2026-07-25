@@ -56,3 +56,6 @@ node_modules/
 .idea/
 *.swp
 *~
+__pycache__/
+*.pyc
+.venv/
