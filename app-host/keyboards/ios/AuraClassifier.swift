@@ -18,28 +18,57 @@
 //
 
 import Foundation
+import OSLog
 
-enum AuraClass: String, CaseIterable {
+// MARK: - Signal structure (matches AuraKeyboardController)
+
+struct AuraSignal: Codable {
+    let timestamp: Date
+    let escalationScore: Double      // 0.0 ... 1.0 (combined from classes)
+    let ruleID: String               // which rule/version produced this
+    let appBundleID: String?         // where the user is typing, if visible
+    let messageLengthSnapshot: Int   // chars in buffer at sample time (context, not content)
+}
+
+// MARK: - Classification result
+
+private enum AuraClass: String, CaseIterable {
     case neutral
     case escalating
     case highRegretRisk = "high_regret_risk"
 }
 
-struct AuraSignal {
+private struct ClassificationResult {
     let predictedClass: AuraClass
     let confidence: Double  // normalized 0-1, max posterior probability
-    let logScores: [AuraClass: Double]  // raw log probabilities
+    let classProbs: [AuraClass: Double]  // normalized probabilities
 }
 
-class AuraClassifier {
-    // MARK: - Model data
+// MARK: - Classifier protocol (matches AuraKeyboardController)
+
+protocol EscalationDetecting {
+    func score(text: String) -> Double   // 0.0 ... 1.0
+}
+
+// MARK: - Main classifier
+
+class AuraClassifier: EscalationDetecting {
     
+    private let log = OSLog(subsystem: "com.jasper.aura.keyboard", category: "classifier")
+    
+    // Model data
     private var classPriors: [AuraClass: Double] = [:]
     private var featureLogProbs: [String: [AuraClass: Double]] = [:]
     private var featureCount: Int = 0
     
-    // MARK: - Feature extraction config
+    // Score weights for converting classes to 0-1 score
+    private let classWeights: [AuraClass: Double] = [
+        .neutral: 0.0,
+        .escalating: 0.6,
+        .highRegretRisk: 1.0
+    ]
     
+    // Feature extraction config
     private let wordNGramSizes = [1, 2]  // unigrams + bigrams
     private let charNGramSizes = [2, 3]  // 2-char + 3-char n-grams
     private let maxWordNGrams = 200      // cap to keep keyboard fast
@@ -48,11 +77,11 @@ class AuraClassifier {
     // MARK: - Initialization
     
     /// Load model from JSON file in bundle
-    /// - Parameter bundle: Bundle containing the model file (use Bundle.main for host app, Bundle(for:) for extension)
     convenience init?(bundle: Bundle = Bundle.main) {
         guard let modelURL = bundle.url(forResource: "nb_v0", withExtension: "json"),
               let data = try? Data(contentsOf: modelURL),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            os_log("Model file not found or invalid in bundle", log: log, type: .error)
             return nil
         }
         self.init(json: json)
@@ -62,6 +91,7 @@ class AuraClassifier {
     init?(json: [String: Any]) {
         // Parse class priors
         guard let priorsJSON = json["class_priors"] as? [String: Double] else {
+            os_log("Missing class_priors in model JSON", log: log, type: .error)
             return nil
         }
         
@@ -73,11 +103,13 @@ class AuraClassifier {
         
         // Must have all three classes
         guard classPriors.count == AuraClass.allCases.count else {
+            os_log("Incomplete class priors: %{public}@", log: log, type: .error, String(classPriors.count))
             return nil
         }
         
         // Parse feature log probabilities
         guard let featuresJSON = json["feature_log_probs"] as? [String: [String: Double]] else {
+            os_log("Missing feature_log_probs in model JSON", log: log, type: .error)
             return nil
         }
         
@@ -98,13 +130,15 @@ class AuraClassifier {
         
         // Must have at least some features
         guard !featureLogProbs.isEmpty else {
+            os_log("No features loaded from model", log: log, type: .error)
             return nil
         }
+        
+        os_log("Classifier loaded: %{public}d features", log: log, type: .info, featureLogProbs.count)
     }
     
     // MARK: - Feature extraction
     
-    /// Extract features from input text
     private func extractFeatures(from text: String) -> Set<String> {
         var features = Set<String>()
         let normalized = text.lowercased()
@@ -118,21 +152,27 @@ class AuraClassifier {
         // Word unigrams + bigrams
         for n in wordNGramSizes {
             for i in 0...(max(0, words.count - n)) {
-                let gram = words[i..<min(i + n, words.count)].joined(separator: "_")
-                if !gram.isEmpty {
-                    features.insert("w_\(gram)")
+                let endIdx = min(i + n, words.count)
+                if endIdx > i {
+                    let gram = words[i..<endIdx].joined(separator: "_")
+                    if !gram.isEmpty {
+                        features.insert("w_\(gram)")
+                    }
                 }
             }
         }
         
         // Character n-grams (within words)
         for word in words.prefix(20) {  // limit to avoid too many features
+            let chars = Array(word)
             for n in charNGramSizes {
-                let chars = Array(word)
                 for i in 0...(max(0, chars.count - n)) {
-                    let gram = String(chars[i..<min(i + n, chars.count)])
-                    if gram.count == n {
-                        features.insert("c_\(gram)")
+                    let endIdx = min(i + n, chars.count)
+                    if endIdx > i && endIdx <= chars.count {
+                        let gram = String(chars[i..<endIdx])
+                        if gram.count == n {
+                            features.insert("c_\(gram)")
+                        }
                     }
                 }
             }
@@ -148,14 +188,13 @@ class AuraClassifier {
     
     // MARK: - Inference
     
-    /// Classify text and return signal
-    func classify(_ text: String) -> AuraSignal? {
+    private func classify(_ text: String) -> ClassificationResult? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             // Empty text -> neutral
-            return AuraSignal(
+            return ClassificationResult(
                 predictedClass: .neutral,
                 confidence: 1.0,
-                logScores: [.neutral: 0.0, .escalating: -Double.infinity, .highRegretRisk: -Double.infinity]
+                classProbs: [.neutral: 1.0, .escalating: 0.0, .highRegretRisk: 0.0]
             )
         }
         
@@ -184,90 +223,101 @@ class AuraClassifier {
         }
         
         // Find predicted class (max log score)
-        guard let predictedClass = logScores.max(by: { $0.value < $1.value })?.key else {
+        guard let (predictedClass, maxLogScore) = logScores.max(by: { $0.value < $1.value }) else {
             return nil
         }
         
-        // Convert log scores to probabilities for confidence
-        let maxLogScore = logScores[predictedClass] ?? 0.0
+        // Convert log scores to probabilities for confidence (log-sum-exp trick)
         var sumExp = 0.0
         for (_, score) in logScores {
-            sumExp += exp(score - maxLogScore)  // log-sum-exp trick for numerical stability
+            sumExp += exp(score - maxLogScore)
         }
         
-        let confidence = exp(logScores[predictedClass]! - maxLogScore) / sumExp
+        var classProbs: [AuraClass: Double] = [:]
+        for (cls, score) in logScores {
+            classProbs[cls] = exp(score - maxLogScore) / sumExp
+        }
         
-        return AuraSignal(
+        let confidence = classProbs[predictedClass] ?? 0.0
+        
+        return ClassificationResult(
             predictedClass: predictedClass,
             confidence: confidence,
-            logScores: logScores
+            classProbs: classProbs
         )
+    }
+    
+    // MARK: - EscalationDetecting conformance
+    
+    func score(text: String) -> Double {
+        guard let result = classify(text) else {
+            return 0.0
+        }
+        
+        // Weighted score: sum of (class_probability * class_weight)
+        let weightedScore = AuraClass.allCases.reduce(0.0) { sum, cls in
+            sum + (result.classProbs[cls] ?? 0.0) * (classWeights[cls] ?? 0.0)
+        }
+        
+        // Confidence modulates: lower confidence -> slightly lower score
+        let confidenceModulated = weightedScore * (0.7 + 0.3 * result.confidence)
+        
+        return min(1.0, max(0.0, confidenceModulated))
     }
     
     // MARK: - Utilities
     
-    /// Check if signal indicates intervention needed
-    func needsIntervention(_ signal: AuraSignal, threshold: Double = 0.6) -> Bool {
-        // High-regret-risk always triggers
-        if signal.predictedClass == .highRegretRisk && signal.confidence >= 0.5 {
-            return true
+    /// Get full classification details (for debugging/analytics)
+    func classifyDetails(_ text: String) -> (class: String, confidence: Double, score: Double)? {
+        guard let result = classify(text) else {
+            return nil
         }
-        // Escalating triggers at threshold
-        if signal.predictedClass == .escalating && signal.confidence >= threshold {
-            return true
-        }
-        return false
+        return (
+            class: result.predictedClass.rawValue,
+            confidence: result.confidence,
+            score: score(text: text)
+        )
     }
 }
 
 // MARK: - Stub classifier (fallback when model not loaded)
 
-class StubClassifier: AuraClassifier {
-    override init?(json: [String: Any]) {
-        // Stub: don't call super, just return nil in production
-        super.init(json: [:])
-    }
+struct StubClassifier: EscalationDetecting {
     
-    override func classify(_ text: String) -> AuraSignal? {
-        // Stub classifier: rule-based fallback
+    private let highRiskPatterns = [
+        "never forgive", "hate you forever", "wish you were dead",
+        "done with you", "never speak to you again", "ruined everything",
+        "i wish", "you deserve", "i hate you", "you're the worst"
+    ]
+    
+    private let escalatingPatterns = [
+        "you always", "you never", "i can't believe", "seriously",
+        "what is wrong with", "why do you always", "i'm so done",
+        "every time", "why can't you", "i'm tired of"
+    ]
+    
+    func score(text: String) -> Double {
         let lowercased = text.lowercased()
+        var score = 0.0
         
-        // Check for obvious high-regret-risk patterns
-        let highRiskPatterns = [
-            "never forgive", "hate you forever", "wish you were dead",
-            "done with you", "never speak to you again", "ruined everything"
-        ]
-        
-        let escalatingPatterns = [
-            "you always", "you never", "i can't believe", "seriously",
-            "what is wrong with", "why do you always", "i'm so done"
-        ]
-        
+        // Check high-regret-risk patterns
         for pattern in highRiskPatterns {
             if lowercased.contains(pattern) {
-                return AuraSignal(
-                    predictedClass: .highRegretRisk,
-                    confidence: 0.8,
-                    logScores: [.neutral: -2.0, .escalating: -1.0, .highRegretRisk: 0.0]
-                )
+                score = max(score, 0.85)
+                break
             }
         }
         
-        for pattern in escalatingPatterns {
-            if lowercased.contains(pattern) {
-                return AuraSignal(
-                    predictedClass: .escalating,
-                    confidence: 0.7,
-                    logScores: [.neutral: -1.5, .escalating: 0.0, .highRegretRisk: -2.0]
-                )
-            }
+        // Check escalating patterns
+        if score < 0.7 {
+            let escalatingCount = escalatingPatterns.filter { lowercased.contains($0) }.count
+            score = max(score, Double(escalatingCount) * 0.2)
         }
         
-        // Default to neutral
-        return AuraSignal(
-            predictedClass: .neutral,
-            confidence: 0.9,
-            logScores: [.neutral: 0.0, .escalating: -2.0, .highRegretRisk: -3.0]
-        )
+        // Length heuristic (longer messages -> slightly higher baseline)
+        let lengthBonus = min(Double(text.count) / 1000.0, 0.15)
+        score += lengthBonus
+        
+        return min(1.0, score)
     }
 }

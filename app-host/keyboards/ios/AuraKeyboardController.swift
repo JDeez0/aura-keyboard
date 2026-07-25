@@ -66,16 +66,9 @@ final class TextRingBuffer {
     func clear() { queue.async { [weak self] in self?.storage.removeAll() } }
 }
 
-/// Protocol the classifier will conform to. Stubbed for now so plumbing is testable
-/// before ML lands (Phase-1 C2–C4). See planning/06-classifier-design.md.
-protocol EscalationDetecting {
-    func score(text: String) -> Double   // 0.0 ... 1.0
-}
-
-/// Placeholder classifier — returns 0. Replace with FastText/char-CNN (C2–C4).
-struct StubClassifier: EscalationDetecting {
-    func score(text: String) -> Double { 0.0 }
-}
+/// The EscalationDetecting protocol is now in AuraClassifier.swift.
+/// Both AuraClassifier (real model) and StubClassifier (fallback) conform to it.
+// See AuraClassifier.swift for implementation.
 
 /// Writes derived signals to the shared App Group so the host app can read them.
 /// (planning/02-architecture.md §2.5)
@@ -103,7 +96,7 @@ final class AuraKeyboardController: UIInputViewController {
 
     private let log = OSLog(subsystem: "com.jasper.aura.keyboard", category: "controller")
     private let buffer = TextRingBuffer()
-    private let classifier: EscalationDetecting = StubClassifier()
+    private var classifier: EscalationDetecting
     private let emitter = SignalEmitter()
 
     private var sampleTimer: Timer?
@@ -153,6 +146,17 @@ final class AuraKeyboardController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         os_log("viewDidLoad hasFullAccess=%{public}@", log: log, type: .info, String(hasFullAccess))
+        
+        // Load classifier: try real model from bundle, fall back to stub
+        if let bundle = Bundle(for: type(of: self)),
+           let realClassifier = AuraClassifier(bundle: bundle) {
+            classifier = realClassifier
+            os_log("Loaded real AuraClassifier from bundle", log: log, type: .info)
+        } else {
+            classifier = StubClassifier()
+            os_log("Using StubClassifier (model not found in bundle)", log: log, type: .default)
+        }
+        
         view.addSubview(keyboardView)
         view.addSubview(reflectCard)
         NSLayoutConstraint.activate([
@@ -217,7 +221,7 @@ final class AuraKeyboardController: UIInputViewController {
         let signal = AuraSignal(
             timestamp: Date(),
             escalationScore: effective,
-            ruleID: "stub-v0",
+            ruleID: classifier is StubClassifier ? "stub-v0" : "nb-v0",
             appBundleID: nil,                 // iOS doesn't expose bundleID to keyboards reliably
             messageLengthSnapshot: len
         )
