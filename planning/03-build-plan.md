@@ -43,9 +43,9 @@ Only after all three pass do you have a real product. If iOS Screen Time can't s
 | Workstream | Deliverable |
 |---|---|
 | Keyboard UI (SwiftUI + KeyboardKit) | Functional keyboard with a reflect-card region; Full Access onboarding |
-| Fast classifier | Quantized emotion-intensity / length-velocity model; ONNX RT or Core AI; ring buffer, no persistence |
-| Detection rules engine | User-configurable thresholds (length, intensity, cadence); fires a derived signal |
-| In-keyboard intervention | Reflect card ("You've been typing fast & intense for 90s — pause?"), breath/timer widget |
+| Fast classifier | Content classifier (3-class regret-risk) — FastText/char-CNN, INT8, <30 MB; ONNX RT or Core AI; ring buffer, no persistence. See `06-classifier-design.md` |
+| Detection rules engine | User-configurable threshold on the content score (length is a contextual modulator, not the basis); fires a derived signal |
+| In-keyboard intervention | Reflect card ("This is getting intense — pause for a breath?"), breath/timer widget |
 | Telemetry (privacy-safe) | Derived-signal logging only; opt-in crash reporting |
 | Privacy doc v1 | "What Aura stores / doesn't" page; Full Access copy reviewed by counsel |
 
@@ -55,7 +55,7 @@ Only after all three pass do you have a real product. If iOS Screen Time can't s
 - Memory stable under Jetsam on the lowest supported device.
 - Full Access copy survives App Review reading (internal mock review).
 
-**Cut to hit the gate if needed:** drop to a simpler classifier (keyword + length-velocity only), drop custom card UI for a system-styled one.
+**Cut to hit the gate if needed:** drop to a simpler content classifier (e.g. keyword/lexicon-based regret-risk), drop custom card UI for a system-styled one.
 
 ---
 

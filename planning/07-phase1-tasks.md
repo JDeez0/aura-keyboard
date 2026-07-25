@@ -12,7 +12,7 @@
 
 - **K1 · Two-mode keyboard shell.** `KeyboardViewController` + KeyboardKit. Functional offline baseline (keys, bundled autocorrect lexicon, globe button, static reflection prompt) when `hasFullAccess == false`. **AC:** types correctly without Full Access; never hard-blocks; globe switches away. *(Hurdle H1 — App Store requirement.)*
 - **K2 · Full-Access text read.** Read `textDocumentProxy.documentContextBeforeInput/AfterInput` into an in-RAM ring buffer when `hasFullAccess == true`. **AC:** buffer holds last N chars; never written to disk; unit test asserts no persistence path.
-- **K3 · Reflect-card UI.** Collapsible SwiftUI card region: breath timer + "you've been typing fast & intense — pause?" + dismiss/snooze. **AC:** shows/hides on signal; non-blocking; a11y-correct (VoiceOver labels).
+- **K3 · Reflect-card UI.** Collapsible SwiftUI card region: breath timer + "This is getting intense — pause for a breath?" + dismiss/snooze. **AC:** shows/hides on signal; non-blocking; a11y-correct (VoiceOver labels).
 - **K4 · App Group + Keychain Sharing.** Configure `group.com.<domain>.aura` across host + keyboard targets; `flutter_secure_storage` with `accessibility: first_unlock`. **AC:** keyboard reads host-app config; secrets shared; no silent-write failures.
 - **K5 · Memory hygiene.** Weak/unowned refs to `UIInputViewController`; profile on iPhone 15; **budget <50 MB sustained.** **AC:** no Jetsam kills across 30-min typing session; no growing footprint on keyboard-switch. *(Hurdle H4.)*
 

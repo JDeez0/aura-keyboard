@@ -10,7 +10,7 @@
 
 1. **A written opinion** confirming the v1 feature set (below) is **general wellness, not a medical device**, under FDA's "General Wellness: Policy for Low Risk Devices" guidance.
 2. **A claims-language guardrail** — a list of words/phrases we can and cannot use in marketing, in-app, and App Store copy (e.g., "helps you pause" ✅ vs "detects mania" ❌).
-3. **Red lines for future features** — specifically whether/when "emotion-intensity detection" crosses into diagnosis, and the conditions under which suicide/self-harm detection would require regulation (so we know the gate for Phase 5+).
+3. **Red lines for future features** — specifically whether/when "regret-risk / escalation detection from message content" crosses into diagnosis, and the conditions under which suicide/self-harm detection would require regulation (so we know the gate for Phase 5+).
 4. **State-level considerations** — e.g., any consumer-health-data laws (CA, WA) beyond HIPAA (note: Aura is likely **not** a HIPAA covered entity, but a lawyer confirms).
 
 ---
@@ -18,8 +18,8 @@
 ## Background to give the lawyer — the v1 product (be precise)
 
 **What Aura v1 does (locked scope — `planning/00-v1-scope.md`):**
-- An iOS keyboard that, with the user's opt-in (Allow Full Access), runs an on-device classifier combining **behavioral signals** (typing speed, length, cadence) and **linguistic emotion-intensity** to estimate an "escalation" score.
-- When the score crosses the user's *self-set* threshold, the keyboard shows a **reflect/pause card** (a breath timer / "you've been typing fast & intense — pause?").
+- An iOS keyboard that, with the user's opt-in (Allow Full Access), runs an on-device **content classifier** that reads the **semantic content** of what's being typed and scores it for **escalation / regret-risk** (3 classes: neutral / escalating / high-regret-risk). This is content understanding, not a diagnosis of any condition. (Message length is a minor contextual modulator of *when* to nudge, not the basis of detection.)
+- When the score crosses the user's *self-set* threshold, the keyboard shows a **reflect/pause card** (a breath timer / "This is getting intense — pause for a breath?").
 - Optionally, the user pre-selects their own apps to be **temporarily shielded (1–3 min)** via Screen Time during a cooldown.
 - A short on-device reflection prompt afterward.
 - Communications to the user or an accountability partner carry only **derived signals** (no raw text).
@@ -38,7 +38,7 @@
 ## Specific questions to ask
 
 1. **Wellness classification.** Given the above, is v1 "general wellness, low risk" per FDA guidance? What (if anything) pushes it toward SaMD?
-2. **The classifier itself.** Does an emotion-intensity score that triggers a *user-configured* nudge constitute "diagnosis"? Where is the line? (We believe it doesn't, because the user sets the threshold and the output is a reflection nudge, not a label — confirm.)
+2. **The classifier itself.** Does a regret-risk score (derived from message *content*) that triggers a *user-configured* nudge constitute "diagnosis"? Where is the line? (We believe it doesn't — the user sets the threshold and the output is a reflection nudge, not a condition label — confirm.)
 3. **Claims language.** Provide a green/yellow/red word list for: landing page, App Store description, in-app copy, press. Specifically: can we say "helps with emotional self-regulation"? "digital wellbeing"? "notices when you're escalating"? What about referencing the founder's TLE?
 4. **Suicide feature (Phase 5+ gate).** Under what conditions (if any) could we add passive crisis-content detection later? What regulatory pathway (De Novo? and at what cost/timeline)? This is so we know the gate, not because we're building it.
 5. **Accountability partner / SMS.** When Aura texts a pre-written reminder to an accountability partner, what consent/disclosure is required? Does involving a third party change the regulatory posture?

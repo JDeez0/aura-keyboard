@@ -32,7 +32,7 @@ This split is **mandatory**, not optional — a 360M+ model blows the keyboard m
 - **Why not Flutter:** the Flutter engine alone exceeds the keyboard memory cap and is not supported in keyboard extensions (Flutter issue #59753).
 
 ### 2. Fast classifier tier (in-keyboard, real-time)
-- **Model:** quantized emotion-intensity / escalation classifier (~10–30 MB). Likely a distilled transformer or logistic regression over frozen sentence embeddings + a length-velocity heuristic (hypergraphia proxy). Sub-millisecond.
+- **Model:** a **content classifier** (3-class: neutral / escalating / high-regret-risk), ~10–30 MB. The task is **regret-risk from semantic content**, not generic emotion labeling. Architectures that fit the keyboard budget: **FastText** or **char-CNN** (INT8). See `06-classifier-design.md` for why transformers don't fit the keyboard process and why content — not typing-speed — is the signal.
 - **Runtime:** **LiteRT** with the **GPU delegate (Metal)** — genuinely cross-platform so the same model file runs on Android later.
   - *Q8 caveat:* int8 models run on the GPU delegate but **cannot use the iOS Core ML / Neural Engine delegate** (Core ML is float-only). For a tiny classifier this is irrelevant. If you ever want Neural Engine acceleration, use fp16.
   - *iOS 27+:* consider **Core AI** as the Apple-native alternative runtime.

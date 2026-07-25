@@ -16,7 +16,7 @@ Exactly five user-facing capabilities. Nothing else ships.
 
 1. **The keyboard detects escalation in real time (Full Access mode).** A tiny on-device classifier reads the **semantic content** of what's being typed — the core product insight. **Primary signal = what the words actually say** (is this a heated / escalating / regret-prone message?). Behavioral cues (e.g. unusual length — relevant to the founder's "lengthy messages" problem) are a **secondary/contextual** input that modulates when to nudge, not the basis of detection. This content-awareness is the sensor that nothing else on the market has.
 
-2. **A real-time in-keyboard nudge.** When escalation crosses the user's threshold, the keyboard shows a reflect/pause card (a breath timer, a "you've been typing fast & intense for 90s — pause?" prompt). This is the core intervention — and it's the *only* real-time surface we own on iOS.
+2. **A real-time in-keyboard nudge.** When escalation crosses the user's threshold, the keyboard shows a reflect/pause card (a breath timer, a "This is getting intense — pause for a breath?" prompt). This is the core intervention — and it's the *only* real-time surface we own on iOS.
 
 3. **A short on-device reflection.** When the user chooses to pause, the host app (Phi-4-mini via MLX) generates a brief, private, CBT-flavored reflection prompt from the *derived signal* (not stored text). User can journal a response if they want. This is the paid-tier value. *(Phase 2 — not required for the Phase-1 MVP keyboard.)*
 
