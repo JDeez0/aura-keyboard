@@ -4,6 +4,12 @@
 
 **The wedge (the only thing v1 does):** *Adults who send long, emotional texts they later regret get a real-time nudge in their keyboard to pause — and a short, private, on-device reflection afterward.*
 
+**Other locked parameters:**
+- **Audience:** **18+ only** for v1 (explicit age gate). Simplest legally — no COPPA, no Kids-category review. Teen access (13+) is a Phase-5+ gated item (stricter App Store scrutiny for emotion-adjacent apps on minors).
+- **Pricing:** **Free for v1.** No paid tier at launch. Pricing model decided post-launch once there are users. (This sidesteps Apple Guideline 4.10 — "don't monetize built-in capabilities like Screen Time" — entirely until a paid tier is designed.)
+- **Brand name:** **Aura** (real product name, not a code name).
+- **Origin story:** public positioning stays **neutral/universal** ("everyone sends texts they regret") for now; how far to lean on the founder's TLE story is deferred to the FDA-lawyer consult's claims memo.
+
 Locked decisions behind this scope: wellness-only · iOS-first · one brand · on-device text · MLX/Phi-4-mini. See `README.md`.
 
 ---
@@ -46,6 +52,8 @@ Each is a real future feature. None of them ship in v1. Do not implement "a litt
 | 10 | **Vision / screenshot analysis** | Scope creep | v-later |
 | 11 | **Cross-device sync** | Needs cloud; v1 is single-device | Post-v1 |
 | 12 | **Cloud inference of any text** | Permanent privacy stance (the moat) | Never |
+| 13 | **Teen (13–17) access** | v1 is 18+ only (simplest legal/review posture); under-18 on an emotion-adjacent app triggers COPPA + stricter App Store review | Phase 5+, with its own legal gate |
+| 14 | **Paid tier / monetization** | v1 is entirely free; Guideline 4.10 (don't monetize Screen Time) makes paid design non-trivial | Decide post-launch with usage data |
 
 ---
 
@@ -54,6 +62,7 @@ Each is a real future feature. None of them ship in v1. Do not implement "a litt
 These are more important than the IN list — they're the failure modes.
 
 - **❌ No medical or diagnostic claims.** No "detects mania/bipolar/crisis." Language is always "helps you notice / pause / reflect." (FDA SaMD risk, R2.)
+- **❌ No marketing to or for minors.** v1 is 18+ with an age gate; no Kids-category, no under-18 targeting until the Phase-5 teen gate clears legal review.
 - **❌ No persistence of raw typed text.** Anywhere. Ring buffer in RAM → derived signal → discard. This is structural, enforced in code review, not policy. (R4.)
 - **❌ No raw text leaves the device.** Cloud carries only derived signals + Twilio SMS + opt-in aggregate counts. (Decision #5.)
 - **❌ No monetizing the Screen Time blocking primitive itself.** Charge for the reflection/insights/accountability layer. (Guideline 4.10.)
