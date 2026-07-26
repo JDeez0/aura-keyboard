@@ -1,0 +1,263 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Aura — Android manifest.
+
+  ============================================================================
+  WHAT IS DELIBERATELY ABSENT, AND WHY EACH ABSENCE IS A DECISION
+  ============================================================================
+
+  1. NO ACCESSIBILITY SERVICE. Not `android.accessibilityservice.AccessibilityService`, not
+     `BIND_ACCESSIBILITY_SERVICE`, not an `accessibility-service` meta-data block.
+
+     Google's Accessibility API policy:
+
+       "Any use of the Accessibility API that enables an app to autonomously initiate, plan,
+        and execute actions or decisions is strictly prohibited"
+
+     — https://support.google.com/googleplay/android-developer/answer/10964491 (accessed
+     2026-07-26). Apps declaring `isAccessibilityTool="true"` are exempt for their core purpose,
+     and that flag requires that supporting people with disabilities is the app's PRIMARY purpose,
+     made obvious in the store listing. Aura cannot honestly claim that. An app-blocker
+     "autonomously initiating and executing a decision" to block an app is, on a plain reading,
+     the prohibited behaviour.
+
+     Separately, Android 17's Advanced Protection Mode revokes AccessibilityService from
+     non-accessibility apps and prevents users re-granting it while AAPM is on
+     (https://thehackernews.com/2026/03/android-17-blocks-non-accessibility.html, 2026-03).
+     "Monitoring apps" are named. See `docs/android/feasibility.md` §1.4.
+
+     There is also a threat-model reason that is independent of policy: an AccessibilityService is
+     the exact capability stalkerware uses, and `docs/audits/threat-model.md` AB-5 refuses the iOS
+     equivalent (`FamilyControls` `.child`) on those grounds.
+
+  2. NO DEVICE ADMIN. No `BIND_DEVICE_ADMIN`, no `DeviceAdminReceiver`, no device-owner or
+     profile-owner provisioning path. This is the Android analogue of AB-5 and it is NEW — the
+     threat model was written against iOS and does not name it. `DevicePolicyManager
+     .setPackagesSuspended` is the only real hard block on Android, and it is exactly the
+     "someone else configures your phone" model AB-6 refuses. Recorded as AB-5a in
+     `docs/android/architecture-sketch.md`.
+
+  3. NO INTERNET PERMISSION. Not "we don't use the network" — the binary is incapable of it.
+     `docs/audits/privacy-security-audit.md` CI-3: "it converts 'we promise not to upload' into
+     'the binary is incapable of uploading.'" If a future change needs INTERNET, the design is
+     wrong. There is no `usesCleartextTraffic`, no network security config, and no reason for one.
+
+  4. NO QUERY_ALL_PACKAGES. It is a Play "sensitive permission" with a narrow approved-use list
+     Aura does not fit. The app picker is built from the `<queries>` launcher intent below, which
+     is visible by default and needs no permission.
+
+  5. NO LAUNCHER-ICON ALIAS THAT COULD BE DISABLED. AB-7: "Aura must be conspicuous, never
+     discreet. No 'hide from home screen' / 'stealth' affordance ever." Android makes hiding a
+     launcher icon a one-line `setComponentEnabledSetting` call, which is why this needs saying.
+
+  6. NO `android:sharedUserId`. Deprecated, and it was the only mechanism that could have made
+     Aura's storage reachable from another APK.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      PACKAGE_USAGE_STATS is a `signature|privileged|appop` permission: declaring it does not
+      grant it. The user grants it in Settings → Special app access → Usage access, which the
+      host app deep-links to via ACTION_USAGE_ACCESS_SETTINGS. Lint flags the declaration as a
+      protected permission; that is expected for this permission and is the documented pattern.
+    -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!--
+      SYSTEM_ALERT_WINDOW does two jobs, and the second is the one people forget.
+
+        (a) It permits the TYPE_APPLICATION_OVERLAY fallback block screen.
+        (b) It is a BACKGROUND-ACTIVITY-LAUNCH EXEMPTION IN ITS OWN RIGHT. Google's list of
+            conditions under which an app may start an activity from the background includes,
+            verbatim, "The app has the SYSTEM_ALERT_WINDOW permission granted by the user."
+            — https://developer.android.com/guide/components/activities/background-starts
+              (accessed 2026-07-26)
+
+      (b) is why AuraUsageMonitorService can launch BlockActivity at all. Note what is NOT on
+      that list: having a foreground service. That exemption was removed in Android 10. A
+      FOREGROUND_SERVICE_SPECIAL_USE service, on its own, CANNOT start an activity. Without
+      SYSTEM_ALERT_WINDOW granted, the block screen does not appear — which is why
+      `InterventionOutcome.DegradeReason.OVERLAY_PERMISSION_NOT_GRANTED` exists and why the
+      onboarding cannot treat this permission as optional polish.
+
+      Granted through a Settings deep-link (ACTION_MANAGE_OVERLAY_PERMISSION), not a dialog.
+    -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- API 33+. Without it the shield's foreground notification is silently suppressed. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
+      RECEIVE_BOOT_COMPLETED, so a lockout that spans a reboot resumes. Deliberately NOT
+      REQUEST_IGNORE_BATTERY_OPTIMIZATIONS: Play restricts that permission to apps whose core
+      function genuinely requires it, and asking for it is the conversion killer
+      `docs/android/feasibility.md` §6 spike B is trying to find out whether Aura can avoid. The
+      onboarding may deep-link to the battery settings screen and explain; it may not ask for the
+      permission.
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!--
+      App-picker visibility without QUERY_ALL_PACKAGES. Returns launchable apps only, which is
+      also the correct scope: an app with no launcher activity is not something a user "opens".
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <!--
+      BACKUP IS OFF on the <application> element below. It is one attribute a future contributor
+      can flip in one character, so, stated here where it will be read:
+
+      `docs/audits/threat-model.md` T6 notes Android Auto Backup is ON BY DEFAULT and uploads to
+      Google Drive. The iOS analysis relies on per-file `isExcludedFromBackup`, which finding F2
+      criticises for having to be re-applied on every write. Android's manifest-level switch is
+      stronger — and correspondingly easier to lose.
+
+      What would ride into a cloud backup if `allowBackup` were true: the shield store (a list of
+      apps the user has a difficult relationship with), the rules store (asset A3, rated Extreme —
+      "when I'm arguing with my brother"), the signal history, and the crisis counter (G4).
+
+      All three attributes are set. `allowBackup="false"` alone covers everything on every API
+      level; the two rules files are declared anyway so that turning backup on later cannot
+      silently sweep these files in. `usesCleartextTraffic="false"` is stated for completeness —
+      there is no INTERNET permission, so there is no traffic of any kind.
+    -->
+    <application
+        android:name=".AuraApplication"
+        android:label="@string/app_name"
+        android:icon="@drawable/ic_launcher"
+        android:theme="@style/Theme.Aura"
+        android:supportsRtl="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:usesCleartextTraffic="false">
+
+        <!-- ==================================================================
+             THE IME
+             ================================================================== -->
+        <service
+            android:name=".ime.AuraInputMethodService"
+            android:label="@string/ime_label"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:exported="true"
+            android:directBootAware="false">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+
+        <!-- ==================================================================
+             THE INTERVENTION — launched BY THE IME, from the background
+             ==================================================================
+             This is the capability the whole Android decision rests on. See the citation block
+             in AuraInputMethodService.kt.
+
+             taskAffinity="" + excludeFromRecents: the intervention must not leave a card in the
+             Recents switcher. Recents thumbnails are a real leak surface (threat model T1), and
+             a card titled "Aura — take a moment" sitting in the app switcher is also an AB-7
+             conspicuousness problem in reverse: it is visible to the wrong person at the wrong
+             time.
+
+             singleTask + clearTaskOnLaunch: a second trigger while the intervention is already up
+             must reuse it rather than stacking.
+
+             NOT `showOnLockScreen` and NOT `turnScreenOn`. The user is typing, so the screen is
+             already on; requesting either would be a notification-hijack pattern Play enforces
+             against.
+        -->
+        <activity
+            android:name=".intervention.InterventionActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:clearTaskOnLaunch="true"
+            android:noHistory="false"
+            android:theme="@style/Theme.Aura.FullScreen"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
+
+        <!-- ==================================================================
+             THE BLOCK SCREEN — launched by the usage monitor
+             ==================================================================
+             Same task treatment as the intervention, plus `resizeableActivity=false`: a block
+             screen that can be put in split-screen next to the blocked app is not a block screen.
+        -->
+        <activity
+            android:name=".shield.BlockActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:clearTaskOnLaunch="true"
+            android:resizeableActivity="false"
+            android:theme="@style/Theme.Aura.FullScreen"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
+
+        <!-- ==================================================================
+             THE USAGE MONITOR
+             ==================================================================
+             foregroundServiceType="specialUse" with an honest justification.
+
+             Android 14 (API 34) requires every foreground service to declare a type, and
+             `specialUse` additionally requires the PROPERTY_SPECIAL_USE_FGS_SUBTYPE property
+             below, which Play review reads. The value must describe the actual behaviour; a vague
+             one is a rejection.
+
+             `specialUse` and not one of the named types because none of them fits: this is not
+             `dataSync` (no data is synchronised anywhere — there is no network), not
+             `mediaPlayback`, not `location`, not `health`. Choosing a named type that does not
+             describe the work is the misdeclaration Play's FGS policy exists to catch.
+
+             stopWithTask="false": the service must survive the host app being swiped away, or a
+             lockout ends the moment the user closes Aura — which is precisely when they would.
+        -->
+        <service
+            android:name=".shield.AuraUsageMonitorService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="@string/fgs_special_use_justification" />
+        </service>
+
+        <receiver
+            android:name=".shield.BootCompletedReceiver"
+            android:exported="true"
+            android:directBootAware="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- ==================================================================
+             THE HOST APP
+             ================================================================== -->
+        <activity
+            android:name=".host.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Aura">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+    </application>
+</manifest>

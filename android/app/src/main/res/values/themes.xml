@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Aura" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!--
+      The intervention and block screens. Opaque background and not translucent: a translucent
+      full-screen activity over another app is the clickjacking pattern Play's overlay enforcement
+      looks for, and it is also just worse — the user needs to see that something deliberate
+      happened, not a haze over their message.
+    -->
+    <style name="Theme.Aura.FullScreen" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">@android:color/background_dark</item>
+        <item name="android:windowShowWallpaper">false</item>
+    </style>
+</resources>

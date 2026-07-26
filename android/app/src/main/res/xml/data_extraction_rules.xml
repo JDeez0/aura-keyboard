@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  API 31+. Belt and braces on top of `android:allowBackup="false"`.
+
+  Two independent channels, and BOTH must be closed — this is the mistake that is easy to make,
+  because <cloud-backup> is the one everybody thinks of:
+
+    <cloud-backup>    Google Drive / Play backup.
+    <device-transfer> Device-to-device migration when the user gets a new phone. It is the channel
+                      a partner with the passcode can trigger from the new device (threat model
+                      T3), and it is a separate declaration from cloud backup.
+
+  `<exclude domain="root" />` excludes everything Aura writes. That is deliberate rather than an
+  enumeration: an enumeration goes stale the moment someone adds a file, and the failure mode of a
+  stale enumeration is a leak.
+
+  `docs/audits/threat-model.md`: "a user who restores to a new phone loses their Aura history. For
+  this product that is the RIGHT default, and it is a marketing asset, not a regression."
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </device-transfer>
+</data-extraction-rules>

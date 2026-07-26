@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  IME metadata. Referenced from the manifest's <service> as `android.view.im`.
+
+  `settingsActivity` is what the user reaches from Settings -> System -> Languages & input ->
+  On-screen keyboard -> Aura -> Settings. It points at the host app, not a separate preferences
+  screen, because Aura's settings ARE the host app and a second settings surface would be a
+  second place for the rules to live.
+
+  `supportsSwitchingToNextInputMethod="true"`: the globe key must work. A keyboard that traps the
+  user is a keyboard they uninstall, and it is also an AB-1 problem in miniature — Aura may never
+  be hard to leave.
+
+  `isDefault="false"`: Aura must never be installed as the system default IME.
+
+  NOT set: `supportsInlineSuggestions`. Inline (autofill) suggestions would put Aura in the path
+  of password and OTP autofill, which is the exact traffic gate S4 exists to refuse.
+-->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.jasper.aura.host.MainActivity"
+    android:isDefault="false"
+    android:supportsSwitchingToNextInputMethod="true">
+
+    <subtype
+        android:label="@string/ime_subtype_en"
+        android:imeSubtypeLocale="en_US"
+        android:languageTag="en-US"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true" />
+</input-method>

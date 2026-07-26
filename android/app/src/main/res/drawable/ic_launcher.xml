@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Placeholder launcher icon.
+
+  A plain vector so the manifest resolves without shipping binary PNGs that nobody designed.
+  TODO — replace with a real icon and an adaptive-icon set (mipmap-anydpi-v26/ic_launcher.xml
+  plus foreground/background layers). Blocker: no design asset exists.
+
+  AB-7 note: whatever replaces this, Aura's icon must be recognisable as Aura. "Aura must be
+  conspicuous, never discreet" — an icon disguised as a calculator would be the stalkerware
+  pattern, and Android makes icon aliasing trivially easy.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#2F3B52"
+        android:pathData="M0,0h48v48h-48z" />
+    <path
+        android:fillColor="#F4F1EA"
+        android:pathData="M24,10 L34,38 L28,38 L24,26 L20,38 L14,38 Z" />
+</vector>

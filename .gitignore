@@ -64,3 +64,10 @@ notes/*.local.md
 # === Swift / SwiftPM ===
 .build/
 .swiftpm/
+
+# === Kotlin / Gradle (android/) ===
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/local.properties
+!android/**/build.gradle.kts

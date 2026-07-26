@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aura</string>
+    <string name="ime_label">Aura Keyboard</string>
+    <string name="ime_subtype_en">English (US)</string>
+
+    <!--
+      PROPERTY_SPECIAL_USE_FGS_SUBTYPE. Play review reads this string. It must describe the actual
+      behaviour, in plain language, and it must stay true if the behaviour changes.
+    -->
+    <string name="fgs_special_use_justification">Watches, on-device only, for the moment the user
+        opens an app they asked Aura to hold for a set period, and shows the hold screen. Runs
+        only while a hold the user started is active; stops when it ends. No data leaves the
+        device and the app has no network permission.</string>
+
+    <string name="shield_channel_name">App holds</string>
+    <string name="shield_channel_description">Shown while Aura is holding an app you asked it
+        to.</string>
+    <string name="shield_notification_title">Aura is holding an app</string>
+    <string name="shield_notification_end_now">End all holds</string>
+
+    <!-- Intervention. Deliberately plain: no diagnosis, no assessment, no claim. -->
+    <string name="intervention_title">Take a moment.</string>
+    <string name="intervention_dismiss">Keep typing</string>
+    <string name="intervention_hold">Hold my apps</string>
+
+    <string name="block_title">You asked Aura to hold this.</string>
+    <string name="block_end_now">Let me back in</string>
+    <string name="block_time_remaining">%1$s left</string>
+</resources>

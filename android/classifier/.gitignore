@@ -1,0 +1,5 @@
+# Gradle build output. The repo-root .gitignore already covers `build/`; these two are
+# module-local and are not.
+.gradle/
+.kotlin/
+build/
