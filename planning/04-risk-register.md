@@ -68,6 +68,26 @@ Severity: ☠️ = existential / company-ending · ⚠️ = serious, scope-chang
 
 ## Tier 3 — Manageable (•)
 
+### R17. Flutter in iOS keyboard extension = CRASH (EXISTENTIAL)
+- **What:** Attempting to use Flutter for the iOS keyboard extension will crash on physical devices in debug mode and is unstable in release mode due to memory constraints (~50-70 MB cap).
+- **Likelihood of biting:** 100% if attempted — it's a platform fact.
+- **Mitigation:** Pure Swift keyboard extension (already scaffolded in `app-host/keyboards/ios/`). Use Flutter ONLY for the host app. Document this constraint everywhere (`04-risk-register.md`, `05-stack.md`, `02-architecture.md`, `03-build-plan.md`, `docs/iotone-template-usage-guide.md`). **Status:** Mitigated by design — *if* no one tries to put Flutter in the keyboard extension.
+
+### R18. MLX/bot integration is critical path for v1 (SERIOUS)
+- **What:** The bot explaining its interventions IS the v1 experience (scope §A-3). If MLX integration fails or `lib_mlx` is not production-ready, Phase 1 gate fails.
+- **Likelihood of biting:** Medium — `lib_mlx` is v0.1.1 / "Phase 0."
+- **Mitigation:** Have fallback options ready: (a) Native SwiftUI reflection screen using `mlx-swift` directly (WWDC-2025-blessed path), (b) llama.cpp FFI (the mature Flutter-LLM path), (c) Defer bot to Phase 2 and ship v1 with nudge+notification+Screen Time only (last resort). Decision point at end of Phase 1 ticket B1. **Status:** Managed — fallback options documented.
+
+### R19. Flutter ↔ Swift keyboard IPC complexity (MANAGEABLE)
+- **What:** App Groups + Pigeon contracts + signal emission is a non-trivial integration point. If it fails, keyboard and host app can't communicate.
+- **Likelihood of biting:** Medium — no reference implementation exists.
+- **Mitigation:** Pre-flight spike #3 (Flutter ↔ Swift keyboard IPC). Prove it works before Phase 1. Test on physical device, not simulator. **Status:** Managed — spike added to Pre-flight.
+
+### R20. Template debt from IoTone adoption (MANAGEABLE)
+- **What:** Copying too much IoTone template code without understanding it creates "template debt" — code that exists but no one knows why.
+- **Likelihood of biting:** Medium — template is 40-50% irrelevant (BLE/WiFi scanning).
+- **Mitigation:** Use Approach #2 (Partial Integration) — adopt patterns, not code. Cherry-pick the most valuable pieces. Remove ALL BLE/WiFi code before Phase 1 starts. **Status:** Managed — approach chosen; guide documents what to keep/remove.
+
 ### R11. Model licensing / availability
 - LFM2.5-8B-A1B (Liquid license) vs Phi-4-mini (MIT) vs Qwen2.5 (Apache 2.0). License + export + content-policy terms vary. **Mitigation:** keep model layer swappable; prefer MIT/Apache for the deep tier to reduce friction.
 
@@ -93,21 +113,22 @@ Severity: ☠️ = existential / company-ending · ⚠️ = serious, scope-chang
 ```
 Likelihood →  Low              Medium           High
 Severity ↓
-☠️ Existential   R4              R3                R1*   R2*
-⚠️ Serious       R11 R12         R9 R10            R5 R6 R7 R8
-•  Manageable    R13 R14 R15 R16
+☠️ Existential   R4              R3                R1*   R2*   R17*  J1*  J2*
+⚠️ Serious       R11 R12 R18     R9 R10 R19 R20   R5 R6 R7 R8 A4  C2  D1  D2  E2  F1  F3  G3  J3
+•  Manageable    R13 R14 R15 R16 A2  B4 B5 C4 D3 E3 F2 G1 G2 H1 H2 H3 I1 I2 I3
 ```
 *R1/R2 are high-likelihood but already mitigated by design (re-scope + deferral). The live existential concern is **R3** (platform restriction over time) and **R4** (breach).
 
 ---
 
-## Top 5 things to watch weekly
+## Top 6 things to watch weekly (Updated)
 
 1. **R1 acceptance** — founder has internalized that the iOS headline feature is re-scoped.
 2. **R2 legal lane** — wellness-only confirmed by counsel; no medical claims anywhere.
 3. **R3 platform signals** — iOS/Android beta release notes touching keyboard/accessibility/Screen Time.
 4. **R5 conversion** — Full Access enable rate in beta; redesign if <40%.
 5. **R4/R7 trust** — zero raw-text persistence (code review every PR touching the buffer); classifier precision trending up.
+6. **R17/R18 technical** — NO Flutter in keyboard extension; MLX/bot integration on track (fallback options ready).
 
 ---
 
