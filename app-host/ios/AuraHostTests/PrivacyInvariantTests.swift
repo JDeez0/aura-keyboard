@@ -18,6 +18,7 @@
 
 import XCTest
 @testable import AuraHost
+import AuraSignalKit
 
 final class PrivacyInvariantTests: XCTestCase {
 

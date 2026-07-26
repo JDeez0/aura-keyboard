@@ -16,7 +16,10 @@
 //
 
 import Foundation
+import AuraSignalKit
+#if canImport(OSLog)
 import OSLog
+#endif
 
 struct InterventionReport: Equatable {
     var createdEntries: [ReflectionEntry]
@@ -58,7 +61,9 @@ final class InterventionCoordinator {
     private let notifications: NotificationScheduling
     private let sharedState: SharedStateStore
     private let clock: AuraClock
+    #if canImport(OSLog)
     private let log = Logger(subsystem: AppGroup.hostBundleID, category: "intervention")
+    #endif
 
     init(
         signals: SignalStore,
@@ -96,7 +101,9 @@ final class InterventionCoordinator {
         document.ingestion = ingestion.state
 
         if !ingestion.rejections.isEmpty {
+            #if canImport(OSLog)
             log.notice("rejected \(ingestion.rejections.count, privacy: .public) signal(s)")
+            #endif
         }
 
         guard !ingestion.newSignals.isEmpty else {
@@ -259,7 +266,9 @@ final class InterventionCoordinator {
         case .success(let lockout):
             return .lockoutApplied(duration: lockout.duration, itemCount: lockout.itemCount)
         case .failure(let failure):
+            #if canImport(OSLog)
             log.error("shield failed: \(String(describing: failure), privacy: .public)")
+            #endif
             return .nudgeOnly(reason: failure.degradeReason)
         }
     }
@@ -412,7 +421,9 @@ final class InterventionCoordinator {
         do {
             try sharedState.save(SharedState(activeLockouts: lockouts))
         } catch {
+            #if canImport(OSLog)
             log.error("shared state write failed — shield extensions will show default copy")
+            #endif
         }
     }
 }

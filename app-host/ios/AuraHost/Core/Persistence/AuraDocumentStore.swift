@@ -6,7 +6,9 @@
 //
 
 import Foundation
+#if canImport(OSLog)
 import OSLog
+#endif
 
 /// What happened on load. Surfaced in Settings → Diagnostics rather than swallowed,
 /// because "your rules disappeared" with no explanation is worse than an honest banner.
@@ -41,7 +43,9 @@ protocol DocumentStoring: AnyObject {
 final class AuraDocumentStore: DocumentStoring {
 
     private let files: FileStoring
+    #if canImport(OSLog)
     private let log = Logger(subsystem: AppGroup.hostBundleID, category: "persistence")
+    #endif
 
     /// When true, `save` refuses. Set after a future-version refusal so a downgraded
     /// build cannot overwrite a newer file.
@@ -56,7 +60,9 @@ final class AuraDocumentStore: DocumentStoring {
         do {
             raw = try files.read(.document)
         } catch {
+            #if canImport(OSLog)
             log.error("document read failed: \(String(describing: error), privacy: .public)")
+            #endif
             return (.empty, .recoveredFromCorruption(reason: "unreadable"))
         }
 
@@ -71,7 +77,9 @@ final class AuraDocumentStore: DocumentStoring {
             migrated = try DocumentMigration.migrateToCurrent(raw)
         } catch MigrationError.futureVersion(let found, let supported) {
             isReadOnly = true
+            #if canImport(OSLog)
             log.error("refusing document from newer build: v\(found) > v\(supported)")
+            #endif
             return (.empty, .refusedFutureVersion(found: found, supported: supported))
         } catch {
             quarantine(raw)
@@ -88,7 +96,9 @@ final class AuraDocumentStore: DocumentStoring {
             // Note: the decode error is deliberately not logged verbatim. `DecodingError`
             // descriptions embed the offending value, and this file holds the user's own
             // written text. Only the failure *kind* is recorded.
+            #if canImport(OSLog)
             log.error("document decode failed; quarantining")
+            #endif
             quarantine(raw)
             return (.empty, .recoveredFromCorruption(reason: "decode"))
         }
@@ -125,6 +135,10 @@ final class AuraDocumentStore: DocumentStoring {
 
     private func quarantine(_ data: Data) {
         do { try files.write(data, to: .quarantinedDocument) }
-        catch { log.error("quarantine write failed") }
+        catch {
+            #if canImport(OSLog)
+            log.error("quarantine write failed")
+            #endif
+        }
     }
 }

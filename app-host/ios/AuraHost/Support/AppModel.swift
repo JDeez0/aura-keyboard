@@ -19,6 +19,7 @@
 import Foundation
 import SwiftUI
 import OSLog
+import AuraSignalKit
 
 @MainActor
 final class AppModel: ObservableObject {

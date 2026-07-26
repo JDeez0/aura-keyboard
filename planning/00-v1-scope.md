@@ -26,13 +26,38 @@ Six user-facing capabilities. Nothing else ships. **The throughline is personali
 
 3. **A conversational on-device bot that explains its intervention.** *(Now in v1 — was Phase 2.)* When the user is paused/locked, the host app's on-device LLM (Phi-4-mini via MLX) carries a **back-and-forth conversation** — not a one-shot prompt. The bot **explains why it locked the user's apps** (referencing the trigger and the user's own pre-configured rules), talks it through with them, and references their past reflections over time. Input to the LLM is the *derived signal* + the user's own goal text, never stored typed text. **This is the heart of the v1 experience**, which means the MLX integration is on the critical path from day one (see `02-architecture.md` §4, `04-risk-register.md` H3).
 
-4. **User-customizable app shielding via Screen Time.** The user pre-selects their danger apps and sets **per-rule lockout durations — fully their choice, from minutes to days**, with a **sane cap and critical-app exemptions** (Phone, Maps, emergency services, and a user-editable list are exempt by default so a bad day can't lock someone out of essentials). On a trigger, the chosen apps get shielded for the user-chosen window. *Pre-selected apps only; not real-time; user-overridable by design.*
+4. **User-customizable app shielding via Screen Time.** The user pre-selects their danger apps and sets **per-rule lockout durations**, with a **sane cap and critical-app exemptions** (Phone, Maps, emergency services, and a user-editable list are exempt by default so a bad day can't lock someone out of essentials). On a trigger, the chosen apps get shielded for the user-chosen window. *Pre-selected apps only; user-overridable by design.*
+
+   > **Two constraints on this capability that were not written down before 2026-07-26.**
+   > **(i) It is not real-time, and not for the reason previously given.** Screen Time shields *are*
+   > applied by imperative runtime writes — the old claim that they only apply "on a schedule" was
+   > wrong. The actual blocker is that **nothing wakes the host app when a rule fires**, so the shield
+   > lands whenever the user next opens Aura. The nudge is real-time; the shield is not. R29 / KNOWN-5,
+   > and it is an open decision (OD-6), not a settled property.
+   > **(ii) "from minutes" is unproven.** `DeviceActivitySchedule` throws
+   > `MonitoringError.intervalTooShort` below a threshold widely reported as **15 minutes** and
+   > documented by Apple nowhere. The `warningTime` workaround in `LockoutScheduler.swift` is untested
+   > on hardware; if it fails, the shipped minimum is 15 minutes. KNOWN-6.
 
 5. **The bot learns the user over time.** The conversation references past reflections and the user's stated goals; the personalization deepens with use. (Storage is derived signals + the user's own goal/rule text only — never raw typed messages.)
 
 **That's it.** Settings/onboarding/insights exist only in service of those six. Insights (§B-6) is the one borderline item — kept minimal.
 
-> **Ship-blocker quality gate (from H2):** the content classifier must be **bias-audited** across demographics (esp. AAVE) before launch — but the fix for "emotion-from-text is biased" is to **engineer around the bias** (re-frame the task, curated data, debiasing, demographic-aware eval), **not** to abandon semantic detection. **Content-understanding is the product.** Tune **precision over recall**; every intervention is a user-dismissable nudge, never an unexplained auto-lock (the bot always explains).
+> **Ship-blocker quality gate (from H2):** the content classifier must be **bias-audited** across registers before launch. The fix for "emotion-from-text is biased" is to **engineer around the bias** (curated data, debiasing, register-aware eval), **not** to abandon semantic detection. **Content-understanding is the product.** Tune **precision over recall**; every intervention is a user-dismissable nudge, never an unexplained auto-lock (the bot always explains).
+>
+> **Status 2026-07-26: this gate is RED.** The audit runs and **fails** — 4.29× neutral false-nudge
+> disparity against a 1.3× gate, and 4/40 minimal pairs flip the nudge decision on semantically
+> identical content. It fails in the direction the design did *not* anticipate: AAVE-register text
+> scores **lower** risk, which means less protection, not more nudges. See `06-classifier-design.md` §4
+> and KNOWN-4.
+>
+> **"Re-frame the task" was removed from the list of fixes.** It was an uncited plausibility argument
+> doing ship-blocker-grade work; it is now a hypothesis this audit tests, and the first evidence is
+> against it.
+>
+> **Separately: the acceptance criteria this gate sits alongside are arithmetically unsatisfiable.**
+> Precision ≥ 0.70 *and* neutral false-nudge < 10% hold jointly only at a ~24% base rate; the real base
+> rate is under 2%. An operating point has to be chosen explicitly. R32 / OD-8.
 
 ---
 
@@ -44,7 +69,7 @@ Each is a real future feature. None of them ship in v1. Do not implement "a litt
 |---|---|---|---|
 | 1 | **Suicide / self-harm detection** | Medical device (FDA SaMD); legal exposure | Only with FDA counsel, gated regulatory project |
 | 2 | **Android** | iOS-first decision; serialize | Phase 3 |
-| 3 | **Real-time content → dynamic app-disable** | Impossible on iOS consumer APIs (9-path investigation) | Never (consumer); MDM-only as a v2 vertical |
+| 3 | **Real-time content → dynamic app-disable** | Two constraints, **restated 2026-07-26**: the shieldable set must be user-**pre-selected** (opaque tokens, no app enumeration), and **no process is alive to make the call** at detection time. *Not* because shields must be scheduled — that was wrong, and it was the premise of the whole re-scope. R1 | Never for "whatever they just opened". **The pre-selected-set case is under test** — if a keyboard extension can hold the Family Controls entitlement and write `ManagedSettingsStore`, this row changes. MDM-only as a v2 vertical |
 | 4 | **Two-brand strategy (viral + wellness)** | Opposite friction imperatives; needs user data first | Phase 5+, evidence-driven |
 | 5 | **Drunk-text / time-window / parental / porn / prose use cases** | Each is a different product with different signals/latency/legal | Sequenced after core wedge proves out |
 | 6 | **Rich insights dashboard** | Useful but not the wedge; minimal version only in v1 | Phase 2 (minimal) → richer later |
@@ -86,7 +111,7 @@ If a proposed feature doesn't serve *that sentence*, it's not v1.
 ## E. v1 success criteria (how we know we're done)
 
 - A user can install Aura, grant Full Access + Screen Time Access, pick their danger apps, set a sensitivity, and **all six IN-capabilities (§A.0–A.5) work** on an iPhone 15. *(Corrected 2026-07-26: this line said "the four IN-capabilities", left over from before §A.3 and §A.5 were added. §A has always been the authority; it lists six.)*
-- Memory stable under Jetsam on the lowest supported device (<50 MB keyboard footprint).
+- Memory stable under Jetsam on the lowest supported device (**<30 MB** keyboard footprint, with `os_proc_available_memory()` recorded at launch). *(Was "<50 MB". Apple publishes no keyboard memory cap; evidence spans 40–70 MB and the tightest well-attested figure is 48 MB, so a 50 MB target left no margin. See `04-risk-register.md` R6.)*
 - Detection false-positive rate is tolerable in 2 weeks of real beta use (the feature is a nudge, so FPs are cheap — but chronic misfires erode trust).
 - Privacy posture verified: no code path persists or uploads raw text (audited before launch).
 - App Store submission survives internal mock review (Full Access copy, Screen Time entitlement, no medical claims).
@@ -109,7 +134,15 @@ Default answer to "can we also add X in v1?" is **no, log it in §B and revisit 
 ## G. What "streamlined on the main use case" means in practice
 
 - The **keyboard has TWO modes**: a functional offline baseline (no Full Access — required by Apple) and the full content-aware mode (with Full Access). The offline mode is real typing, not a "please enable Full Access" wall.
-- The **classifier reads the semantic content** of what's being typed — that *is* the product. It does **not** do generic 27-way emotion labeling (that's inaccurate, GoEmotions F1≈0.46, and biased — AAVE → "angry" 2.5×). Instead the task is reframed as **"escalation / regret-risk in this message"**, a narrower, less-biased target, with length as a contextual modulator. Bias is addressed by design (task framing, curated data, debiasing, demographic eval) — not by retreating to typing-speed. See `planning/06-classifier-design.md`.
+- The **classifier reads the semantic content** of what's being typed — that *is* the product. It does **not** do generic 27-way emotion labeling: the GoEmotions BERT baseline reaches only *"an average F1-score of .46 across our proposed taxonomy"* ([arXiv:2005.00547](https://arxiv.org/abs/2005.00547)) `[primary]`, and dialect bias in this task class is documented — Sap et al. 2019 found African-American English tweets **"more than twice as likely to be labelled as 'offensive' or 'abusive'"** in two standard abusive-language corpora ([ACL P19-1163](https://aclanthology.org/P19-1163/)) `[primary]`. Instead the task is reframed as **"escalation / regret-risk in this message"**, with length as a contextual modulator. Bias is addressed by design (curated data, debiasing, demographic eval) and **measured** by the C3 audit — the reframing is a *hypothesis being tested*, not a mitigation that can be assumed. **Never by retreating to typing-speed**, which is now a hard legal boundary (R30 / CON9). See `planning/06-classifier-design.md`.
+
+  > **CORRECTION 2026-07-26.** This bullet used to say *"biased — AAVE → 'angry' 2.5×"* and to call the
+  > reframed target "less-biased". **The 2.5× figure appears in neither source it was cited to** (see
+  > `06-classifier-design.md` §1). Sap et al. replaces it — note the label is *offensive/abusive*, not
+  > *angry*, and the corpora are DWMW17/FDCL18, not GoEmotions. **"Less-biased" was also removed:** the
+  > repo's own bias audit has since run and **failed** (4.29× neutral false-nudge disparity against a
+  > 1.3× gate), in a direction the reframing hypothesis did not predict. The ship-blocker below is
+  > unchanged.
 - The **intervention is conversational and personalized**: the bot explains *why* it locked your apps (per your rules), talks it through, and remembers your past reflections. Not a one-shot prompt, not a general chatbot, not a therapist, not a prose editor.
 - The **personalization is the point**: the user defines their triggers, picks their apps, sets per-rule durations (minutes → capped-at-days), and shapes what the bot says. This is the core differentiator, not a settings menu.
 - The **onboarding teaches the personalization model**: install keyboard → enable Full Access → Screen Time Access → set up your first custom rule (trigger + apps + duration + bot message) → refine over time. Not a wall of toggles.

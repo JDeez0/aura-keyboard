@@ -36,9 +36,9 @@ Walk the loop on iOS against the research:
 | Link | What you need | What iOS gives you | Verdict |
 |---|---|---|---|
 | See what's typed | Keyboard extension reads `UITextDocumentProxy` | ✅ Works | OK |
-| Infer intent/emotion in real-time | Run a model in the keyboard process | ❌ 60–70 MB memory cap; model won't fit; Jetsam kill | **Broken** |
+| Infer intent/emotion in real-time | Run an **LLM** in the keyboard process | ❌ Memory-capped and jetsam-killed; Apple publishes no figure, evidence spans 40–70 MB. An LLM is orders of magnitude over it | **Broken for an LLM; a ~1 MB classifier fits** |
 | If not in keyboard, run in host app | Host app is foregrounded or background-executes | ⚠️ Host is backgrounded while keyboard is up; `BGProcessingTask` runs **only when device idle** and is killed when user returns | **Broken** |
-| Trigger app-blocking in real time | Dynamically disable the app the user just switched to | ❌ No `SYSTEM_ALERT_WINDOW` equivalent. Only Screen Time shields exist, and they apply to **pre-selected apps on schedules**, not "block whatever they open right now" | **Broken** |
+| Trigger app-blocking in real time | Dynamically disable the app the user just switched to | ❌ No `SYSTEM_ALERT_WINDOW` equivalent. Screen Time shields **are** applied by imperative runtime writes, but only to a **user-pre-selected set** (opaque tokens, no app enumeration) — so never "whatever they just opened". *(Corrected 2026-07-26: this cell said shields apply "on schedules". Wrong; see `04-risk-register.md` R1.)* | **Broken for "whatever they opened"; the pre-selected set is a different question — see CON4** |
 
 **Implication:** "Type angry content → Aura instantly disables Twitter" **cannot work on iOS today.** Not a matter of effort — the APIs don't permit it. This is the single most important finding in this analysis and it must change the product definition before any code is written.
 
@@ -116,7 +116,7 @@ Even on-device, even process-and-discard, you are building software that reads e
 
 ### 9. Real-time inference latency vs. keyboard responsiveness
 
-Keyboards must feel instant (<16 ms to not drop frames). A 3B LLM at 11–15 tok/s (the benchmarks from the Flutter research) is **far too slow** for a real-time classification path, and won't fit the iOS keyboard's 60–70 MB anyway.
+Keyboards must feel instant (<16 ms to not drop frames). An LLM is **far too slow** for a real-time classification path — seconds against a millisecond budget — and its weights are orders of magnitude over any keyboard memory figure. *(This sentence used to quote "11–15 tok/s" and "60–70 MB". Both numbers are withdrawn — see `research/litert-and-small-llm-benchmarks.md` §2 and `04-risk-register.md` R6. The conclusion does not depend on either: the margins are ~1000× on latency and ~40× on memory.)*
 
 You need a **two-tier model architecture**:
 - **Fast tier (in-keyboard):** a tiny classifier (FastText, a quantized distilled BERT, or logistic regression over sentence embeddings) — <1 ms, <10 MB — for the real-time "is this escalating?" signal.

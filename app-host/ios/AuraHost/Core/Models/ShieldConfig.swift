@@ -10,6 +10,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 // MARK: - Opaque app tokens
 

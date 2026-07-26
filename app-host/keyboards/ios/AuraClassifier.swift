@@ -53,11 +53,42 @@ import os
 private let classifierLog = OSLog(subsystem: "com.jasper.aura.keyboard", category: "classifier")
 #endif
 
-/// Diagnostic sink. No-op off Apple platforms. Never receives user text.
+/// The complete set of things this file may say out loud.
+///
+/// A CLOSED ENUM, not a `String`. The previous sink took a `String` parameter and
+/// forwarded it to `os_log` at `%{public}` — an unconstrained public log sink. None of
+/// its four existing callers leaked anything, but that is not the property that matters:
+/// with a `String` parameter the leak lives at the *call site*, where a static checker
+/// cannot see it, and every caller added later inherits unredacted logging by default.
+/// PG002's own remedy is "take a closed enum/StaticString instead of a String"; this is
+/// that. Adding a case is a deliberate, reviewable act. Interpolating a runtime value
+/// into one is not possible.
+///
+/// The detail that used to be interpolated is not lost, only kept out of the system log:
+/// `AuraClassifier.load(bundle:)` returns the failure as a structured
+/// `AuraModelLoadError`, and the loaded `AuraNBModel` (class count, vocab size, binary,
+/// closed-vocab, threshold) is in the caller's hand. Anything that needs those has them
+/// in-process — they just no longer go to a store that persists on the device and is
+/// readable off it.
+enum AuraClassifierDiagnostic {
+    case modelLoaded
+    case modelLoadFailed
+    case fellBackToStub
+}
+
+/// Diagnostic sink. No-op off Apple platforms. Structurally incapable of receiving user
+/// text: its only parameter is a three-case enum and every message below is a literal.
 @inline(__always)
-private func auraDiag(_ message: String, isError: Bool = false) {
+private func auraDiag(_ event: AuraClassifierDiagnostic) {
     #if canImport(os)
-    os_log("%{public}@", log: classifierLog, type: isError ? .error : .info, message)
+    switch event {
+    case .modelLoaded:
+        os_log("classifier: model loaded", log: classifierLog, type: .info)
+    case .modelLoadFailed:
+        os_log("classifier: model load failed", log: classifierLog, type: .error)
+    case .fellBackToStub:
+        os_log("classifier: falling back to stub detector", log: classifierLog, type: .error)
+    }
     #endif
 }
 
@@ -657,9 +688,7 @@ final class AuraClassifier: EscalationDetecting {
     convenience init(data: Data) throws {
         let decoded = try AuraNBModel(data: data)
         self.init(model: decoded)
-        auraDiag("classifier loaded: classes=\(decoded.classNames.count) "
-                 + "vocab_size=\(decoded.vocabSize) binary=\(decoded.binary) "
-                 + "closed_vocab=\(decoded.closedVocab) threshold=\(decoded.threshold)")
+        auraDiag(.modelLoaded)
     }
 
     convenience init(contentsOf url: URL) throws {
@@ -693,7 +722,7 @@ final class AuraClassifier: EscalationDetecting {
         do {
             try self.init(bundle: bundle, resource: "nb_v0", extension: "json")
         } catch {
-            auraDiag("model load failed: \(error)", isError: true)
+            auraDiag(.modelLoadFailed)
             return nil
         }
     }
@@ -869,10 +898,12 @@ extension AuraClassifier {
             let classifier = try AuraClassifier(bundle: bundle, resource: resource, extension: ext)
             return .model(classifier)
         } catch let e as AuraModelLoadError {
-            auraDiag("falling back to StubClassifier: \(e)", isError: true)
+            // The reason is returned to the caller in `.fallback(_, reason:)`, which is
+            // where it belongs — structured, in-process, and not in the system log.
+            auraDiag(.fellBackToStub)
             return .fallback(StubClassifier(), reason: e)
         } catch {
-            auraDiag("falling back to StubClassifier: \(error)", isError: true)
+            auraDiag(.fellBackToStub)
             return .fallback(StubClassifier(), reason: .unknown)
         }
     }

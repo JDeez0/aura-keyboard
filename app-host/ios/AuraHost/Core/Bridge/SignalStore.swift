@@ -32,7 +32,10 @@
 //
 
 import Foundation
+import AuraSignalKit
+#if canImport(OSLog)
 import OSLog
+#endif
 
 struct SignalReadResult: Equatable {
     var signals: [AuraSignal]
@@ -56,7 +59,9 @@ final class AppGroupSignalStore: SignalStore, @unchecked Sendable {
 
     private let defaults: UserDefaults?
     private let key: String
+    #if canImport(OSLog)
     private let log = Logger(subsystem: AppGroup.hostBundleID, category: "ingest")
+    #endif
 
     init(defaults: UserDefaults? = AppGroup.sharedDefaults(), key: String = AppGroup.Key.recentSignals) {
         self.defaults = defaults
@@ -65,7 +70,9 @@ final class AppGroupSignalStore: SignalStore, @unchecked Sendable {
 
     func readAll(now: Date) -> SignalReadResult {
         guard let defaults else {
+            #if canImport(OSLog)
             log.error("App Group defaults unavailable — check the App Groups capability")
+            #endif
             return .empty
         }
         guard let data = defaults.data(forKey: key) else { return .empty }

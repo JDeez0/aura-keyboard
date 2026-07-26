@@ -16,60 +16,18 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 // MARK: - Host → keyboard
+//
+// `KeyboardConfig` and `KeyboardHeartbeat` themselves live in
+// `Shared/AuraSignalKit/KeyboardBridgeTypes.swift` — they are wire types, and a wire type
+// declared in two places drifts silently. What stays here is the one piece of that
+// contract the keyboard must NOT see: deriving a config from `[Rule]`. `Rule` is
+// host-private, and putting it in a module the keyboard links would hand the keyboard
+// extension the user's whole rule set for no reason.
 
-struct KeyboardConfig: Codable, Sendable, Equatable {
-
-    static let currentVersion = 1
-
-    var version: Int
-
-    /// Master switch. Off means the keyboard runs its offline mode only — which it must
-    /// do anyway when Full Access is off (`planning/00-v1-scope.md` §A-0).
-    var isContentAnalysisEnabled: Bool
-
-    /// The lowest `effectiveThreshold` across all enabled rules. The keyboard can use it
-    /// as a cheap pre-filter: below this, no rule could possibly fire, so there is no
-    /// point emitting a signal. Purely an optimisation — the host re-evaluates every
-    /// rule properly.
-    var lowestThreshold: Double
-
-    /// Smallest `minimumMessageLength` across enabled rules, same reasoning.
-    var minimumMessageLength: Int
-
-    /// Seconds between classifier samples.
-    var sampleInterval: TimeInterval
-
-    /// What the reflect card says — the user's own prompt (§A-2: "a prompt the user
-    /// wrote or customized").
-    var nudgePrompt: UserAuthoredText
-
-    /// Words the user flagged, for on-device matching in the keyboard.
-    /// NOT YET CONSUMED by the keyboard build in `app-host/keyboards/ios/`.
-    var keywordCues: [UserAuthoredText]
-
-    init(
-        version: Int = KeyboardConfig.currentVersion,
-        isContentAnalysisEnabled: Bool,
-        lowestThreshold: Double,
-        minimumMessageLength: Int,
-        sampleInterval: TimeInterval = 3.0,
-        nudgePrompt: UserAuthoredText,
-        keywordCues: [UserAuthoredText] = []
-    ) {
-        self.version = version
-        self.isContentAnalysisEnabled = isContentAnalysisEnabled
-        self.lowestThreshold = min(max(lowestThreshold, 0), 1)
-        self.minimumMessageLength = max(0, minimumMessageLength)
-        self.sampleInterval = max(0.5, sampleInterval)
-        self.nudgePrompt = nudgePrompt
-        self.keywordCues = keywordCues
-    }
-
-    static let defaultPrompt = UserAuthoredText(
-        literal: "Take a breath. You can always send it in five minutes."
-    )
+extension KeyboardConfig {
 
     /// Derive the keyboard's config from the current rule set. When nothing is enabled,
     /// content analysis is switched off entirely rather than left running pointlessly —
@@ -95,18 +53,6 @@ struct KeyboardConfig: Codable, Sendable, Equatable {
 }
 
 // MARK: - Keyboard → host
-
-/// Written by the keyboard on appearance so the host knows it exists and whether Full
-/// Access is on. Text-free by construction, like every inbound type.
-///
-/// NOT YET WRITTEN by the keyboard build in `app-host/keyboards/ios/` — see the issues
-/// list. `KeyboardStatusProbe` degrades to weaker evidence when it is absent, and the
-/// onboarding UI says "we can't tell" rather than guessing wrong.
-struct KeyboardHeartbeat: TextFreePayload, Hashable {
-    let lastActiveAt: Date
-    let hasFullAccess: Bool
-    let keyboardBuild: SignalSourceTag
-}
 
 /// What the host can honestly say about the keyboard's install state.
 enum KeyboardStatus: Equatable {

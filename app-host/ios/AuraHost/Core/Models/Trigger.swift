@@ -10,6 +10,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 /// How eager the user wants Aura to be. Maps to a score threshold.
 ///

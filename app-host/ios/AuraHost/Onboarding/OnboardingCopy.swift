@@ -26,7 +26,7 @@
 //  3. **Structural claims, not promises.** "We would never" is worth nothing. "The type
 //     that carries data out of the keyboard has no text field, and the app rejects any
 //     message that contains one" is a claim about the code, and it is true — see
-//     `Core/Models/Identifiers.swift`.
+//     `Shared/AuraSignalKit/Identifiers.swift`.
 //
 //  4. **A real way out.** The offline keyboard is genuinely useful without Full Access
 //     (`00-v1-scope.md` §A-0, and Apple requires it). "Not now" is a first-class button,

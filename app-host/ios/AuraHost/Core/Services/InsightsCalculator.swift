@@ -18,6 +18,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 struct RuleCount: Equatable, Identifiable, Sendable {
     let ruleID: RuleID

@@ -26,6 +26,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 /// Whatever ends up running the model — MLX, Core AI, llama.cpp via FFI. The engine
 /// does not care.

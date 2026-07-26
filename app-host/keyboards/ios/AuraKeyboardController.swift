@@ -24,24 +24,42 @@
 //  Nothing about typing depends on Full Access, and the reflect card never
 //  covers a key. (§A.0: "never hard-block typing".)
 //
+//  ------------------------------------------------------------------------
+//  WHAT CROSSES THE APP GROUP BOUNDARY, AND IN WHICH DIRECTION
+//  ------------------------------------------------------------------------
+//  host → keyboard  `KeyboardConfig`     thresholds, sample interval, the user's own
+//                                        nudge prompt, the user's keyword cues.
+//                                        Read in `configureForCapabilities`, once per
+//                                        appearance. Absent ⇒ a working default.
+//  keyboard → host  `KeyboardHeartbeat`  timestamp + hasFullAccess + build tag. Written
+//                                        on every appearance; it is the only way the
+//                                        host can confirm the Full Access step.
+//  keyboard → host  `AuraSignal`         one calibrated score per sample. Text-free by
+//                                        construction; see Shared/AuraSignalKit/.
+//
+//  Nothing observed by this process travels outward except that score and that length.
+//  Keyword-cue *matching* happens here and the result — one Bool — never leaves: it
+//  modulates the local nudge threshold and has no field on the wire. That asymmetry is
+//  deliberate; §A-1's promise is unimplementable host-side because the host never sees
+//  typed text.
+//
 
 import UIKit
 import OSLog
+import AuraSignalKit
 
 final class AuraKeyboardController: UIInputViewController {
 
     // MARK: - Tuning
+    //
+    // Three of the four numbers that used to live here are now *inputs*, not constants:
+    // the sample interval, the minimum message length, and the threshold all come from
+    // the `KeyboardConfig` the host app writes into the shared container. That is what
+    // §A-1 means by "the user defines what 'escalating' means for *them* — custom
+    // trigger rules, not just a sensitivity slider". The floors and the modulator
+    // deltas live in `NudgePolicy` (KeyboardConfig.swift), which is a pure value type
+    // so every branch of the decision is testable without a simulator.
 
-    /// How often the classifier runs while the keyboard is up. Event-triggered
-    /// sampling rather than per-keystroke (hurdle H5: battery + accuracy).
-    private static let sampleInterval: TimeInterval = 3.0
-    /// Below this the score is noise.
-    private static let minimumScoreLength = 20
-    /// Floor for the "elevated" threshold. The active threshold is whatever the
-    /// classifier declares as its operating point (`EscalationDetecting
-    /// .nudgeThreshold`), clamped up to this floor so a mis-calibrated model
-    /// cannot turn the keyboard into a nag.
-    private static let nudgeThresholdFloor = 0.60
     /// Consecutive elevated samples required before the card appears. Two
     /// samples ≈ 6 s of sustained elevation — precision over recall (§A ship
     /// gate).
@@ -65,6 +83,32 @@ final class AuraKeyboardController: UIInputViewController {
     private var feedback: KeyFeedback?
 
     private var capabilities = KeyboardCapabilities(hasFullAccess: false)
+
+    /// What the host app asked for, and whether it actually said anything.
+    /// Re-read on every appearance — the user can edit their rules in the host app
+    /// while this extension is not running, and a keyboard that caches config for the
+    /// life of the process would apply yesterday's rules until it was killed.
+    private var loadedConfig = LoadedKeyboardConfig.fallback
+    /// The user's own words, compiled once per appearance from `loadedConfig`.
+    private var keywordCues = KeywordCueSet([])
+
+    // ---------------------------------------------------------------------
+    // SuppressionGates integration (SuppressionGates.swift, owned separately)
+    // ---------------------------------------------------------------------
+    // The four hard gates run ABOVE the classifier, before any scoring, in
+    // `sampleOnce()`. Their contract is `.suppress` == no score, no signal, no nudge,
+    // no card — so the call site is a `guard`, not a score adjustment.
+    //
+    // Two pieces of state they need are owned here because only the controller sees
+    // the events that maintain them:
+    //   • `authorship` counts characters inserted through Aura's OWN key handlers.
+    //     It is deliberately NOT updated from `textDidChange`, which also fires for
+    //     paste, dictation and autofill — the traffic S3 exists to exclude.
+    //   • `fieldTraits` is snapshotted from the host proxy in `readHostFieldTraits()`.
+    private let suppressionGates = SuppressionGates()
+    private var authorship = AuthorshipLedger()
+    private var fieldTraits = FieldTraits()
+
     private var modeMachine = KeyboardModeMachine()
     private var layoutContext = KeyboardLayoutProvider.Context()
     private var theme = KeyboardTheme.light
@@ -132,6 +176,9 @@ final class AuraKeyboardController: UIInputViewController {
         // Full Access without leaving for Settings, which tears this down.
         capabilities = FullAccessGate.capabilities(for: self)
         configureForCapabilities()
+
+        // §0.1 S3 measures authorship "since the field gained focus".
+        authorship.reset()
 
         readHostFieldTraits()
         refreshTheme()
@@ -203,7 +250,22 @@ final class AuraKeyboardController: UIInputViewController {
             : NullSignalSink()
         feedback = KeyFeedback(capabilities: capabilities)
         suggestionBar?.showsFullAccessUpsell = capabilities.showsFullAccessUpsell
-        log.info("appeared fullAccess=\(self.capabilities.hasFullAccess, privacy: .public)")
+
+        // Host → keyboard. Falls back to a working default when the host has never
+        // written one (fresh install, or the user has no rules yet).
+        loadedConfig = KeyboardConfigStore.load(capabilities: capabilities)
+        keywordCues = KeywordCueSet(loadedConfig.config.keywordCues)
+
+        // Keyboard → host. The host cannot otherwise distinguish "installed but never
+        // run", "run without Full Access" and "not installed at all", which is why
+        // onboarding currently has to say "we can't tell" about the Full Access step.
+        // A no-op without Full Access, by construction: the shared container is closed.
+        SignalEmitter.writeHeartbeat(hasFullAccess: capabilities.hasFullAccess)
+
+        // Constant. `hasFullAccess` used to be interpolated here at `.public`; the
+        // heartbeat above is now the designed channel for that fact, and it reaches the
+        // one process that has a use for it instead of the device-wide system log.
+        log.info("keyboard appeared")
     }
 
     private func loadClassifier() {
@@ -220,16 +282,47 @@ final class AuraKeyboardController: UIInputViewController {
         // `ruleID` / `isFallback` come from the detector itself rather than
         // being inferred with `classifier is StubClassifier`, so a third
         // detector cannot be silently mislabelled in the emitted signals.
-        if let reason = loaded.failureReason {
-            log.error("classifier fell back to \(loaded.ruleID, privacy: .public): \(String(describing: reason), privacy: .public)")
+        //
+        // Both messages are constants. The identity of the loaded detector and the
+        // reason for a fallback used to be interpolated at `.public`; they are still
+        // available — `loaded.failureReason` is a structured `AuraModelLoadError` and
+        // `loaded.ruleID` goes into every emitted signal's `source` field, so the host
+        // app can already tell which detector produced any given score. Neither needs
+        // to go to a device-wide log that survives the process.
+        if loaded.failureReason != nil {
+            log.error("classifier load failed; fallback detector active")
         } else {
-            log.info("classifier=\(loaded.ruleID, privacy: .public)")
+            log.info("classifier loaded")
         }
     }
 
-    /// The score above which a sample counts as elevated.
-    private var effectiveNudgeThreshold: Double {
-        max(Self.nudgeThresholdFloor, classifier.nudgeThreshold)
+    /// The nudge decision, rebuilt from the current config and detector.
+    ///
+    /// `hostThreshold` is `nil` — not `0` — when the host has never written a config.
+    /// Zero would mean "nudge on everything"; absent means "nobody has told us, use the
+    /// model's own declared operating point". `NudgePolicy` distinguishes the two.
+    private var nudgePolicy: NudgePolicy {
+        NudgePolicy(
+            classifierThreshold: classifier.nudgeThreshold,
+            hostThreshold: loadedConfig.isFromHost ? loadedConfig.config.lowestThreshold : nil,
+            appliesLengthModulation: !classifier.isFallback
+        )
+    }
+
+    /// Shortest buffer worth scoring: the host's smallest enabled rule length, floored
+    /// at the length below which the classifier is measuring noise.
+    private var minimumSampleLength: Int {
+        max(NudgePolicy.minimumScoreableLength, loadedConfig.config.minimumMessageLength)
+    }
+
+    /// `EscalationDetecting.ruleID` as the constrained wire type.
+    ///
+    /// The detectors declare a plain `String`; the wire will not carry one. Every
+    /// shipped value (`nb-v0`, `stub-v0`) is inside `SignalSourceTag`'s charset, so
+    /// `.unknown` here means a detector was added with a malformed id — which shows up
+    /// as `unknown` in the host's insights rather than as a dropped signal.
+    private var classifierSource: SignalSourceTag {
+        (try? SignalSourceTag(validating: classifier.ruleID)) ?? .unknown
     }
 
     private func loadSuggestionEngine() {
@@ -257,6 +350,10 @@ final class AuraKeyboardController: UIInputViewController {
         let presentation = KeyboardLayoutProvider.Context.returnKeyPresentation(for: returnKey)
         let keyboardType = ProxyTraits.keyboardType(of: proxy)
         hostKeyboardAppearance = ProxyTraits.keyboardAppearance(of: proxy)
+
+        // S4's input. Snapshotted with the other traits so the gate never has to reach
+        // into the proxy on the sampling path.
+        fieldTraits = FieldTraits.snapshot(of: proxy)
 
         layoutContext.returnKeyTitle = presentation.title
         layoutContext.returnKeyIsAccent = presentation.isAccent
@@ -395,6 +492,11 @@ final class AuraKeyboardController: UIInputViewController {
                 // Message sent / field cleared: drop the text and re-arm the card.
                 buffer.clear()
                 nudge.reset()
+                // A cleared document is a new composition, so authorship starts over.
+                // Without this, characters typed into the previous message would be
+                // credited against the next one — which is the direction that lets
+                // pasted text through S3.
+                authorship.reset()
             } else {
                 buffer.replace(with: before + after)
             }
@@ -448,6 +550,10 @@ final class AuraKeyboardController: UIInputViewController {
         guard plan.deleteCount > 0 else { return false }
         for _ in 0..<plan.deleteCount { textDocumentProxy.deleteBackward() }
         textDocumentProxy.insertText(plan.insert)
+        // An autocorrection replaces the user's own characters with Aura's, so the net
+        // authorship is unchanged in intent but the counts must still track the edit.
+        authorship.recordDeletion(characterCount: plan.deleteCount)
+        authorship.recordInsertion(plan.insert)
         return true
     }
 
@@ -460,7 +566,7 @@ final class AuraKeyboardController: UIInputViewController {
         // retains the block, the block holds self weakly. No cycle. The
         // `target:selector:` form would retain the controller and leak it on
         // every keyboard dismissal.
-        let timer = Timer(timeInterval: Self.sampleInterval, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: loadedConfig.config.sampleInterval, repeats: true) { [weak self] _ in
             self?.sampleOnce()
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -473,35 +579,61 @@ final class AuraKeyboardController: UIInputViewController {
     }
 
     private func sampleOnce() {
-        guard capabilities.performsContentAnalysis else { return }
+        // The host's master switch, then the OS's. Content analysis off means the
+        // keyboard does not score at all — §A-0's offline mode, reached by choice
+        // rather than by lack of Full Access.
+        guard capabilities.performsContentAnalysis,
+              loadedConfig.config.isContentAnalysisEnabled else { return }
 
         // One atomic read: text and length can never disagree. The old code
         // called snapshot() and length() separately.
         let sample = buffer.snapshot()
-        guard sample.count >= Self.minimumScoreLength else {
+        guard sample.count >= minimumSampleLength else {
             nudge.consecutiveHighSamples = 0
             return
         }
 
-        let rawScore = classifier.score(text: sample.text)
+        // ---------------------------------------------------------------
+        // SuppressionGates — S1 crisis, S2 language, S3 authorship, S4 field.
+        // Above the classifier, before any scoring. `.suppress` returns silence:
+        // no score, no signal, no nudge. It is a `guard`, not a score adjustment,
+        // because a lowered score still fires eventually and silence never does.
+        // ---------------------------------------------------------------
+        let decision = suppressionGates.evaluate(SuppressionGates.Input(
+            text: sample.text,
+            typedCharacterCount: authorship.typedCharacterCount,
+            field: fieldTraits,
+            inputModePrimaryLanguage: textInputMode?.primaryLanguage
+        ))
+        guard decision.allowsScoring else {
+            // Not logged, not counted, not emitted. `SuppressionReason` must not reach
+            // a log or a store — a histogram that separates out the crisis case is a
+            // mental-health event log with extra steps (SuppressionGates.swift).
+            nudge.consecutiveHighSamples = 0
+            return
+        }
 
-        // Length is a contextual modulator, never the detection basis
-        // (00-v1-scope.md §A.1).
+        // The Platt-calibrated probability, used AS IS.
         //
-        // Applied ONLY to the trained model. `StubClassifier.score` already
-        // folds in its own length bonus, so adding this on top double-counted
-        // message length on the fallback path — which is the path that is
-        // actually live while KNOWN-1 is open.
-        let lengthBonus = (!classifier.isFallback && sample.count > 200) ? 0.05 : 0.0
-        let effective = min(1.0, max(0.0, rawScore + lengthBonus))
+        // This used to be `rawScore + lengthBonus`. Adding a constant to a calibrated
+        // probability destroys the calibration: 0.78 + 0.05 is not "0.83 probability of
+        // escalation", it is a number with no interpretation — and it was the number
+        // emitted to the host and compared against the *user's* thresholds, so the
+        // damage did not stay local. `planning/06-classifier-design.md` §6.3 asks for
+        // the opposite operation anyway: "longer message → slightly lower **threshold**".
+        // The modulators now move the comparison point; see `NudgePolicy`.
+        let score = classifier.score(text: sample.text)
 
-        signalSink.emit(AuraSignal(timestamp: Date(),
-                                   escalationScore: effective,
-                                   ruleID: classifier.ruleID,
-                                   messageLengthSnapshot: sample.count,
-                                   appBundleID: nil))
+        // The user's own words. Matched here because it can only be matched here — the
+        // host never sees typed text (§A-1). The result is one Bool; which cue matched
+        // is discarded inside `KeywordCueSet` and has no field on the wire.
+        let matchedCue = keywordCues.matches(sample.text)
 
-        if effective >= effectiveNudgeThreshold {
+        emitSignal(score: score, messageLength: sample.count)
+
+        if nudgePolicy.isElevated(score: score,
+                                  messageLength: sample.count,
+                                  matchedKeywordCue: matchedCue) {
             nudge.consecutiveHighSamples += 1
         } else {
             nudge.consecutiveHighSamples = 0
@@ -515,12 +647,41 @@ final class AuraKeyboardController: UIInputViewController {
         presentReflectCard()
     }
 
+    /// The one thing that leaves this process.
+    ///
+    /// `AuraSignal.init` throws now (it validates the score range, the length and the
+    /// source tag). A throw here means the detector produced something impossible, and
+    /// the right response is to drop the sample: emitting a malformed signal would
+    /// poison the host's insights, and there is nothing to report that would not
+    /// involve logging the offending value.
+    private func emitSignal(score: Double, messageLength: Int) {
+        guard let signal = try? AuraSignal(
+            timestamp: Date(),
+            escalationScore: score,
+            source: classifierSource,
+            appBundleID: nil,        // iOS does not expose the host bundle id to a keyboard
+            messageLength: messageLength
+        ) else { return }
+        signalSink.emit(signal)
+    }
+
     // MARK: - Reflect card
 
     private func presentReflectCard() {
         guard reflectCard == nil else { return }
 
-        let configuration = ReflectPromptStore.configuration(capabilities: capabilities)
+        // The user's own prompt, from the config the host app wrote — §A-2 promises
+        // "a prompt the user wrote or customized", and until now the card showed
+        // hard-coded copy instead.
+        //
+        // NOTE: this deliberately no longer reads `ReflectPromptStore`. That type reads
+        // `aura.reflectPrompt` / `aura.reflectDurationSeconds` from the shared
+        // defaults, and nothing in the host app has ever written either key — the host
+        // publishes the prompt inside `KeyboardConfig`, in a file. So the store's
+        // "user's prompt" path was dead code that always returned the bundled default,
+        // which is precisely the bug. Duration has no home in `KeyboardConfig` yet, so
+        // it stays at the bundled default; see the issues filed with this change.
+        let prompt = loadedConfig.config.nudgePrompt.value
         let card = ReflectCardView(theme: theme)
         card.delegate = self
         view.addSubview(card)
@@ -530,7 +691,7 @@ final class AuraKeyboardController: UIInputViewController {
         nudge.lastShownAt = Date()
         nudge.consecutiveHighSamples = 0
 
-        card.present(prompt: configuration.prompt, duration: configuration.duration)
+        card.present(prompt: prompt, duration: ReflectCardView.defaultDuration)
 
         // The keys do not move, they are simply pushed down by the new band —
         // no key is ever covered, and typing continues throughout. (§A.0)
@@ -620,12 +781,14 @@ extension AuraKeyboardController: KeyboardViewDelegate {
             // Mode event first, then the edit — see `insertCharacter`.
             modeMachine.handle(.backspaced)
             textDocumentProxy.deleteBackward()
+            authorship.recordDeletion()
             if isRepeat { feedback?.deleteKey(isRepeat: true) }
             rebuildLayout()
 
         case .newline:
             modeMachine.handle(.characterInserted("\n"))
             textDocumentProxy.insertText("\n")
+            authorship.recordInsertion("\n")
             rebuildLayout()
 
         case .shift:
@@ -665,6 +828,11 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         modeMachine.handle(.characterInserted(text))
         lastSpaceInsertedAt = nil
         textDocumentProxy.insertText(text)
+        // S3's ledger is updated HERE — in the key handler — and never in
+        // `textDidChange`, which also fires for paste, dictation, autofill and the host
+        // app writing into its own field. Those are exactly the characters S3 must not
+        // credit to the user.
+        authorship.recordInsertion(text)
         rebuildLayout()
     }
 
@@ -682,6 +850,8 @@ extension AuraKeyboardController: KeyboardViewDelegate {
             lastSpaceInsertedAt = nil
             textDocumentProxy.deleteBackward()
             textDocumentProxy.insertText(". ")
+            authorship.recordDeletion()
+            authorship.recordInsertion(". ")
             rebuildLayout()
             return
         }
@@ -702,6 +872,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         modeMachine.handle(.spaceInserted)
         lastSpaceInsertedAt = Date()
         textDocumentProxy.insertText(" ")
+        authorship.recordInsertion(" ")
         rebuildLayout()
     }
 }
@@ -726,6 +897,7 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
         lastSpaceInsertedAt = Date()
         replaceCurrentWord(with: suggestion.text)
         textDocumentProxy.insertText(" ")
+        authorship.recordInsertion(" ")
         rebuildLayout()
         bar.clearSuggestions()
     }

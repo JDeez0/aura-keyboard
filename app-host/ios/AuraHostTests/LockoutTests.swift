@@ -7,6 +7,7 @@
 
 import XCTest
 @testable import AuraHost
+import AuraSignalKit
 
 final class LockoutDurationTests: XCTestCase {
 

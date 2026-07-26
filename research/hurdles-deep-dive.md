@@ -13,7 +13,14 @@
 > Sap et al. 2019 ([ACL P19-1163](https://aclanthology.org/P19-1163/)): AAE tweets are
 > "**more than twice as likely** to be labelled as 'offensive' or 'abusive'" and "**1.5 times** more
 > likely to be labelled 'offensive'" — note the label is *offensive/abusive*, not *angry*, and the
-> corpora are DWMW17/FDCL18, not GoEmotions. Please swap the citation before this figure is quoted again.
+> corpora are DWMW17/FDCL18, not GoEmotions.
+> **APPLIED 2026-07-26 (evening):** H2's bullet is rewritten with the Sap et al. citation, the
+> "15–25%" claim is deleted outright (no replacement exists), and H2's *mitigation* — which recommended
+> **keystroke timing** — is struck on legal grounds (EU AI Act ¶251, RCW 19.373.010(4)(b); see
+> `planning/04-risk-register.md` R30). The same recommendation in §"What changes in the plan" item 2 is
+> struck for the same reason. Downstream copies of the 2.5× figure fixed in `planning/00-v1-scope.md`
+> and `planning/06-classifier-design.md`; **`docs/DEVELOPMENT.md:253` still carries it and is owned by
+> another workstream — reported, not edited.**
 > H1 is **correct** but should cite **Guideline 4.4.1** by number.
 > Full analysis: [`../docs/audits/claims-verification.md`](../docs/audits/claims-verification.md).
 
@@ -51,10 +58,36 @@
 - **GoEmotions** (the standard dataset, 58k Reddit comments): BERT achieves only **F1 ≈ 0.46**; a distilled DistilBERT student hits **F1 = 0.31, accuracy 0.42**. [arXiv — GoEmotions](https://arxiv.org/abs/2005.00547) · [DistilBERT go_emotions student](https://www.aimodels.fyi/models/huggingFace/distilbert-base-uncased-go-emotions-student-joeddav)
 - **ISEAR** (7 emotions): CNN tops out at **F ≈ 0.51**. [emotion-classification-isear](https://github.com/ShawonAshraf/emotion-classification-isear)
 - **Short text lacks context** → annotation misalignment degrades performance. Academic consensus: reliability is genuinely limited. [arXiv — Context Unlocks Emotions](https://arxiv.org/abs/2311.03551)
-- **Bias is severe and a wellness-product safety issue:** Western-centric datasets cause **15–25% accuracy drops** on Asian/African/Latin-American samples; **AAVE speakers are misclassified as "angry" 2.5× more often** than Standard American English speakers. For a wellness product that intervenes on "anger," this isn't just an accuracy bug — it's a discriminatory-harm risk. [UChicago — AI biased against AAVE](https://news.uchicago.edu/story/ai-biased-against-speakers-african-american-english-study-finds) · [cross-cultural emotion bias](https://www.gaslightingcheck.com/blog/bias-in-cross-cultural-emotion-recognition-models)
+- **Bias is severe and a wellness-product safety issue.** In two widely-used abusive-language corpora, tweets written in African-American English were **"more than twice as likely to be labelled as 'offensive' or 'abusive'"** (DEMOGRAPHIC16) and **"1.5 times more likely to be labelled 'offensive'"** (USERLEVELRACE18). [Sap et al. 2019 — *The Risk of Racial Bias in Hate Speech Detection*, ACL P19-1163](https://aclanthology.org/P19-1163/) `[primary]`. For a wellness product that intervenes on heated language, this isn't an accuracy bug — it's a discriminatory-harm risk.
+  > **CORRECTED 2026-07-26.** This bullet previously read: *"Western-centric datasets cause **15–25% accuracy drops** on Asian/African/Latin-American samples; **AAVE speakers are misclassified as 'angry' 2.5× more often** than Standard American English speakers"*, cited to [UChicago News](https://news.uchicago.edu/story/ai-biased-against-speakers-african-american-english-study-finds) (2024-09-17) and [gaslightingcheck.com](https://www.gaslightingcheck.com/blog/bias-in-cross-cultural-emotion-recognition-models) (2025-12-05). **Neither page contains either figure.** The UChicago story is about covert dialect prejudice in LLMs (job prestige, criminal sentencing) and contains no "2.5" and no "angry"/"anger"; the second is SEO copy for a commercial product, about **facial** recognition, containing zero occurrences of "AAVE", "AAE", "2.5" or "15-25". Both traced to fabricated reference summaries in [`hurdles-raw-research.md`](hurdles-raw-research.md):37,39. The replacement above is a real, primary, quotable source — but note it says something **different**: the label is *offensive/abusive* not *angry*, the multiplier is *more than 2×* not 2.5×, and the corpora are DWMW17/FDCL18 not GoEmotions. **The "15–25% accuracy drops" claim has no replacement and is simply deleted.** The ship-blocker in `00-v1-scope.md` stands on the Sap et al. evidence.
+  > **Aura's own measurement points the other way, and both can be true.** The C3 bias audit
+  > (`classifier/models/bias_audit.json`, 2026-07-26) finds AAVE-register text scoring *lower* risk for
+  > semantically identical content — under-triggering, not over-triggering. Different task, different
+  > corpus, different direction. Under-triggering is not a safe failure: it means AAVE-register users get
+  > less of the protection the product exists to provide.
 
 **Mitigation:**
-- **Don't ship raw emotion classification as the trigger.** Combine a *weaker* linguistic signal with **behavioral signals** (typing speed, length, cadence, time-of-day) — the hypergraphia proxy. Behavioral signals are far less biased and more reliable for "escalation" than text-content alone.
+- **Don't ship raw emotion classification as the trigger.** Reframe the task (regret-risk, not emotion) and modulate with **content-derived and schedule-derived context only**: message **length**, word count, punctuation density, capitalisation, time of day, app category.
+  > **SUPERSEDED 2026-07-26 — this bullet used to recommend an illegal feature.** It previously read:
+  > *"Combine a weaker linguistic signal with **behavioral signals** (typing speed, length, cadence,
+  > time-of-day) — the hypergraphia proxy. Behavioral signals are far less biased and more reliable for
+  > 'escalation' than text-content alone."*
+  >
+  > **Typing speed and cadence are keystroke *timing*, and timing is biometric data.** EU AI Act,
+  > Commission Guidelines on Prohibited AI Practices ¶251: *"An AI system inferring emotions from written
+  > text (content/sentiment analyses)… is not based on biometric data and therefore does not fall within
+  > the scope of the prohibition. An AI system inferring emotions from key stroke (way of typing)… IS
+  > based on biometric data and falls within the scope of the prohibition."* Washington RCW
+  > 19.373.010(4)(b) independently classes *"keystroke patterns or rhythms"* as biometric data, which is
+  > enumerated consumer health data at §010(8)(b)(ix). Adding these features would make Aura an emotion
+  > recognition system under AI Act Art. 3(39) → Annex III 1(c) high-risk and Art. 5(1)(f) exposure at
+  > the 7%-of-turnover tier.
+  >
+  > **Message *length* is safe. The interval between two keys is not.** Full safe/forbidden table:
+  > `planning/04-risk-register.md` R30; architectural constraint `planning/02-architecture.md` CON9.
+  > The claim that behavioural signals are "far less biased" was also uncited and is not obviously true —
+  > typing rhythm correlates with age, motor ability, device, and language, all of which are protected or
+  > proxy characteristics.
 - **Tune for precision over recall** and frame output as a nudge (false positives are cheap; the cost is a little friction).
 - **Let users calibrate sensitivity** and **dismiss/snooze** easily — never lock them out.
 - **Bias-test before launch** on diverse text samples; if AAVE/specific demographics trigger disproportionately, that's a ship-blocker to fix, not ship.
@@ -93,7 +126,7 @@
 - **Xcode build config for the extension:** disable User Script Sandboxing; add a pre-action build script for `xcode_backend.sh`; share build configurations between targets.
 - **Plugin registration in Swift extensions:** set the Objective-C Bridging Header; add `GeneratedPluginRegistrant.m` to the extension target.
 - **Memory-leak risk:** strong references to `UIInputViewController` cause leaks that manifest as growing memory on keyboard-switch → eventual Jetsam kill. Use **weak/unowned** references, decoupled state. [KeyboardKit — memory management](https://docs.keyboardkit.com/documentation/keyboardkit/developer-memory-management/)
-- **Testing:** debug on simulator, but **memory monitoring must be on a physical device** (simulator allows far more than the 60–70 MB cap → false confidence). This is exactly why the founder's iPhone 15 matters.
+- **Testing:** debug on simulator, but **memory monitoring must be on a physical device** (the simulator enforces no cap at all → false confidence; and note there is no Apple-documented figure to check against — evidence spans 40–70 MB, so the device run must **produce** the number via `os_proc_available_memory()` rather than confirm one). This is exactly why the founder's iPhone 15 matters.
 
 **Mitigation:** the **Pre-flight spike** (minimal `UIInputViewController` + Full Access + memory check on the iPhone 15) is designed precisely to surface these *before* committing to the full build. Run it first; the gotchas are all discoverable in a 1–2 day spike.
 
@@ -158,7 +191,14 @@ Severity
 ## What changes in the plan because of this research
 
 1. **NEW v1 scope item (H1):** a **degraded offline keyboard mode** (functional typing without Full Access) is now *required for App Store submission*. Add to `00-v1-scope.md` §A and `02-architecture.md` §2.1.
-2. **Classifier redesign (H2):** behavioral signals (typing speed/length/cadence) must be a first-class part of the trigger, not just text emotion. Bias-audit is a ship-blocker. Add to `00-v1-scope.md` §A-1 and `03-build-plan.md` Phase 1 gate.
+2. **Classifier redesign (H2):** **semantic content is the trigger**; message **length** and time of day modulate the threshold. Bias-audit is a ship-blocker. Add to `00-v1-scope.md` §A-1 and `03-build-plan.md` Phase 1 gate.
+   > **SUPERSEDED 2026-07-26 on legal grounds.** This item previously read: *"behavioral signals (typing
+   > speed/length/cadence) must be a first-class part of the trigger, not just text emotion."*
+   > Typing speed and cadence are keystroke **timing**, which is biometric data under the EU AI Act
+   > (Commission Guidelines on Prohibited AI Practices ¶251) and Washington RCW 19.373.010(4)(b).
+   > Length is safe; timing is not. See `planning/04-risk-register.md` R30 and
+   > `planning/02-architecture.md` CON9. The founder had already reversed this on product grounds
+   > (commit `6312846`, "correct behavioral-primary drift"); it now has a harder second reason.
 3. **Deep-LLM timing ESCALATED (H3):** the conversational bot is now **v1** (scope §A-3), not Phase 2. MLX integration is critical-path; B1 is an early go/no-go with fallbacks (native SwiftUI + `mlx-swift`, or llama.cpp FFI). `07-phase1-tasks.md` Epic 5 added.
 4. **Battery pattern (H5):** event-triggered sampling is a Phase-1 implementation requirement. Add to `05-stack.md` §2.
 5. **Pre-flight spike reaffirmed (H4):** the keyboard-memory spike is the right first action — it surfaces the build gotchas cheaply.

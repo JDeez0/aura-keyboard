@@ -2,62 +2,43 @@
 //  SignalEmitter.swift
 //  AuraKeyboard
 //
-//  The ONE thing that ever leaves the keyboard process: a derived, text-free
-//  signal. (planning/02-architecture.md §2.5, pre-flight/03-privacy-posture.md §3)
+//  The ONLY things that ever leave the keyboard process: a derived, text-free
+//  signal, and a text-free heartbeat.
+//  (planning/02-architecture.md §2.5, pre-flight/03-privacy-posture.md §3)
 //
 //  PURE FOUNDATION — no UIKit. Unit-testable on Linux CI.
 //
-//  `AuraSignal` lives HERE and only here. The previous revision declared it in
-//  both `AuraKeyboardController.swift` and `AuraClassifier.swift`, which is a
-//  hard compile error (invalid redeclaration) — the extension could never have
-//  built. Both copies are gone; do not reintroduce one.
+//  ------------------------------------------------------------------------
+//  WHERE `AuraSignal` WENT
+//  ------------------------------------------------------------------------
+//  It used to be declared here, and simultaneously in
+//  `app-host/ios/AuraHost/Core/Models/AuraSignal.swift`. Two declarations of the
+//  definition of what crosses a process boundary is what PG009 exists to stop: they
+//  drift apart silently and then encode/decode mismatched formats.
+//
+//  There is now one declaration, in `Shared/AuraSignalKit/AuraSignal.swift`, and both
+//  targets link it. The version that survived is the host app's, because it was strictly
+//  stronger: it validates the score range and the length, validates `ruleID` as a
+//  charset-capped slug and `appBundleID` as reverse-DNS, rejects unknown wire keys, and
+//  refuses unknown schema versions. The copy that used to live here did none of that.
+//
+//  The wire format is unchanged — same App Group, same `aura.recentSignals` key, same
+//  plain-`JSONEncoder` date strategy, same six keys. See the header of
+//  `Shared/AuraSignalKit/AuraSignal.swift` for the field-by-field comparison.
+//
+//  Two consequences for call sites in this target:
+//    • `AuraSignal.init` now **throws**. Constructing one with a NaN score or a
+//      malformed rule id used to sail through and land in the host's insights.
+//    • `ruleID: String` is now `source: SignalSourceTag`, and `messageLengthSnapshot`
+//      is now `messageLength`. The *wire keys* keep their old names, so nothing on
+//      disk or in the shared container changes.
 //
 
 import Foundation
+import AuraSignalKit
+#if canImport(OSLog)
 import OSLog
-
-// MARK: - The signal
-
-/// Text-free by construction. Adding a field that could carry, encode, or
-/// reconstruct typed text is a code-review rejection — and `SignalEmitter`
-/// enforces it at runtime via `allowedSignalKeys`, with a test in
-/// `KeyboardTests/SignalPrivacyTests.swift`.
-public struct AuraSignal: Codable, Equatable, Sendable {
-
-    /// Bump when fields change so the host app can migrate.
-    /// Named distinctly from the instance property so the two can never be
-    /// confused at a call site.
-    public static let currentSchemaVersion = 1
-
-    public let schemaVersion: Int
-    public let timestamp: Date
-    /// 0.0 ... 1.0, content-based (planning/06-classifier-design.md §6).
-    public let escalationScore: Double
-    /// Which rule/model produced this, e.g. "nb-v0", "stub-v0".
-    public let ruleID: String
-    /// Characters in the buffer at sample time. Context, not content.
-    ///
-    /// NOTE: this is a coarse *length*. It is not free of information — a
-    /// timestamped length series is a weak side channel — but it is not
-    /// reconstructable text and it is required by the length-modulation rule.
-    public let messageLengthSnapshot: Int
-    /// Where the user was typing, when visible. iOS does not reliably expose
-    /// the host bundle ID to a keyboard extension, so this is almost always nil.
-    public let appBundleID: String?
-
-    public init(timestamp: Date,
-                escalationScore: Double,
-                ruleID: String,
-                messageLengthSnapshot: Int,
-                appBundleID: String? = nil) {
-        self.schemaVersion = AuraSignal.currentSchemaVersion
-        self.timestamp = timestamp
-        self.escalationScore = escalationScore
-        self.ruleID = ruleID
-        self.messageLengthSnapshot = messageLengthSnapshot
-        self.appBundleID = appBundleID
-    }
-}
+#endif
 
 // MARK: - Sink protocol
 
@@ -86,10 +67,16 @@ public final class NullSignalSink: SignalSink {
 /// implementation's `guard let defaults = UserDefaults(suiteName:)` did not
 /// catch this — that initialiser returns a non-nil object whose writes then go
 /// nowhere. Hence the explicit `isEnabled` gate.
+///
+/// This type is also the single place in the keyboard target that opens the shared
+/// container, so every outbound byte is greppable from one file.
 public final class SignalEmitter: SignalSink {
 
-    public static let appGroupID = "group.com.jasper.aura"
-    public static let storageKey = "aura.recentSignals"
+    /// Aliases onto the shared module's single definition, kept so existing call sites
+    /// in this target (`ReflectPromptStore`, the tests) keep compiling. These are not
+    /// copies — change `AuraWire` and both move.
+    public static let appGroupID = AuraWire.sharedContainerIdentifier
+    public static let storageKey = AuraWire.recentSignalsKey
 
     /// Ring size in the shared store. 64 × ~130 bytes of JSON ≈ 8 KB.
     /// The old value (200) meant decoding and re-encoding 200 objects every
@@ -101,17 +88,16 @@ public final class SignalEmitter: SignalSink {
     public static let flushThreshold = 8
 
     /// The complete set of keys `AuraSignal` is permitted to encode.
-    /// `SignalPrivacyTests` asserts the encoder produces nothing outside it.
-    public static let allowedSignalKeys: Set<String> = [
-        "schemaVersion",
-        "timestamp",
-        "escalationScore",
-        "ruleID",
-        "messageLengthSnapshot",
-        "appBundleID",
-    ]
+    ///
+    /// This is now *the same value* as `AuraSignal.WireKey.all` rather than a
+    /// hand-maintained list beside it. The old list was a second copy of the wire
+    /// format, one edit away from disagreeing with the encoder it was supposed to
+    /// police — the same class of bug as the duplicated struct.
+    public static let allowedSignalKeys: Set<String> = AuraSignal.WireKey.all
 
-    private let log = Logger(subsystem: "com.jasper.aura.keyboard", category: "signal")
+    #if canImport(OSLog)
+    private let log = Logger(subsystem: AuraWire.keyboardBundleID, category: "signal")
+    #endif
     private let defaults: UserDefaults?
     private let isEnabled: Bool
     private let lock = NSLock()
@@ -123,7 +109,14 @@ public final class SignalEmitter: SignalSink {
         self.isEnabled = isEnabled
         self.defaults = isEnabled ? UserDefaults(suiteName: appGroupID) : nil
         if isEnabled && self.defaults == nil {
-            log.error("App Group \(appGroupID, privacy: .public) unreachable; signals will be dropped")
+            #if canImport(OSLog)
+            // Constant message, no interpolation. The App Group identifier is a
+            // build-time constant and interpolating it would leak nothing — but the
+            // keyboard target's rule is constant-only logging with no exceptions, and a
+            // rule with an "obviously safe value" carve-out is a rule that erodes. The
+            // identifier is one grep away in `AuraWire` for anyone debugging this.
+            log.error("shared container unreachable; signals will be dropped")
+            #endif
         }
         pending.reserveCapacity(SignalEmitter.flushThreshold)
     }
@@ -160,9 +153,55 @@ public final class SignalEmitter: SignalSink {
             let data = try JSONEncoder().encode(stored)
             defaults.set(data, forKey: SignalEmitter.storageKey)
         } catch {
+            #if canImport(OSLog)
             // Never log the payload — only the failure.
-            log.error("Signal encode failed; batch dropped")
+            log.error("signal encode failed; batch dropped")
+            #endif
         }
+    }
+
+    // MARK: Heartbeat
+
+    /// Tell the host app the keyboard ran, and whether Full Access is on.
+    ///
+    /// `KeyboardBridge.status(now:)` treats this as its strongest evidence about install
+    /// state. Without it the host falls back to (a) the presence of signals, which only
+    /// proves Full Access *was* on at some point, and (b) the undocumented
+    /// `AppleKeyboards` defaults key, which can only ever say "installed", never "not".
+    /// Onboarding cannot confirm the Full Access step from either, which is why it
+    /// currently has to say "we can't tell".
+    ///
+    /// Written on every appearance rather than once: `lastActiveAt` is what makes a
+    /// stale heartbeat detectable, and the host treats anything older than 30 days as
+    /// no evidence at all.
+    ///
+    /// PRIVACY: three fields — a `Date`, a `Bool`, and a build-time constant slug. There
+    /// is no code path from the ring buffer to any of them. `KeyboardHeartbeat` conforms
+    /// to `TextFreePayload` and the host's `PrivacyInvariantTests` verifies that claim by
+    /// reflection over the type's stored properties.
+    ///
+    /// - Returns: whether the heartbeat was actually written. `false` is expected and
+    ///   normal without Full Access; it is not an error.
+    @discardableResult
+    public static func writeHeartbeat(
+        hasFullAccess: Bool,
+        now: Date = Date(),
+        appGroupID: String = SignalEmitter.appGroupID
+    ) -> Bool {
+        // Without Full Access the shared container is closed and the write evaporates
+        // silently, so there is nothing to attempt. This is also what makes the absence
+        // of a heartbeat informative rather than ambiguous.
+        guard hasFullAccess, let defaults = UserDefaults(suiteName: appGroupID) else {
+            return false
+        }
+        let beat = KeyboardHeartbeat(lastActiveAt: now,
+                                     hasFullAccess: hasFullAccess,
+                                     keyboardBuild: AuraWire.keyboardBuildTag)
+        // Plain `JSONEncoder()` — the host reads this with `AuraCoders.wireDecoder`,
+        // which is documented to stay at the defaults for exactly this reason.
+        guard let encoded = try? JSONEncoder().encode(beat) else { return false }
+        defaults.set(encoded, forKey: AuraWire.heartbeatKey)
+        return true
     }
 
     // MARK: Helpers
@@ -171,15 +210,46 @@ public final class SignalEmitter: SignalSink {
         guard let data = defaults.data(forKey: SignalEmitter.storageKey), !data.isEmpty else {
             return []
         }
-        return (try? JSONDecoder().decode([AuraSignal].self, from: data)) ?? []
+        return SignalEmitter.decodeBatch(data)
+    }
+
+    /// Decodes element by element so one signal the strict decoder rejects cannot
+    /// destroy the whole ring.
+    ///
+    /// This mirrors `SignalDecoding.decodeBatch` on the host side, and it is not
+    /// optional cleanup: now that `AuraSignal` rejects unknown keys and out-of-range
+    /// values, the old `try? JSONDecoder().decode([AuraSignal].self, …)` would throw
+    /// away every signal in the buffer because of one bad element — and `try?` would
+    /// make that indistinguishable from an empty buffer.
+    static func decodeBatch(_ data: Data) -> [AuraSignal] {
+        guard let elements = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else {
+            return []
+        }
+        let decoder = JSONDecoder()
+        var out: [AuraSignal] = []
+        out.reserveCapacity(elements.count)
+        for element in elements {
+            guard JSONSerialization.isValidJSONObject([element]),
+                  let elementData = try? JSONSerialization.data(withJSONObject: element),
+                  let signal = try? decoder.decode(AuraSignal.self, from: elementData)
+            else { continue }
+            out.append(signal)
+        }
+        return out
     }
 
     /// Reject anything that would poison the host app's insights.
+    ///
+    /// `AuraSignal.init` already enforces most of this — it throws on a non-finite or
+    /// out-of-range score and on a negative length, and `SignalSourceTag` cannot be
+    /// empty. This stays as a second gate because signals also arrive by *decoding*
+    /// (`decodeBatch` above re-reads the existing ring before appending), and because a
+    /// sink that silently drops is cheaper than a throw on the keyboard's main thread.
     public static func isValid(_ signal: AuraSignal) -> Bool {
         guard signal.escalationScore.isFinite,
               signal.escalationScore >= 0, signal.escalationScore <= 1,
-              signal.messageLengthSnapshot >= 0,
-              !signal.ruleID.isEmpty
+              signal.messageLength >= 0,
+              !signal.source.rawValue.isEmpty
         else { return false }
         return true
     }

@@ -51,6 +51,20 @@ class KeyboardViewController: UIInputViewController {
     private let log = OSLog(subsystem: "com.aura.spike1", category: "keyboard")
     private var memoryTimer: Timer?
     private var readCount = 0
+    private var peakFootprintMB = 0.0
+
+    // Everything the spike needs to *observe* goes on screen, not into os_log.
+    // You are holding the phone while you run this; the console is not the only
+    // place a number can appear, and it is the only one that persists.
+    private let statusLabel: UILabel = {
+        let l = UILabel()
+        l.text = "SPIKE: ready"
+        l.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        l.textAlignment = .center
+        l.numberOfLines = 2
+        l.translatesAutoresizingMaskIntoConstraints = false
+        return l
+    }()
 
     // A trivial "reflect card" — just a label we toggle.
     private let reflectCard: UILabel = {
@@ -69,14 +83,26 @@ class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        os_log("SPIKE: viewDidLoad, hasFullAccess=%{public}@", log: log,
-               type: .info, String(hasFullAccess))
+        // Two literals rather than one format string. `hasFullAccess` is a device
+        // setting, not typed text — but the keyboard target's rule is "constants only",
+        // with no carve-out for values that happen to be safe today. A rule with an
+        // exception is a rule that gets an exception added to it.
+        if hasFullAccess {
+            os_log("SPIKE: viewDidLoad, full access ON", log: log, type: .info)
+        } else {
+            os_log("SPIKE: viewDidLoad, full access OFF", log: log, type: .info)
+        }
         view.addSubview(reflectCard)
+        view.addSubview(statusLabel)
         NSLayoutConstraint.activate([
             reflectCard.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
             reflectCard.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
             reflectCard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
             reflectCard.heightAnchor.constraint(equalToConstant: 36),
+
+            statusLabel.topAnchor.constraint(equalTo: reflectCard.bottomAnchor, constant: 6),
+            statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+            statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
         ])
     }
 
@@ -105,12 +131,11 @@ class KeyboardViewController: UIInputViewController {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let after  = textDocumentProxy.documentContextAfterInput ?? ""
         readCount += 1
-        // Log only length + a derived signal (a hash of last 3 chars) — never the raw text,
-        // to honor the privacy posture even in the spike.
-        let sample = before.suffix(3)
-        let derivedHash = abs(sample.hashValue % 1000)
-        os_log("SPIKE: read #%d  beforeLen=%d  afterLen=%d  derivedSig=%d",
-               log: log, type: .info, readCount, before.count, after.count, derivedHash)
+
+        // Nothing derived from the buffer is logged. Nothing derived from the buffer is
+        // even COMPUTED here beyond `.count`. The lengths go on screen, where you read
+        // them off the phone in your hand and they vanish when the keyboard closes.
+        statusLabel.text = "reads \(readCount)   before \(before.count)   after \(after.count)"
 
         // FAKE escalation trigger: if the buffer is long enough, show the card.
         if before.count > 40 && reflectCard.isHidden {
@@ -130,13 +155,59 @@ class KeyboardViewController: UIInputViewController {
         if kerr == KERN_SUCCESS {
             // phys_footprint is the number the Jetsam killer watches.
             let mb = Double(info.phys_footprint) / 1_048_576.0
-            os_log("SPIKE: phys_footprint = %.1f MB", log: log, type: .info, mb)
+            peakFootprintMB = max(peakFootprintMB, mb)
+            // The exact number goes on screen — that is the number you write down.
+            statusLabel.text = String(format: "mem %.1f MB   peak %.1f MB", mb, peakFootprintMB)
+            // The console gets a band, not a value: a literal per branch, no format
+            // specifier. That is all the console is for here — "did we cross a line".
+            if mb >= 60 {
+                os_log("SPIKE: footprint over 60 MB — Jetsam range", log: log, type: .fault)
+            } else if mb >= 50 {
+                os_log("SPIKE: footprint over 50 MB — over budget", log: log, type: .error)
+            }
         }
     }
 }
 ```
 
-> Note on the privacy posture: even in this throwaway spike we log **only lengths + a derived signal**, never raw text. Start the discipline now.
+### Why the previous version of this file was a leak
+
+The code above used to read:
+
+```
+let sample = before.suffix(3)
+let derivedHash = abs(sample.hashValue % 1000)
+os_log("SPIKE: read #%d  beforeLen=%d  afterLen=%d  derivedSig=%d", ..., derivedHash)
+```
+
+with the comment *"Log only length + a derived signal (a hash of last 3 chars) — never the
+raw text, to honor the privacy posture even in the spike."* That comment is the bug. Three
+things were wrong with it, and all three recur in real codebases:
+
+1. **A hash of text is text.** `derivedSig` is a ~10-bit fingerprint of the last three
+   characters the user typed, written to the unified log at public visibility, once per
+   keystroke, with a timestamp. Given the trigram distribution of English and a sequence of
+   these values across a message, recovering what was typed is a dictionary attack against
+   1000 buckets — not a theoretical one. Hashing is a lossy *encoding* of a value, not a
+   different kind of value. "Derived" is not a synonym for "safe": the classifier score is
+   derived too, and it is safe because it is a single scalar that collapses the whole
+   buffer, not a per-position function of the characters.
+2. **`%d` is not redacted.** A rule that bans `%{public}` and stops there misses this
+   entirely, because `os_log`'s automatic redaction applies to `%@` — scalars logged with
+   `%d`, `%f`, `%u` are always public. That is why `scripts/privacy_guard.py` PG008 rejects
+   *every* format specifier in this target rather than just the obvious one.
+3. **It was in a document telling people to copy it.** This file says "copy-paste-ready"
+   at the top. Spike code that is wrong here is wrong in the product a fortnight later,
+   with the reassuring comment carried along intact.
+
+The replacement takes nothing from the buffer except `.count`, puts every runtime value on
+screen instead of in a log, and leaves the console carrying only literals. The lengths are
+still visible while you run the spike; they are simply not persisted to a store that
+outlives the process and is readable off the device.
+
+> Note on the privacy posture: the discipline this spike is demonstrating is not "log
+> carefully" — it is **the keyboard process logs constants and nothing else**. Anything you
+> need to see, put on screen. Start that now; it is much harder to retrofit.
 
 ## Step 5 — Build & run on the iPhone 15
 
@@ -147,15 +218,37 @@ class KeyboardViewController: UIInputViewController {
 5. Open **Notes** (or any text field). Long-press the globe 🌐 → select AuraKeyboard.
 6. **Type ~50 characters.**
 
-## Step 6 — Watch the console (Xcode → Window → Devices and Simulators → your iPhone → Open Console)
+## Step 6 — Watch the phone, then the console
 
-Filter by `SPIKE`. You should see:
+**The numbers are on the phone.** The status line under the reflect card updates live:
+
 ```
-SPIKE: viewDidLoad, hasFullAccess=true
-SPIKE: phys_footprint = ~X MB        ← confirm this stays under 50
-SPIKE: read #1  beforeLen=... afterLen=... derivedSig=...
-SPIKE: read #2  ...
+reads 14   before 52   after 0
+mem 31.4 MB   peak 33.8 MB
 ```
+
+Watch `before` grow as you type — that is proof the text read works — and watch `peak`
+while you type hard for a minute. **Write the peak number down**; it is the deliverable.
+
+**The console is the alarm, not the readout.** Filter by `SPIKE` in Xcode → Window →
+Devices and Simulators → your iPhone → Open Console. You should see only:
+
+```
+SPIKE: viewDidLoad, full access ON
+```
+
+…and, if something is wrong, one of:
+
+```
+SPIKE: footprint over 50 MB — over budget
+SPIKE: footprint over 60 MB — Jetsam range
+```
+
+If you see nothing but the first line, the spike passed. A console that stays quiet is the
+point: everything a keyboard logs is written to a device-wide store that outlives the
+process and can be read off the phone, so the keyboard logs lifecycle constants and
+nothing else. See "Why the previous version of this file was a leak" above.
+
 And the reflect card should appear once you pass ~40 chars.
 
 ---
@@ -163,8 +256,8 @@ And the reflect card should appear once you pass ~40 chars.
 ## What "pass" looks like (acceptance criteria)
 
 - [ ] **Two-mode works:** with Full Access OFF, the keyboard still types and shows the gentle hint (no hard block). With Full Access ON, it reads text + shows the reflect card.
-- [ ] **Text read works:** `read #N` logs appear and `beforeLen` grows as you type.
-- [ ] **Memory under budget:** `phys_footprint` stays **<50 MB** during sustained typing. If it climbs toward 60 MB or the keyboard "disappears" (Jetsam kill), **that's a critical finding** — report it; the production design must be leaner.
+- [ ] **Text read works:** the on-screen `reads` counter increments and `before` grows as you type.
+- [ ] **Memory under budget:** the on-screen `peak` stays **<50 MB** during sustained typing, and no `over 50 MB` line appears in the console. If it climbs toward 60 MB or the keyboard "disappears" (Jetsam kill), **that's a critical finding** — report it; the production design must be leaner.
 - [ ] **Globe button present:** you can switch back to the system keyboard (App Store hard requirement).
 - [ ] **No crash** on switching keyboards repeatedly (catches the strong-reference leak — hurdle H4).
 
@@ -174,7 +267,7 @@ And the reflect card should appear once you pass ~40 chars.
 
 - **Keyboard doesn't appear in Settings:** the target's `Info.plist` `NSExtensionPointIdentifier` must be `com.apple.keyboard-service`; Xcode's Keyboard Extension template sets this — verify.
 - **`hasFullAccess` always false:** Full Access wasn't granted (Step 4) or the build wasn't re-installed after enabling.
-- **Memory unexpectedly high:** the spike should be near-noop; if phys_footprint is already >40 MB at idle, something else (a framework) is heavy — note it.
+- **Memory unexpectedly high:** the spike should be near-noop; if the on-screen `mem` reading is already >40 MB at idle, something else (a framework) is heavy — note it.
 - **Jetsam kill (keyboard vanishes mid-typing):** capture the Jetsam event from Console (`ReportCrash` / `kernel` subsystem) — that's the real cap on this device and informs the production memory budget.
 
 ---
@@ -182,7 +275,7 @@ And the reflect card should appear once you pass ~40 chars.
 ## After the spike
 
 - **Do not** build the product on top of this code. It's a probe.
-- **Do** record the actual `phys_footprint` number in `notes/spike-1-results.md` — it becomes the concrete memory budget for Phase 1.
+- **Do** record the actual peak `phys_footprint` number (read off the status line) in `notes/spike-1-results.md` — it becomes the concrete memory budget for Phase 1.
 - **Do** file anything surprising as a new risk in `04-risk-register.md`.
 
 When this spike passes, the next pre-flight spike (Screen Time shield apply/lift) becomes possible **once the Family Controls entitlement is granted** (`01`). Submit that entitlement now so it's ready.

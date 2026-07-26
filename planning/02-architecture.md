@@ -12,16 +12,48 @@ From the research, these cannot be engineered around — they shape everything:
 
 > **ID note (2026-07-26):** these platform constraints were previously numbered `C1–C8`, which collided with the classifier tickets `C1–C5` in `07-phase1-tasks.md`. They are now `CON1–CON8`. See `07-phase1-tasks.md` §"ID namespaces".
 
-| # | Constraint | Source |
+> **Three of these were corrected on 2026-07-26** after a verification audit
+> ([`../docs/audits/claims-verification.md`](../docs/audits/claims-verification.md)). CON1 stated a
+> number Apple does not publish; CON2 asserted something Apple's documentation does not say and appears
+> to contradict; CON3 named the wrong constraint and the entire v1 re-scope was built on it. Each row
+> below records what it used to say.
+
+| # | Constraint | Status | Source |
+|---|---|---|---|
+| CON1 | iOS keyboard extension is memory-capped and jetsam-killed on breach → no LLM, no Flutter engine in the keyboard process. **The number is unknown.** Evidence spans **40–70 MB**; the tightest well-attested figure is **48 MB**; KeyboardKit's "~60–70 MB" is explicitly hedged *"based on the device and iOS version"*. **Apple publishes no figure.** Plan against **48 MB**, design for **<30 MB resident**, and call `os_proc_available_memory()` at launch to learn the real budget on the device you are on. | ⚠️ **corrected — was "~60–70 MB memory cap" stated as fact** | [Apple — increased-memory-limit](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.kernel.increased-memory-limit) `[apple]` (2026-07-26) · [KeyboardKit](https://docs.keyboardkit.com/documentation/keyboardkit/developer-memory-management/) `[vendor]` · [RN#31910](https://github.com/facebook/react-native/issues/31910) `[anecdote]`. Full spread: `04-risk-register.md` R6 |
+| CON2 | **UNVERIFIED — see below.** Whether `Allow Full Access` is technically required to *read* typed text is an open question, not a settled constraint. What *is* settled: Full Access gates network access and the shared container, and Apple's prompt warns the user it is a keylogger. | 🔴 **unverified — was asserted as fact in both directions** | [App Extension PG — Custom Keyboard](https://developer.apple.com/library/archive/documentation/General/Conceptual/ExtensibilityPG/CustomKeyboard.html) `[apple]` (2026-07-26) |
+| CON3 | iOS has **no `SYSTEM_ALERT_WINDOW`** for 3rd-party apps; Screen Time shields are the only way to block apps, and the shieldable set must be **pre-selected by the user** through `FamilyActivityPicker` (opaque tokens, no app enumeration). **Shields themselves ARE applied by imperative runtime writes — the constraint is pre-selection plus process lifecycle (CON4), not scheduling.** | ⚠️ **corrected — was "only on pre-selected apps + schedules, not real-time-content-driven"** | [Apple — ManagedSettingsStore](https://developer.apple.com/documentation/managedsettings/managedsettingsstore) `[apple]` (2026-07-26) · [expo-app-blocker](https://github.com/eylonshm/expo-app-blocker) `[primary]` (2026-07-18). See `04-risk-register.md` R1 |
+| CON4 | iOS keyboard can't be launched as a foreground service, and **nothing wakes the host app when a rule fires**: Guideline 4.4.1 — keyboard extensions "must not: Launch other apps besides Settings" — and `BGProcessingTask` is idle-only and cannot be scheduled on demand. This, not CON3, is what makes the shield non-real-time. | ⚠️ **strengthened** | [App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) `[apple]` (updated 2026-06-08) · BGProcessingTask docs. See R29 / KNOWN-5 |
+| CON5 | Android IME + `AccessibilityService` + `SYSTEM_ALERT_WINDOW` are real but under **heavy Play scrutiny**; misuse = suspension. | | Android accessibility guide |
+| CON6 | Real-time classification can't wait for an LLM. *(The specific tok/s figures the repo used to quote here are unmeasured — see §4. The conclusion is safe by orders of magnitude: any LLM is ≥100× the keyboard's per-event budget.)* | ⚠️ **numbers withdrawn, conclusion stands** | `research/litert-and-small-llm-benchmarks.md` §0 |
+| CON7 | **No keystroke persistence.** A mental-health-adjacent keylogger is an existential security risk. | | (derived, §3) |
+| CON8 | **No medical claims in v1.** Wellness-only; suicide-detection deferred. | | FDA SaMD risk |
+| CON9 | **No keystroke *timing* features, ever.** Message *length* is safe; the interval between two keys is biometric data under the EU AI Act and Washington RCW 19.373. Crossing this line makes Aura an emotion-recognition system at the 7%-of-turnover penalty tier. Full table of safe/forbidden features in `04-risk-register.md` R30. | 🆕 **new 2026-07-26** | EU AI Act Commission Guidelines on Prohibited AI Practices ¶251 `[primary]` · RCW 19.373.010(4)(b) `[primary]` |
+
+### CON2 in full — what is actually known
+
+Apple's *Configuring open access for a custom keyboard* enumerates what a keyboard has **without** open
+access: *"Ability to perform all the normal duties expected of a basic keyboard · Access to a common
+words lexicon · Access to the text shortcuts list · No access to the file system apart from the
+keyboard's own sandbox container, and **read-only access to the containing app's shared containers** ·
+No access to microphone and speaker · No ability to participate in iCloud, Game Center, or In-App
+Purchase."*
+
+**`UITextDocumentProxy` is not on that restricted list.**
+
+| Reading | Argument | Consequence if true |
 |---|---|---|
-| CON1 | iOS keyboard extension has **~60–70 MB memory cap** → no LLM, no Flutter engine in the keyboard process. | KeyboardKit memory mgmt |
-| CON2 | iOS keyboard needs **Allow Full Access** to read typed text across apps; Apple warns user it's a keylogger. | App Extension PG |
-| CON3 | iOS has **no `SYSTEM_ALERT_WINDOW`** for 3rd-party apps; only Screen Time shields can block apps, and only on **pre-selected apps + schedules**, not real-time-content-driven. | Screen Time API docs |
-| CON4 | iOS keyboard can't be launched as a foreground service; background work only in the **host app** via `BGProcessingTask` (idle-only). | BGProcessingTask docs |
-| CON5 | Android IME + `AccessibilityService` + `SYSTEM_ALERT_WINDOW` are real but under **heavy Play scrutiny**; misuse = suspension. | Android accessibility guide |
-| CON6 | Real-time classification can't wait for an LLM (11–15 tok/s, >1 s). | Flutter LLM benchmarks |
-| CON7 | **No keystroke persistence.** A mental-health-adjacent keylogger is an existential security risk. | (derived, §1) |
-| CON8 | **No medical claims in v1.** Wellness-only; suicide-detection deferred. | FDA SaMD risk |
+| **Reads work without Full Access** | The restriction list is enumerative and omits the document proxy. Three independent workstreams reached this reading. | The classifier and the in-keyboard nudge work with Full Access OFF. Full Access is needed only to **write** signals back to the host app. It becomes a **policy consent gate**, not a technical requirement — which changes the onboarding order, the Full Access copy, the offline-keyboard spec, and arguably `00-v1-scope.md` §A-1. |
+| **Reads require Full Access** | The same Apple page describes read-only access to shared containers *without* open access, implying writes are what open access unlocks; several third-party keyboards behave as though reads are gated. | CON2 stands as originally written and R11 (Full Access conversion) remains a technical necessity. |
+
+**Neither is verified. Do not assert either.** One hour on a Mac with a device settles it: build the
+keyboard, turn Full Access OFF, log `documentContextBeforeInput` and `documentContextAfterInput`
+(`pre-flight/spike-1-keyboard-read/`). Record the result here and delete this table.
+
+**The decision that follows either way** is a real one and should be weighed rather than defaulted:
+Full Access is the only *consent signal the keyboard process can observe*. Analysing text the user never
+consented to analyse — even locally, even ephemerally — is arguably worse for trust than the permission
+prompt is for conversion. Tracked as OD-9.
 
 ---
 
@@ -42,6 +74,14 @@ USER TYPES IN ANY APP
 └──────────────────────┬────────────────────────────────────┘
                        │ derived signal only (score, rule id, ts) via
                        │ App Group (iOS) / shared prefs (Android)
+                       │
+                       │  ⚠️  GAP (CON4 / R29 / KNOWN-5): on iOS **nothing
+                       │      consumes this until the user next opens Aura.**
+                       │      No supported way exists for a keyboard extension
+                       │      to launch or signal its containing app, and
+                       │      BGProcessingTask is idle-only. The nudge is
+                       │      real-time; the shield is not.
+                       │
 ┌──────────────────────▼───────────────────────────────────┐
 │ HOST / CONFIG APP (Flutter)                               │
 │  • holds the DEEP LLM (small, Q4) for reflection/CBT     │
@@ -52,7 +92,14 @@ USER TYPES IN ANY APP
 └───────────────────────────────────────────────────────────┘
 ```
 
-**What's intentionally gone vs the deck:** real-time app-disabling driven by content (CON3 makes it impossible on iOS; deferred on Android for v1 safety). Real-time intervention is delivered **inside the keyboard view itself**, which you fully own on both platforms.
+**What's intentionally gone vs the deck:** real-time app-disabling driven by content. **Note the reason changed on 2026-07-26** — it is *not* that Screen Time cannot apply a shield dynamically (it can; CON3). It is that (a) the shieldable set must be pre-selected, so "shield whatever they just opened" is impossible, and (b) **no process is alive to make the call at the moment of detection** (CON4). Deferred on Android for v1 safety. Real-time intervention is delivered **inside the keyboard view itself**, which you fully own on both platforms.
+
+> **This reason is under active test.** If a keyboard extension can hold
+> `com.apple.developer.family-controls` and write `ManagedSettingsStore().shield.applications`, (b)
+> disappears and the deck's original loop becomes buildable for the pre-selected set. Nothing in Apple's
+> documentation forbids it; `DeviceActivityMonitor` and `ShieldAction` extensions do write to the store.
+> No public implementation from a keyboard extension was found, and no Apple statement either way.
+> **Unverified hypothesis.** One-day device spike; see `04-risk-register.md` R1.
 
 **What's preserved:** content-aware, in-the-moment detection; multi-channel nudges; app restriction (just **scheduled/pre-selected**, not real-time-content-driven); personalization; accountability partner.
 
@@ -67,7 +114,7 @@ USER TYPES IN ANY APP
 - **TWO MODES (App Store requirement, hurdle H1):** the keyboard must be **functional with Full Access OFF** (real keys, bundled autocorrect lexicon, next-keyboard/globe button, static reflection prompt) and **content-aware with Full Access ON**. Detect at runtime via `hasFullAccess`; **never hard-block typing.** A keyboard that does nothing until Full Access is enabled is rejected.
 - Reads via `UITextDocumentProxy` (text before/after cursor). Cannot see `secureTextEntry` fields (system swaps keyboard) — accept this.
 - UI: the standard key layout + a collapsible **reflect card** region that we control. This card is the real-time intervention surface.
-- Memory budget: keep total footprint <50 MB to stay safe under CON1. Use **weak/unowned** refs to `UIInputViewController` to avoid leaks (hurdle H4).
+- Memory budget: **design target <30 MB resident**, planning ceiling **48 MB** (CON1 — the number is unknown; do not plan against 60–70 MB). Log `os_proc_available_memory()` at launch. Use **weak/unowned** refs to `UIInputViewController` to avoid leaks (hurdle H4).
 
 **Android — Kotlin + Jetpack Compose, `InputMethodService`**
 - `onCreateInputView()` returns a Compose view; reads via `InputConnection`.
@@ -98,7 +145,8 @@ This is where Flutter earns its keep — full memory budget, normal app lifecycl
 - `DeviceActivity` + **`DeviceActivityMonitor` extension** → apply/lift shields on schedules or thresholds.
 - `ManagedSettings` → applies the **shield**.
 - `ShieldConfiguration` + `ShieldAction` extensions → custom blocking UI.
-- **Crucial limitation (CON3):** shields are applied to the **pre-selected set**, not dynamically to "whatever they opened." Real-time content cannot trigger a shield on a new app. The user picks their danger apps at onboarding; Aura schedules shields when escalation is detected (e.g., "Twitter is shielded for the next 30 min because you escalated").
+- **Crucial limitation (CON3), restated correctly 2026-07-26:** shields are applied to the **pre-selected set** — the user picks their danger apps through `FamilyActivityPicker` at onboarding, tokens are opaque, and there is no API to enumerate installed apps, so real-time content can never cause a *newly-opened* app to be shielded. **The application itself is an imperative runtime write** (`store.shield.applications = tokens`), not a scheduled one; `DeviceActivity` is used to *lift* the shield on a timer, not to apply it. The previous wording ("on a schedule or trigger, not dynamically") was wrong and is the reason the delay in CON4 was invisible for so long.
+- **The 15-minute floor (KNOWN-6):** `DeviceActivityCenter.startMonitoring` throws `MonitoringError.intervalTooShort` below a threshold widely reported as 15 minutes and documented by Apple nowhere. `LockoutScheduler.swift` implements the community `warningTime` workaround; it is **unproven on hardware**, and if it fails the shipped minimum lockout is 15 minutes.
 
 **Android — Accessibility + UsageStats + Overlay**
 - `AccessibilityService` detects when a pre-selected app foregrounds.
@@ -139,15 +187,49 @@ The deck says "trustworthy brand." The architecture must *prove* trust:
 
 ## 4. Model choices (concrete, from the on-device LLM research)
 
+> **CORRECTED 2026-07-26.** This section used to carry throughput figures sourced from
+> `research/litert-and-small-llm-benchmarks.md` §2. **Those figures are attributed to a page that does
+> not contain them** — the cited npm README has zero occurrences of "tok", "iPhone" or "benchmark"
+> ([registry.npmjs.org/@runanywhere/llamacpp](https://registry.npmjs.org/@runanywhere/llamacpp),
+> retrieved 2026-07-26). Every row in that table is now marked UNMEASURED and must not be re-quoted
+> here until a device measures one. This section also used to conclude that **"Core ML is off the
+> table"**; that conflated LiteRT's Core ML *delegate* with **native Core ML** and is corrected below.
+
 | Tier | Where | Model | Why |
 |---|---|---|---|
-| Fast classifier | In keyboard (both platforms) | Distilled/quantized emotion-intensity classifier (~10–30 MB) via ONNX/LiteRT (Core AI on iOS 27) | Fits memory, sub-ms, real-time |
-| Deep LLM | Host app | **LFM2.5-8B-A1B** (Q4) or **Phi-4-mini** (Q4) via llama.cpp FFI / MLX / Core AI | LFM: best on-device agent + ~30 tok/s, reasoning-first; Phi-4-mini: MIT license, strong reasoning |
+| Fast classifier | In keyboard (both platforms) | Distilled/quantized regret-risk classifier (~10–30 MB) via ONNX/LiteRT (Core AI on iOS 27). Currently a **pure-Swift Naive Bayes**, ~1 MB. | Fits memory, sub-ms, real-time |
+| Deep LLM | Host app | **Phi-4-mini** (Q4, **2.16 GB** of safetensors before KV cache — [mlx-community/Phi-4-mini-instruct-4bit](https://huggingface.co/mlx-community/Phi-4-mini-instruct-4bit), 2025-03-05, MIT) or **LFM2.5-8B-A1B** (Q4, Liquid licence — read it before adopting) | Phi-4-mini: MIT, strong reasoning. **Note the device problem:** 2.16 GB of weights on the founder's 6 GB iPhone 15 is a materially different proposition from the 8 GB iPhone 15 **Pro** every cited benchmark used. |
 | (Optional) Vision | Host app | FastVLM (iOS) or Moondream 0.5B (cross-platform) | Only if a v-later feature (e.g., screenshot reflection) is added — not v1 |
 
-**Quantization:** Q4_K_M GGUF (llama.cpp path). For the classifier, int8. For the deep LLM on Apple Silicon, prefer Core AI / MLX; on Android, LiteRT or llama.cpp Vulkan.
+**Quantization:** Q4_K_M GGUF (llama.cpp path). For the classifier, int8.
 
-**Why two tiers:** the research is unambiguous — an 11–15 tok/s LLM can't serve a real-time keyboard path (CON6), and it won't fit the iOS keyboard memory (CON1). The split is mandatory, not optional.
+### Core ML is *not* off the table — the earlier claim conflated two different things
+
+| | LiteRT **Core ML delegate** | **Native Core ML** |
+|---|---|---|
+| What it is | A TFLite/LiteRT execution delegate that hands ops to Core ML | Apple's own framework and `.mlpackage` format |
+| The real limitation | **float-only** — an int8 (Q8) model cannot reach the ANE through it | none of that applies |
+| What the repo concluded | "the Core ML / Neural Engine path is off the table; use MLX" | **does not follow** |
+
+Measured on the same model, the comparison actually runs the other way on memory:
+
+| Path | Throughput | Peak RAM |
+|---|---|---|
+| **Core ML / ANE** | 27.9 tok/s | **241 MB** |
+| **MLX** | 61.2 tok/s | **1,279 MB** |
+
+**For Aura's workload — short, infrequent generations after an intervention, in a phone that also has a
+keyboard extension and the OS in it — Core ML is arguably the better trade.** 2.2× less throughput on a
+40-word explanation is imperceptible; 5.3× less peak RAM is the difference between a model that loads
+and one that gets jetsam-killed. This does not settle the choice; it removes the reason the choice was
+never considered. Feeds OD-1 and the on-device-LLM decision in `docs/research/on-device-llm-decision.md`.
+
+**Why two tiers (the part that survives):** the split is mandatory. It does not rest on any specific
+tok/s figure — an LLM of any size is orders of magnitude outside a per-keystroke frame budget (CON6) and
+2.16 GB of weights is ~45× the tightest keyboard memory figure (CON1). Both margins are so large that
+withdrawing the benchmark numbers does not weaken the conclusion. Where the withdrawn numbers *were*
+load-bearing was the claim that a ~400M model is "fast enough for a deep-tier reflection model" — that
+claim currently has **no evidence behind it** and must not be repeated until B1 measures it on a device.
 
 ---
 
@@ -155,7 +237,8 @@ The deck says "trustworthy brand." The architecture must *prove* trust:
 
 | Deferred item | Reason |
 |---|---|
-| Real-time content → dynamic app disable | CON3 (iOS impossible); Android deferred for safety/policy |
+| Real-time content → dynamic app disable | CON3 **pre-selection** (cannot shield a newly-opened app) + CON4 **process lifecycle** (nothing is alive to make the call). *Not* because shields must be scheduled — that was wrong. Under test: R1. Android deferred for safety/policy |
+| Any feature that measures **how** the user types | CON9 — inter-key timing is biometric data under the EU AI Act and Washington RCW 19.373. Permanent, not deferred |
 | Suicide / self-harm detection | CON8 (medical device); revisit only with regulatory counsel |
 | Vision / screenshot analysis | Scope creep; v-later |
 | Two-brand strategy | Ship one wedge first (`01` §4) |

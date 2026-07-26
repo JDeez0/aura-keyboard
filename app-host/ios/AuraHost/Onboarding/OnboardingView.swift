@@ -167,17 +167,9 @@ private struct AgeGateStep: View {
     }
 }
 
-/// Pure, so the boundary condition is unit-tested rather than eyeballed.
-enum AgeGate {
-    static let minimumAge = 18
-
-    static func isAdult(dateOfBirth: Date, now: Date, calendar: Calendar = .current) -> Bool {
-        guard let years = calendar.dateComponents([.year], from: dateOfBirth, to: now).year else {
-            return false
-        }
-        return years >= minimumAge
-    }
-}
+// `enum AgeGate` now lives in `Core/Models/AgeGate.swift`. It is pure date arithmetic
+// with legal consequences; trapping it in a SwiftUI file kept it out of every build that
+// could actually test it.
 
 private struct PrivacyStep: View {
     let advance: () -> Void

@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 /// Everything evaluation needs to know that is not a rule or a signal.
 struct RuleEvaluationContext: Equatable {

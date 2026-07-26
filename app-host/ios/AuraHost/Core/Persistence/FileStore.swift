@@ -65,6 +65,12 @@ enum FileStoreError: Error, Equatable {
 
 /// Writes into the shared App Group container so the host app, the keyboard, the
 /// `DeviceActivityMonitor` extension and the shield extensions all see the same bytes.
+///
+/// Apple-only: `FileManager.containerURL(forSecurityApplicationGroupIdentifier:)` does not
+/// exist in swift-corelibs-foundation, so this type is compiled out on Linux. The
+/// `FileStoring` protocol and `InMemoryFileStore` below are pure Foundation and are what
+/// the Linux test suite exercises.
+#if canImport(Darwin)
 struct AppGroupFileStore: FileStoring {
 
     let appGroupIdentifier: String
@@ -116,6 +122,7 @@ struct AppGroupFileStore: FileStoring {
         return fileManager.fileExists(atPath: url.path)
     }
 }
+#endif
 
 // MARK: - Test store
 

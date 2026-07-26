@@ -63,7 +63,7 @@ covers a key.
 | File | What it is |
 |---|---|
 | `lexicon-en.txt` | **stub** word list (~300 words). See [Generating the real lexicon](#generating-the-real-lexicon) |
-| `nb_v0.json` | trained Naive Bayes model (copy from `../../classifier/models/`) |
+| `nb_v0.json` | trained Naive Bayes model (copy from `../../classifier/models/`). **⚠️ Currently STALE** — this copy is the v0 schema (no `schema_version`, no `feature_config`, no `scoring`) with hyphenated class labels, while the source is schema v2 with underscored labels. `AuraClassifier` validates `feature_config` at load and will reject it. See `docs/KNOWN-ISSUES.md` KNOWN-1b. **Copy it in the build with a SHA-256 check; never by hand** — a hand-copied artifact is the same class of defect as the hand-copied featurizer that caused KNOWN-1 |
 | `AuraClassifier.swift` | NB classifier + `StubClassifier` fallback — owned by the classifier workstream |
 | `KeyboardTests/` | XCTest for the pure-logic pieces |
 | `Tests/` | classifier tests — owned by the classifier workstream |
@@ -80,9 +80,18 @@ state the number. Community measurements cluster around:
 |---|---|
 | [facebook/react-native#31910](https://github.com/facebook/react-native/issues/31910) — "iOS allows only 48 MB RAM for Keyboard" | **48 MB** |
 | Apple Developer Forums / keyboard vendors, various | jetsam kills observed anywhere from ~40 MB to ~70 MB depending on device and iOS version |
-| `planning/05-stack.md` and `planning/02-architecture.md` | claim "~60–70 MB" — **this repo's own docs are on the optimistic end and should not be relied on** |
+| [Apple — increased-memory-limit entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.kernel.increased-memory-limit) (retrieved 2026-07-26) `[apple]` | **no figure** — but it names the supported way to ask: *"Call the `os_proc_available_memory` function to determine the amount of memory available."* |
+| [KeyboardKit — memory management](https://docs.keyboardkit.com/documentation/keyboardkit/developer-memory-management/) (retrieved 2026-07-26) `[vendor]` | *"not allowed to allocate more than ~60-70 MB"* — **self-hedged in the same sentence**: *"Based on the device and iOS version"* |
+| [SO 25354192](https://stackoverflow.com/questions/25354192/) (2014-10-30), [SO 44275990](https://stackoverflow.com/questions/44275990/) (2017-08-13) `[anecdote]` | 30 MB; *"about 40M — depends on the actual device. There is no definite documentation"*. iOS 8–11 era |
+| `planning/05-stack.md` and `planning/02-architecture.md` | previously claimed "~60–70 MB" as a hard constraint. **Corrected 2026-07-26** — they now state the spread and plan against 48 MB |
 
-Design target: **stay under 30 MB resident**, which is safe against every reported figure.
+**Planning ceiling: 48 MB.** Design target: **stay under 30 MB resident**, which is safe against every
+reported figure.
+
+**Do the one thing the repo was not doing: ask.** Call `os_proc_available_memory()` in
+`viewDidLoad` and log the value as a constant-only line. It is the only authoritative answer, it is
+per-device and per-iOS-version, and it costs one call. Every other number on this page is somebody's
+recollection. Ticket K5 should *produce* the number, not check against one.
 
 | Component | Budget | Notes |
 |---|---|---|

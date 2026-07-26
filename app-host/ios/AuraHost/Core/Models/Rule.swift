@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 struct Rule: Codable, Sendable, Hashable, Identifiable {
 

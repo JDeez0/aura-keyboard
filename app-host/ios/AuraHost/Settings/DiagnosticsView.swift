@@ -14,6 +14,7 @@
 //
 
 import SwiftUI
+import AuraSignalKit
 
 struct DiagnosticsView: View {
 

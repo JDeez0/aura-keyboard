@@ -2,54 +2,212 @@
 
 Active bugs and gaps. Each should become a ticket. Strike through when fixed.
 
+**Last reconciled against the tree: 2026-07-26.** Every claim below was re-checked against the
+source or re-run on this machine; where something could not be verified here (no Xcode, no Swift
+toolchain, no device) it says so instead of guessing.
+
 ---
 
-## KNOWN-1 — Classifier model won't load in Swift (SILENT FALLBACK TO STUB) 🔴
+## ~~KNOWN-1 — Classifier model won't load in Swift (SILENT FALLBACK TO STUB)~~ → superseded by KNOWN-1a/1b
 
-**The trained `nb_v0.json` does not load in `AuraClassifier.swift`.** The keyboard silently falls back to `StubClassifier` (rule-based patterns) at runtime. The `os_log` line `"Using StubClassifier (model not found in bundle)"` is the tell — but it's misleading: the file *is* in the bundle, it's just the wrong schema.
+**The schema mismatch this issue described no longer exists on either side.** It is struck rather
+than deleted because two of its consequences are still live and are listed below as KNOWN-1a and
+KNOWN-1b. Do not read "KNOWN-1 resolved" as "the keyboard scores correctly on a phone" — nobody
+has ever run this code on a phone.
 
-### Root cause: Python↔Swift schema + feature mismatch
+**What the old issue said (2026-07-25):** Python `train.py` emitted `log_prior`/`fll`/`default_ll`
+with `w:`/`wb:`/`c3:` feature names; `AuraClassifier.swift` expected `class_priors`/
+`feature_log_probs`/`feature_counts` with `w_`/`c_` names and within-word 2/3-grams. The two sides
+could not have agreed even if the JSON had parsed.
 
-| Aspect | Python `train.py` emits | Swift `AuraClassifier` expects |
+**What is true now.** Python emits a v2 schema — `schema_version: 2`, plus `feature_config`
+(the featurizer parameters) and `scoring` (neutral/risk classes, threshold, and a Platt-style
+affine calibration in logit space) — and underscored class labels (`high_regret_risk`, not
+`high-regret-risk`). `AuraClassifier.swift` was rewritten to consume exactly that and **fails
+loudly** if `feature_config` disagrees with the constants it was compiled against, rather than
+silently scoring noise.
+
+**Parity is verified — on Linux, against a transliteration, not against Swift.**
+Re-run on 2026-07-26 from this repo:
+
+```
+$ python3 tools/parity/check_parity.py verify
+[corpus] 716 inputs (252 dataset, 64 adversarial, 400 generated)
+[features]   diffs: 0
+[log_scores] diffs: 0   max |delta| = 0.000e+00   bit-identical on 716/716
+[probs]      diffs: 0   max |delta| = 2.220e-16
+[raw_score]  diffs: 0   max |delta| = 0.000e+00
+[score]      diffs: 0   max |delta| = 0.000e+00
+RESULT: PASS
+
+$ python3 tools/parity/check_parity.py fixtures
+[fixture] 42 cases  model_sha256 OK   mismatches: 0
+RESULT: PASS
+```
+
+**Read that carefully.** `verify` compares `classifier/src/nb.py` against
+`tools/parity/swift_reference.py` — a **Python transliteration of the Swift**. It proves the
+*algorithm* transliterates cleanly. It does not compile, link or execute one line of Swift.
+`check_parity.py diff` is the subcommand that closes the loop, and it needs a Mac. Until it runs,
+the Swift half of parity is open (KNOWN-1a), and so is `casemap`: Swift `String.lowercased()`
+versus Python `str.lower()` is the one step the Linux harness explicitly cannot verify.
+
+---
+
+## KNOWN-1a — The Swift half of parity has never been compiled, let alone run 🔴
+
+No `.xcodeproj`, no `.xcworkspace`, and ~18,100 lines of Swift across ~40 files that no compiler
+has ever seen. `check_parity.py diff` consumes a JSON dump that only a built Swift target can
+produce, so **a Python↔Swift divergence cannot currently be detected by any automated means.**
+
+A Linux SwiftPM manifest can only ever cover the Apple-framework-free subset — every file importing
+UIKit, SwiftUI, FamilyControls, ManagedSettings, ManagedSettingsUI, DeviceActivity or
+UserNotifications is out of reach on this machine by construction. That is most of the host app and
+all of the keyboard's view layer.
+
+**Resolution:** someone with a Mac creates the Xcode project (targets `AuraHost`, `AuraKeyboard`,
+the three Screen Time extensions, and test targets), runs the Swift side of the parity harness, and
+commits the result. Until then treat every unrun Swift check as evidence of nothing.
+
+---
+
+## KNOWN-1b — The model file bundled with the keyboard is stale and would fail to load 🔴
+
+`app-host/keyboards/ios/nb_v0.json` is still the **v0 schema**:
+
+| | `classifier/models/nb_v0.json` (source of truth) | `app-host/keyboards/ios/nb_v0.json` (bundled) |
 |---|---|---|
-| Priors | `log_prior` (log-probs, keyed by class) | `class_priors` (raw probs → Swift `log()`s them) |
-| Features | `fll` (sparse per-class log-likelihoods) | `feature_log_probs` |
-| Smoothing | `default_ll` (per class) | `feature_counts` (single int) |
-| Top-level keys | `classes`, `vocab_size` | (none expected) |
-| **Feature names** | `w:`, `wb:`, `c3:`/`c4:`/`c5:` | `w_`, (no `wb_`), `c_` |
-| **Char n-grams** | 3,4,5-grams over the **whole string** | 2,3-grams **within words** |
+| Keys | `classes`, `default_ll`, `feature_config`, `fll`, `log_prior`, `schema_version`, `scoring`, `vocab_size` | `classes`, `default_ll`, `fll`, `log_prior`, `vocab_size` |
+| Risk class label | `high_regret_risk` | `high-regret-risk` |
 
-Even if the JSON schema aligned, the features wouldn't match — the model would score noise.
+Verified 2026-07-26 by loading both files. `AuraClassifier.swift` validates `feature_config` at
+load time and fails when it is absent, so on a device the keyboard would take the failure path —
+the *same user-visible symptom* the original KNOWN-1 described, from a different cause.
 
-### Fix (part of Phase-1 ticket C4)
-
-**Recommended: align Swift to Python** (Python is the training source of truth).
-1. Rewrite `AuraClassifier.init(json:)` to read `log_prior` / `fll` / `default_ll` (drop the `log()` on priors — they're already log-probs).
-2. Rewrite `extractFeatures` to match `classifier/src/featurize.py` exactly:
-   - word unigrams `w:<word>`, bigrams `wb:<a>_<b>`
-   - char 3/4/5-grams `c3:`/`c4:`/`c5:` over the whole lowercased string (with word-boundary spaces), not within-word 2/3-grams.
-3. Add a **round-trip parity test**: for a fixed set of inputs, `python3 src/predict.py` and the Swift `score(text:)` produce the same score (within float tolerance). This is the only way to be sure they agree.
-
-Alternative (worse): align Python to the Swift schema. Python is the training side — making it emit Swift's schema couples training to a specific inference impl.
-
-### Until fixed
-- The keyboard runs `StubClassifier` (keyword patterns + length bonus). It's a reasonable fallback but is NOT the trained NB model.
-- Do not report NB metrics as if they reflect production behavior — the production keyboard isn't using NB yet.
+**Resolution:** copy `classifier/models/nb_v0.json` into the keyboard target as part of the build,
+not by hand, and add a CI check that the two files' SHA-256 match. A hand-copied artifact is the
+same class of defect as the hand-copied featurizer that caused KNOWN-1 in the first place.
 
 ---
 
 ## KNOWN-2 — No `pip` / no root in the Linux dev environment
 
-Python is 3.13 stdlib only. No numpy, sklearn, fasttext, torch. The classifier v0 is pure-stdlib NB *by necessity*, not choice. FastText/char-CNN training (C2) and ONNX conversion (C4) must run on the Mac. No fix possible in this env — it's a constraint.
+Python is 3.13 stdlib only. No numpy, sklearn, fasttext, torch, pytest. The classifier v0 is
+pure-stdlib NB *by necessity*, not choice. FastText/char-CNN training (C2) and ONNX conversion (C4)
+must run on the Mac. No fix possible in this env — it is a constraint, not a bug.
 
 ---
 
-## KNOWN-3 — `textDidChange` delta tracking is naive
+## ~~KNOWN-3 — `textDidChange` delta tracking is naive~~ FIXED
 
-`AuraKeyboardController.textDidChange` appends only the *last* character of `documentContextBeforeInput`. Correct behavior: track last-seen buffer length and append only the genuine delta. Part of Phase-1 ticket K2. Low impact on correctness (sampling is on a 3s timer), but it wastes the ring buffer's capacity.
+The old implementation appended only the last character of `documentContextBeforeInput`, so any
+paste, autocorrect replacement, backspace run or cursor move desynchronised the ring buffer from
+the document.
+
+Verified fixed 2026-07-26 against `app-host/keyboards/ios/AuraKeyboardController.swift`
+(`syncFromDocument`, ~line 386): the buffer is now **re-derived** from
+`documentContextBeforeInput + documentContextAfterInput` on every callback rather than appended to,
+an empty-context read clears it (message sent / field cleared), and `selectionDidChange` now calls
+the same path — the old code had no hook there at all, so moving the cursor left the buffer
+describing a document that no longer existed.
+
+**Not verified:** that this compiles or behaves correctly on a device (KNOWN-1a). The proxy only
+returns the text it feels like returning; the real behaviour of
+`documentContextBeforeInput` under long documents is a spike-1 question.
 
 ---
 
-## KNOWN-4 — Bias audit is a harness, not a verdict
+## KNOWN-4 — The bias audit now returns a verdict, and the verdict is FAIL — but it cannot yet pass convincingly 🔴
 
-`classifier/src/bias_audit.py` stratifies by the `dialect` field, but every example is currently tagged `dialect=mixed`. A real subgroup audit (the C3 ship-blocker) requires per-example labels (SAE / AAVE / etc.) before the disparity gate means anything. Part of C1 (dataset assembly).
+**Half of the original issue is resolved.** `classifier/src/bias_audit.py` no longer stratifies over
+a field where every row said `dialect: "mixed"`. The 252 authored seeds now carry per-row register
+tags — 82 `aave`, 82 `internet-casual`, 88 `sae`, balanced across all three labels (verified
+2026-07-26 by counting `classifier/data/{train,test}.jsonl`).
+
+**The half that is not resolved: the tags are authorial and unvalidated.** They were written by the
+same person who wrote the seeds. No native-speaker review, no external annotation, no inter-annotator
+agreement. That is enough to make the audit *fail* usefully — a disparity measured against
+self-authored register labels is still a real disparity in the model. It is **not** enough to make a
+pass mean anything, because a pass would only show the model is insensitive to one author's idea of
+what those registers look like.
+
+**Current result** (`classifier/models/bias_audit.json`, re-read 2026-07-26): **FAIL on both gates.**
+
+- Part 1, out-of-fold neutral false-nudge rate: `sae` 0.033, `aave` 0.107, `internet-casual` 0.143 →
+  max/min **4.29×** against a 1.3× gate.
+- Part 2, 40 leakage-controlled minimal pairs: mean within-pair spread **0.142** vs a 0.10 gate;
+  the nudge decision flips in **4/40** groups on semantically identical content. `aave` mean signed
+  deviation −0.0421, paired-bootstrap 95% CI [−0.0889, −0.0007] — **excludes zero**.
+
+**Caveat that must travel with those numbers:** ~28–30 neutral rows per register, so 4.29× is
+1/30 vs 3/28 vs 4/28. The confidence interval on that ratio is enormous. Treat the *direction* as
+the finding and the *magnitude* as noise.
+
+**Direction matters and contradicts the design.** `planning/06-classifier-design.md` §4 designs
+against AAVE-register text *over*-triggering. The measurement shows it *under*-triggering
+(probe p17: `sae` 0.855, `internet-casual` 0.963, `aave` 0.110). Under-triggering is not a safe
+failure — it means AAVE-register users get less of the protection the product exists to provide.
+
+**Resolution:** (1) get the register tags reviewed by someone who is not the author before the audit
+is cited as evidence of anything; (2) grow per-register per-class mass so the model learns content
+rather than register. Ship-blocker for external beta either way.
+
+---
+
+## KNOWN-5 — Nothing wakes the host app when a rule fires, so the shield is not real-time 🔴
+
+The keyboard writes an `AuraSignal` to the App Group and **nothing consumes it until the user next
+opens Aura.** iOS gives a keyboard extension no supported way to launch or signal its containing
+app — App Store Guideline 4.4.1 states keyboard extensions "must not: Launch other apps besides
+Settings" ([App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/),
+updated 2026-06-08) — and `BGProcessingTask` is idle-only and cannot be scheduled on demand.
+
+Actual sequence: user types → keyboard shows the reflect card (real-time, the keyboard owns that
+view) → keyboard writes a signal (up to ~24 s later at `flushThreshold = 8` on a 3 s cadence) →
+**nothing** → user opens Aura minutes or hours later → shield applies then.
+
+**So the nudge is real-time and the shield is not.** `planning/02-architecture.md` §1's diagram
+("post a derived signal to host app → host schedules Screen Time shields") skips this step. The
+host app mitigates the *consequences* — ingestion is watermarked, the pipeline is idempotent, and
+`RuleEvaluator` anchors its sustain window on the newest signal rather than on `now`, so a delayed
+pass evaluates the burst as it happened — but it cannot make the pass happen sooner.
+
+**This is a live open decision, not a bug to fix silently.** See `planning/03-build-plan.md` §8
+OD-6. Registered as R29.
+
+---
+
+## KNOWN-6 — `DeviceActivitySchedule` has an undocumented ~15-minute floor 🟠
+
+`DeviceActivityCenter.startMonitoring` throws `MonitoringError.intervalTooShort` for short
+intervals. The error case is in the public API; **the number is on no Apple page.** It is widely
+reported as 15 minutes.
+
+`app-host/ios/AuraHost/Core/Shield/LockoutScheduler.swift` implements the community workaround —
+pad `intervalEnd` to 15 minutes and set `warningTime = 15min − desired` so `intervalWillEndWarning`
+fires at the real expiry, where the monitor extension clears the store and stops monitoring.
+**Unverified on hardware.** If it does not fire reliably (idle device, `repeats:` behaviour), the
+shipped minimum lockout becomes 15 minutes and `planning/00-v1-scope.md` §A-4's "from minutes"
+promise has to change.
+
+**Resolution:** device spike. Measure whether a 15-minute schedule with a 14-minute warning fires
+at T+1min, whether it fires with the device idle, and whether `repeats: true` helps.
+
+---
+
+## KNOWN-7 — Full Access may not be technically required to read typed text 🟠
+
+`planning/02-architecture.md` CON2 asserted that Full Access is required to read typed text.
+**Apple's open-access documentation does not say this.** `UITextDocumentProxy` is not on the
+restricted list ([App Extension Programming Guide — Custom
+Keyboard](https://developer.apple.com/library/archive/documentation/General/Conceptual/ExtensibilityPG/CustomKeyboard.html),
+retrieved 2026-07-26), which enumerates what a keyboard has *without* open access and names only
+the file system, the containing app's shared containers (read-only), microphone/speaker, iCloud,
+Game Center and In-App Purchase.
+
+Three independent workstreams reached the same reading. **Neither direction is verified.** CON2 is
+now marked UNVERIFIED in the architecture doc with both readings recorded. One hour on a Mac with a
+device settles it: build the keyboard, turn Full Access OFF, log `documentContextBeforeInput`.
+
+Consequence if reads work: Full Access becomes a **policy** consent gate rather than a technical
+requirement, and the copy, the onboarding order and the offline-keyboard spec all change.

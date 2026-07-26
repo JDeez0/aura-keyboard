@@ -11,6 +11,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 /// One turn of the reflection conversation.
 struct ReflectionMessage: Codable, Sendable, Hashable, Identifiable {

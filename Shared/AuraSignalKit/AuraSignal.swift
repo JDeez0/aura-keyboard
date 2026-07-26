@@ -1,73 +1,100 @@
 //
 //  AuraSignal.swift
-//  AuraHost — Core/Models
+//  AuraSignalKit — the one module both the host app and the keyboard extension link.
 //
-//  The shared keyboard↔host contract. The wire format here is byte-compatible with
-//  what `app-host/keyboards/ios/AuraKeyboardController.swift` (`struct AuraSignal`,
-//  `SignalEmitter`) writes today: a JSON array under the App Group `UserDefaults`
-//  key `aura.recentSignals`, encoded by a default `JSONEncoder` (so `Date` is a
-//  `Double` of `timeIntervalSinceReferenceDate` and `nil` optionals are omitted).
+//  PROVENANCE AND WHY THIS FILE MOVED
+//  ----------------------------------
+//  `struct AuraSignal` used to be declared twice: once in
+//  `app-host/keyboards/ios/SignalEmitter.swift` (loose: `ruleID: String`, no validation,
+//  no unknown-key rejection) and once in `app-host/ios/AuraHost/Core/Models/AuraSignal.swift`
+//  (strict). Two declarations of the *definition of what crosses a process boundary* drift
+//  apart silently and then encode/decode mismatched formats — `scripts/privacy_guard.py`
+//  PG009 exists to stop exactly that.
 //
-//  Differences from the keyboard's struct are all *tightenings*, never additions:
-//    keyboard `ruleID: String`        → host `source: SignalSourceTag`      (charset-capped)
-//    keyboard `appBundleID: String?`  → host `appBundleID: BundleIdentifier?` (charset-capped)
-//    keyboard `escalationScore: Double` → validated finite, 0...1
-//    keyboard `messageLengthSnapshot: Int` → validated >= 0
+//  The host app's version was strictly stronger, so it is the one that survived: it
+//  validates `ruleID` as a charset-capped slug, validates `appBundleID` as reverse-DNS,
+//  rejects scores outside 0…1 and negative lengths, rejects unknown keys, and refuses
+//  unknown schema versions. It is reproduced here with `public` added and ONE behavioural
+//  change, called out below.
 //
-//  Decoding is *strict and fail-closed per signal*: a signal carrying a field this
-//  file does not know about is rejected and counted, not silently ignored. That is the
-//  privacy tripwire — if a future keyboard build ever starts emitting a text field,
-//  the host refuses it and the rejection surfaces in Settings → Diagnostics rather
-//  than quietly landing in the reflection journal.
+//  WIRE COMPATIBILITY — verified field by field against the emitter this replaces
+//  -----------------------------------------------------------------------------
+//    App Group id   group.com.jasper.aura        unchanged  (AuraWire.sharedContainerIdentifier)
+//    defaults key   aura.recentSignals           unchanged  (AuraWire.recentSignalsKey)
+//    container      JSON array, rewritten whole  unchanged
+//    encoder        plain JSONEncoder()          unchanged  ⇒ Date is a Double of
+//                                                timeIntervalSinceReferenceDate
+//    wire keys      schemaVersion, timestamp, escalationScore, ruleID,
+//                   messageLengthSnapshot, appBundleID          all six, unchanged
+//
+//  THE ONE CHANGE vs. the host app's file: `encode(to:)` now writes `schemaVersion`.
+//  The host's comment claimed it omitted the key so that "a host-written fixture is
+//  indistinguishable from a keyboard-written one" — but the keyboard has always written
+//  `schemaVersion: 1`, so omitting it made host fixtures *distinguishable*, not identical.
+//  Emitting it keeps this build byte-identical to what the previous keyboard emitted and
+//  makes the host's stated goal actually true. Decoding is unchanged and still treats an
+//  absent `schemaVersion` as 1, so payloads written by either older build still decode.
+//
+//  Decoding is *strict and fail-closed per signal*: a signal carrying a field this file
+//  does not know about is rejected and counted, not silently ignored. That is the privacy
+//  tripwire — if a future keyboard build ever starts emitting a text field, the host
+//  refuses it and the rejection surfaces in Settings → Diagnostics rather than quietly
+//  landing in the reflection journal.
 //
 
 import Foundation
 
 // MARK: - Coding key that can name anything (needed to enumerate unknown keys)
 
-struct AnyCodingKey: CodingKey {
-    let stringValue: String
-    let intValue: Int?
+public struct AnyCodingKey: CodingKey {
+    public let stringValue: String
+    public let intValue: Int?
 
-    init(stringValue: String) {
+    public init(stringValue: String) {
         self.stringValue = stringValue
         self.intValue = nil
     }
 
-    init?(intValue: Int) {
+    public init?(intValue: Int) {
         self.intValue = intValue
         self.stringValue = String(intValue)
     }
 
-    static func key(_ name: String) -> AnyCodingKey { AnyCodingKey(stringValue: name) }
+    public static func key(_ name: String) -> AnyCodingKey { AnyCodingKey(stringValue: name) }
 }
 
 // MARK: - The signal
 
-struct AuraSignal: TextFreePayload, Hashable {
+public struct AuraSignal: TextFreePayload, Hashable {
 
-    /// Wire schema this build writes. Absent on the wire == 1 (the keyboard's current
-    /// emitter predates versioning).
-    static let currentSchemaVersion = 1
+    /// Wire schema this build writes. Absent on the wire == 1 (payloads written by the
+    /// host's own fixture helper predate versioning).
+    public static let currentSchemaVersion = 1
 
     /// When the keyboard sampled. Not when the host ingested.
-    let timestamp: Date
+    public let timestamp: Date
 
     /// Content-based escalation score, finite, 0.0...1.0.
-    let escalationScore: Double
+    ///
+    /// This is the classifier's Platt-calibrated probability, unmodified. Contextual
+    /// modulators (message length, the user's keyword cues) shift the *threshold* the
+    /// keyboard compares against; they are deliberately NOT folded into this number,
+    /// because adding a constant to a calibrated probability destroys the calibration
+    /// and makes the host's own thresholds mean something different from the model's.
+    public let escalationScore: Double
 
     /// What produced the score — classifier/model identity, e.g. `nb-v0`.
     /// (The keyboard calls this field `ruleID`; it has never held a *user* rule id.)
-    let source: SignalSourceTag
+    public let source: SignalSourceTag
 
     /// Where the user was typing, when iOS makes that visible to a keyboard extension
     /// (it usually does not — expect `nil` in production).
-    let appBundleID: BundleIdentifier?
+    public let appBundleID: BundleIdentifier?
 
     /// Characters in the keyboard's in-RAM ring buffer at sample time. A count, not content.
-    let messageLength: Int
+    public let messageLength: Int
 
-    init(
+    public init(
         timestamp: Date,
         escalationScore: Double,
         source: SignalSourceTag,
@@ -89,26 +116,26 @@ struct AuraSignal: TextFreePayload, Hashable {
 
     // MARK: Wire keys
 
-    enum WireKey {
-        static let timestamp = "timestamp"
-        static let escalationScore = "escalationScore"
-        static let ruleID = "ruleID"                     // keyboard's name for `source`
-        static let appBundleID = "appBundleID"
-        static let messageLengthSnapshot = "messageLengthSnapshot"
-        static let schemaVersion = "schemaVersion"
+    public enum WireKey {
+        public static let timestamp = "timestamp"
+        public static let escalationScore = "escalationScore"
+        public static let ruleID = "ruleID"                     // keyboard's name for `source`
+        public static let appBundleID = "appBundleID"
+        public static let messageLengthSnapshot = "messageLengthSnapshot"
+        public static let schemaVersion = "schemaVersion"
 
         /// The complete allowlist. Anything outside it is a rejection.
-        static let all: Set<String> = [
+        public static let all: Set<String> = [
             timestamp, escalationScore, ruleID, appBundleID, messageLengthSnapshot, schemaVersion
         ]
-        static let required: Set<String> = [
+        public static let required: Set<String> = [
             timestamp, escalationScore, ruleID, messageLengthSnapshot
         ]
     }
 
     // MARK: Strict decoding
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: AnyCodingKey.self)
         let present = Set(container.allKeys.map(\.stringValue))
 
@@ -156,10 +183,11 @@ struct AuraSignal: TextFreePayload, Hashable {
         self.messageLength = length
     }
 
-    /// Encodes exactly what the keyboard writes (no `schemaVersion` at v1), so a
-    /// host-written fixture is indistinguishable from a keyboard-written one.
-    func encode(to encoder: Encoder) throws {
+    /// Encodes exactly what the keyboard's `SignalEmitter` has always written, so a
+    /// host-written fixture really is indistinguishable from a keyboard-written one.
+    public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: AnyCodingKey.self)
+        try container.encode(AuraSignal.currentSchemaVersion, forKey: .key(WireKey.schemaVersion))
         try container.encode(timestamp, forKey: .key(WireKey.timestamp))
         try container.encode(escalationScore, forKey: .key(WireKey.escalationScore))
         try container.encode(source.rawValue, forKey: .key(WireKey.ruleID))
@@ -169,7 +197,7 @@ struct AuraSignal: TextFreePayload, Hashable {
 
     /// Stable content fingerprint, used to de-duplicate across overlapping reads of the
     /// keyboard's rolling buffer. Built from numeric/constrained fields only.
-    var fingerprint: String {
+    public var fingerprint: String {
         let t = timestamp.timeIntervalSinceReferenceDate
         return "\(t)|\(escalationScore)|\(source.rawValue)|\(appBundleID?.rawValue ?? "-")|\(messageLength)"
     }
@@ -177,7 +205,7 @@ struct AuraSignal: TextFreePayload, Hashable {
 
 // MARK: - Rejection reporting (payload-free by design)
 
-enum SignalDecodingError: Error, Equatable {
+public enum SignalDecodingError: Error, Equatable {
     case unexpectedField(String)
     case missingField(String)
     case malformedValue(String)
@@ -188,9 +216,9 @@ enum SignalDecodingError: Error, Equatable {
 /// Why a signal was refused. Deliberately carries no value from the offending payload —
 /// echoing a rejected field's *contents* into diagnostics would reintroduce exactly the
 /// leak this machinery exists to prevent. Only a sanitized field *name* is kept.
-struct SignalRejection: Codable, Sendable, Hashable {
+public struct SignalRejection: Codable, Sendable, Hashable {
 
-    enum Reason: String, Codable, Sendable {
+    public enum Reason: String, Codable, Sendable {
         /// The privacy tripwire. A field outside the allowlist appeared on the wire.
         case unexpectedField
         case missingField
@@ -200,19 +228,19 @@ struct SignalRejection: Codable, Sendable, Hashable {
         case undecodable
     }
 
-    let reason: Reason
+    public let reason: Reason
     /// Sanitized to the `SignalSourceTag` charset and 32 characters. A field *name*
     /// cannot smuggle prose through this filter.
-    let field: String?
-    let at: Date
+    public let field: String?
+    public let at: Date
 
-    init(reason: Reason, field: String? = nil, at: Date) {
+    public init(reason: Reason, field: String? = nil, at: Date) {
         self.reason = reason
         self.field = field.map(SignalRejection.sanitize)
         self.at = at
     }
 
-    static func sanitize(_ raw: String) -> String {
+    public static func sanitize(_ raw: String) -> String {
         let allowed = SignalSourceTag.allowed
         let filtered = String(String.UnicodeScalarView(
             raw.lowercased().unicodeScalars.filter { allowed.contains($0) }
@@ -220,7 +248,7 @@ struct SignalRejection: Codable, Sendable, Hashable {
         return String(filtered.prefix(32))
     }
 
-    init(from error: Error, at: Date) {
+    public init(from error: Error, at: Date) {
         switch error as? SignalDecodingError {
         case .unexpectedField(let f):          self.init(reason: .unexpectedField, field: f, at: at)
         case .missingField(let f):             self.init(reason: .missingField, field: f, at: at)

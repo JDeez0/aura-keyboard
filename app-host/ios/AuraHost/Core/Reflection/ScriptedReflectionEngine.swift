@@ -26,6 +26,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 final class ScriptedReflectionEngine: ReflectionEngine {
 

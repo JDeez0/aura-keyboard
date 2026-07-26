@@ -22,10 +22,11 @@
     "                           push back."
   ],
 
-  "app_group_types": ["AuraSignal"],
+  "app_group_types": ["AuraSignal", "KeyboardConfig", "KeyboardHeartbeat"],
 
   "keyboard_extension_globs": [
     "app-host/keyboards/**",
+    "Shared/**",
     "pre-flight/spike-1-keyboard-read/**"
   ],
 

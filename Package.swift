@@ -1,0 +1,163 @@
+// swift-tools-version: 6.0
+//
+//  Package.swift — Linux build of Aura's *pure* Swift.
+//
+//  This manifest exists for ONE reason: to put a compiler in front of the parts of the
+//  Swift codebase that do not need Apple frameworks, so they stop being unverified prose.
+//  It is NOT the shipping build. The app is built from Xcode projects on macOS; this
+//  package references the existing files in place via `path:` + `sources:` and moves
+//  nothing.
+//
+//  What is deliberately absent: every file that imports UIKit, SwiftUI, FamilyControls,
+//  ManagedSettings, ManagedSettingsUI, DeviceActivity or UserNotifications. Those cannot
+//  compile on Linux and are listed, file by file, in `docs/swift-on-linux.md`.
+//
+//  Target names are `AuraKeyboard` and `AuraHost` — not `*Core` — because the existing
+//  test files already say `@testable import AuraKeyboard` / `@testable import AuraHost`
+//  and renaming the modules would mean editing 18 test files for no gain.
+//
+//  Run: scripts/swift_build.sh, scripts/swift_test.sh
+//
+
+import PackageDescription
+
+let package = Package(
+    name: "Aura",
+    products: [
+        .library(name: "AuraSignalKit", targets: ["AuraSignalKit"]),
+        .library(name: "AuraSafetyKit", targets: ["AuraSafetyKit"]),
+        .library(name: "AuraKeyboard", targets: ["AuraKeyboard"]),
+        .library(name: "AuraHost", targets: ["AuraHost"]),
+    ],
+    targets: [
+
+        // MARK: - Shared wire format
+        //
+        // The one declaration of what crosses the keyboard→host process boundary.
+        // Pure Foundation, so all of it builds here.
+        .target(
+            name: "AuraSignalKit",
+            path: "Shared/AuraSignalKit",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+
+        // MARK: - Shared safety interlock
+        //
+        // `CrisisLexicon` / `CrisisTextNormalizer`. Deliberately NOT folded into
+        // AuraSignalKit: that module declares the App Group wire format and nothing else,
+        // and the crisis lexicon crosses no boundary — it is a rule each process applies
+        // independently. Both targets link it because there must be exactly one list.
+        .target(
+            name: "AuraSafetyKit",
+            path: "Shared/AuraSafetyKit",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+
+        // MARK: - Keyboard extension, pure-logic subset
+        //
+        // `app-host/keyboards/ios/README.md` claims these six files are UIKit-free.
+        // Verified against the source; `AuraClassifier.swift` is added because its
+        // Apple-only bits already sit behind `#if canImport(os)`.
+        .target(
+            name: "AuraKeyboard",
+            dependencies: ["AuraSignalKit", "AuraSafetyKit"],
+            path: "app-host/keyboards/ios",
+            exclude: [
+                "README.md",
+                "lexicon-en.txt",
+                "nb_v0.json",
+                "KeyboardTests",
+                "Tests",
+                // UIKit. Cannot compile on Linux; built by Xcode on macOS.
+                "AuraKeyboardController.swift",
+                "KeyFeedback.swift",
+                "KeyView.swift",
+                "KeyboardTheme.swift",
+                "KeyboardView.swift",
+                "ReflectCard.swift",
+                "SuggestionBarView.swift",
+            ],
+            sources: [
+                "AuraClassifier.swift",
+                "Autocorrect.swift",
+                "FullAccessGate.swift",
+                // The App-Group container lookup is behind `#if canImport(Darwin)`, the
+                // same guard `Core/Persistence/FileStore.swift` uses. The decode and
+                // policy logic — which is all the tests touch — is pure Foundation.
+                "KeyboardConfig.swift",
+                "KeyboardLayout.swift",
+                "KeyboardMode.swift",
+                "SignalEmitter.swift",
+                // Pure Foundation. `CrisisLexicon` now lives in Shared/AuraSafetyKit,
+                // which this target links, so gate S1 resolves.
+                "SuppressionGates.swift",
+                "TextRingBuffer.swift",
+            ],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+
+        // MARK: - Host app, Core/ only
+        //
+        // Core/ is the protocol layer + models + the shipping implementations that do
+        // not touch Screen Time. `Onboarding/OnboardingCopy.swift` and `Support/`
+        // are Foundation-only and are covered by AuraHostTests, so they come along.
+        .target(
+            name: "AuraHost",
+            dependencies: ["AuraSignalKit", "AuraSafetyKit"],
+            path: "app-host/ios/AuraHost",
+            // Everything below imports SwiftUI, UIKit, FamilyControls, ManagedSettings,
+            // DeviceActivity or UserNotifications. See docs/swift-on-linux.md.
+            exclude: [
+                "AuraHostApp.swift",
+                "Insights/InsightsView.swift",
+                "Onboarding/OnboardingView.swift",
+                "Reflection/ReflectionDetailView.swift",
+                "Reflection/ReflectionListView.swift",
+                "Rules/AppSelectionField.swift",
+                "Rules/RuleEditorView.swift",
+                "Rules/RuleListView.swift",
+                "Settings/DiagnosticsView.swift",
+                "Settings/PrivacyInventoryView.swift",
+                "Settings/SettingsView.swift",
+                "Shield/FamilyActivitySelectionBridge.swift",
+                "Shield/FamilyControlsShieldController.swift",
+                "Support/AppModel.swift",
+                "Support/RootView.swift",
+                // Composition root. `AppDependencies.live()` names `ShieldControllerFactory`
+                // (FamilyControls) and `UserNotificationScheduler` (UserNotifications),
+                // both of which are compiled out here, so the file cannot build on Linux
+                // even though `AppDependencies.inMemory()` is pure. See docs/swift-on-linux.md.
+                "Support/AppDependencies.swift",
+            ],
+            sources: [
+                "Core",
+                "Onboarding/OnboardingCopy.swift",
+                "Support/AuraClock.swift",
+            ],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+
+        // MARK: - Tests
+
+        .testTarget(
+            name: "AuraKeyboardTests",
+            dependencies: ["AuraKeyboard", "AuraSignalKit", "AuraSafetyKit"],
+            path: "app-host/keyboards/ios/KeyboardTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+
+        .testTarget(
+            name: "AuraClassifierTests",
+            dependencies: ["AuraKeyboard"],
+            path: "app-host/keyboards/ios/Tests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+
+        .testTarget(
+            name: "AuraHostTests",
+            dependencies: ["AuraHost", "AuraSignalKit", "AuraSafetyKit"],
+            path: "app-host/ios/AuraHostTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+    ]
+)

@@ -9,6 +9,7 @@
 
 import Foundation
 @testable import AuraHost
+import AuraSignalKit
 
 enum Fixture {
 

@@ -9,6 +9,7 @@
 
 import XCTest
 @testable import AuraHost
+import AuraSignalKit
 
 final class CriticalAppExemptionTests: XCTestCase {
 

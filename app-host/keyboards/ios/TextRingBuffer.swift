@@ -56,7 +56,11 @@
 
 import Foundation
 
-public final class TextRingBuffer {
+/// `@unchecked Sendable`: every stored property is accessed only while `lock` is held
+/// (see the note at the top of this file), so the type is thread-safe — but the compiler
+/// cannot prove that, and `TextRingBufferTests.testConcurrentAccess` hands the buffer to
+/// three `DispatchQueue` workers, which requires `Sendable`.
+public final class TextRingBuffer: @unchecked Sendable {
 
     /// Maximum characters held. 512 comfortably exceeds what
     /// `documentContextBeforeInput` returns in practice, so the cap is a safety

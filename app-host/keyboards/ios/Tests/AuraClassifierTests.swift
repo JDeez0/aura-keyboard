@@ -391,16 +391,25 @@ final class AuraClassifierTests: XCTestCase {
         XCTAssertEqual(family.count, 1, "precondition: one grapheme cluster")
         XCTAssertEqual(family.unicodeScalars.count, 7, "precondition: seven scalars")
 
-        let feats = AuraFeaturizer.featurizeStrings(family, binary: clf.model.binary)
+        // Count over the REAL feature keys, which are `[UInt8]`. Counting over
+        // `featurizeStrings` and `String.hasPrefix` does not work here and the reason is
+        // the very thing this test is about: `hasPrefix` compares grapheme clusters, and
+        // a key whose first payload scalar is U+200D (ZWJ) has that ZWJ absorbed into the
+        // grapheme cluster starting at the `:` — so `"c3:"` is not a grapheme prefix of
+        // `"c3:\u{200D}…"` and three of the eighteen windows go uncounted. The bytes have
+        // no such problem, and the bytes are what the model is actually keyed on.
+        let feats = AuraFeaturizer.featurize(family, binary: clf.model.binary)
+        func count(_ prefix: String) -> Int {
+            let bytes = Array(prefix.utf8)
+            return feats.filter { $0.key.starts(with: bytes) }.count
+        }
         // padded string is " " + family + " " → 9 scalars → 7 c3 + 6 c4 + 5 c5 = 18 windows.
-        let c3 = feats.filter { $0.key.hasPrefix("c3:") }
-        let c4 = feats.filter { $0.key.hasPrefix("c4:") }
-        let c5 = feats.filter { $0.key.hasPrefix("c5:") }
-        XCTAssertEqual(c3.count, 7, "grapheme-indexed featurization would give 1, not 7")
-        XCTAssertEqual(c4.count, 6)
-        XCTAssertEqual(c5.count, 5)
+        XCTAssertEqual(count("c3:"), 7, "grapheme-indexed featurization would give 1, not 7")
+        XCTAssertEqual(count("c4:"), 6)
+        XCTAssertEqual(count("c5:"), 5)
         // No word features: [a-z0-9'] matches nothing here.
-        XCTAssertTrue(feats.allSatisfy { !$0.key.hasPrefix("w:") && !$0.key.hasPrefix("wb:") })
+        XCTAssertEqual(count("w:"), 0)
+        XCTAssertEqual(count("wb:"), 0)
     }
 
     /// Swift `String` equality is canonical equivalence, so `"a\u{0301}\u{0328}"` and

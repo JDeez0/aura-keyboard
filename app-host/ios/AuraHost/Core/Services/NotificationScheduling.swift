@@ -16,7 +16,10 @@
 //
 
 import Foundation
+import AuraSignalKit
+#if canImport(UserNotifications)
 import UserNotifications
+#endif
 
 struct AuraNotification: Equatable, Sendable {
     enum Category: String, Sendable {
@@ -44,6 +47,11 @@ protocol NotificationScheduling: AnyObject {
 
 // MARK: - Real implementation
 
+// Apple-only: UNUserNotificationCenter has no Linux equivalent. The protocol, the
+// `AuraNotification` model, `FakeNotificationScheduler` and `NotificationCopy` above and
+// below are pure Foundation and DO build and test on Linux — this class is the only part
+// that cannot.
+#if canImport(UserNotifications)
 final class UserNotificationScheduler: NotificationScheduling, @unchecked Sendable {
 
     private let center: UNUserNotificationCenter
@@ -98,6 +106,7 @@ final class UserNotificationScheduler: NotificationScheduling, @unchecked Sendab
         center.removeAllPendingNotificationRequests()
     }
 }
+#endif
 
 // MARK: - Test double
 

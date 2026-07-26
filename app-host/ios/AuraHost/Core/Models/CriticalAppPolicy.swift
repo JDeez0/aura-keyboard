@@ -41,6 +41,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 struct CriticalAppPolicy: Codable, Sendable, Hashable {
 

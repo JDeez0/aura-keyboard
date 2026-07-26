@@ -91,14 +91,18 @@ mac-check:
 	@echo "Everything below requires macOS + Xcode. None of it has ever run."
 	@echo
 	@echo "  BLOCKED ON AN XCODE PROJECT EXISTING"
-	@echo "    There is no .xcodeproj/.xcworkspace/Package.swift in this repo."
+	@echo "    There is no .xcodeproj/.xcworkspace. There IS a Package.swift,"
+	@echo "    which compiles and tests the pure-logic subset on Linux —"
+	@echo "    'make check' runs it. See docs/swift-on-linux.md for the"
+	@echo "    file-by-file list of what that subset excludes and why."
 	@printf  "    Swift sources present: "
-	@find . -name '*.swift' -not -path './.git/*' | wc -l
-	@echo "    Those files have not been compiled on any machine, ever."
+	@find . -name '*.swift' -not -path './.git/*' -not -path './.build/*' | wc -l
+	@echo "    The UIKit/SwiftUI/Screen-Time half has never been compiled."
 	@echo
-	@echo "  1. Compile the keyboard extension and host app"
+	@echo "  1. Compile the UIKit/SwiftUI half of the keyboard extension and host app"
 	@echo "       xcodebuild -scheme AuraKeyboard -destination 'generic/platform=iOS' build"
 	@echo "     -> .github/workflows/swift.yml runs this once a project exists."
+	@echo "     The Foundation-only half already builds here: 'make check'."
 	@echo
 	@echo "  2. Run the XCTest suites"
 	@echo "       xcodebuild test -scheme AuraKeyboard \\"

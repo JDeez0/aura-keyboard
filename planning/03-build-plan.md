@@ -4,7 +4,7 @@
 **Precedence:** [`00-v1-scope.md`](00-v1-scope.md) decides *what* v1 is. This doc decides *when and in what order* it gets built. [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md) decides *how* we work. Where this doc and the scope doc disagree, **the scope doc wins and this doc is the bug.**
 **Companions:** [`04-risk-register.md`](04-risk-register.md) · [`09-dependency-risk-matrix.md`](09-dependency-risk-matrix.md) · [`10-phase-gates.md`](10-phase-gates.md) · [`07-phase1-tasks.md`](07-phase1-tasks.md)
 
-> **Read §8 "Open decisions" before you use any number in this document.** Five unresolved founder decisions move the timeline by months. This plan states what happens under the *default* answer to each, and names the alternative.
+> **Read §8 "Open decisions" before you use any number in this document.** **Ten** unresolved founder decisions move the timeline by months — five from consolidation, five added 2026-07-26 by the verification audit. This plan states what happens under the *default* answer to each, and names the alternative.
 
 ---
 
@@ -49,12 +49,15 @@ The archived "6 months" (`archive/03-build-plan-v2-realistic.md:6`) and "31–37
 |---|---|
 | Planning docs | Consolidated today; three competing build plans archived |
 | Classifier (Python) | Pure-stdlib multinomial NB v0, end-to-end runnable. Metrics are v0-honest and **do not meet the ticket's acceptance criteria** — see `classifier/README.md` for current numbers |
-| Swift classifier port | Present; historically schema-mismatched with the Python model (KNOWN-1) — under active repair |
+| Swift classifier port | Rewritten against the v2 schema; validates `feature_config` at load and fails loudly rather than scoring noise. Never compiled (KNOWN-1a) |
 | iOS keyboard | Source-only, no Xcode project committed: key layout, ring buffer, sampling timer, signal emitter, reflect card, mode handling. **Never compiled or run on a device.** |
 | iOS host app | Native Swift/SwiftUI model layer being scaffolded under `app-host/ios/AuraHost/` — note this *pre-empts* open decision OD-2 |
 | Tests | First files appearing; **no suite, no coverage of the privacy or parity invariants** |
 | CI | **None** — `.github/workflows/` is empty, so no acceptance criterion in this plan is currently enforced |
-| Apple Family Controls entitlement | **Not submitted.** This is the longest external lead time in the project and nobody has started it |
+| Apple Family Controls entitlement | **Not submitted.** Longest external lead time in the project, no published SLA, no status UI, and nobody has started it. **Four separate requests** (host + 3 extensions). Note it gates *distribution*, not development — the self-serve development capability is available today |
+| Bundled classifier model | **Stale.** `app-host/keyboards/ios/nb_v0.json` is v0 schema against a v2 source and would fail load-time validation (KNOWN-1b) |
+| Bias audit | Runs, produces a verdict, and **FAILS** — 4.29× register disparity against a 1.3× gate (KNOWN-4) |
+| Python↔Swift parity | Verified on Linux against a transliteration (716 inputs, 0 diffs, bit-identical log-scores). **The Swift half has never been compiled** (KNOWN-1a) |
 | FDA-lawyer consult | Not scheduled |
 | Android | No code, no decision |
 
@@ -68,19 +71,19 @@ Pre-flight is not a phase you "do", it is a set of long-lead external dependenci
 
 | # | Task | Effort | Blocks | Owner |
 |---|---|---|---|---|
-| P0-1 | **Submit the Family Controls entitlement request** (`pre-flight/01a-how-to-submit-walkthrough.md`) | 20 min | Screen Time epic, spike-2, App Store submission | Founder (Account Holder only) |
+| P0-1 | **Submit the Family Controls (Distribution) request — ×4, one per App ID including every extension** (`pre-flight/01a-how-to-submit-walkthrough.md`) | ~20 min each | **TestFlight and App Store submission only.** *(Corrected 2026-07-26: this row said it blocks the Screen Time epic and spike-2. It does not — `family-controls.development` is self-serve in Xcode and needs no approval.)* | Founder (Account Holder only) |
 | P0-2 | **Book + run the FDA/healthcare-lawyer consult** (`pre-flight/02-…`) | 1 h + prep | Public claims, `docs/claims-language.md` ratification, marketing copy | Founder |
 | P0-3 | **Ratify the privacy posture** (`pre-flight/03-privacy-posture.md`) | 1 h | Privacy label, Full Access copy, code-review rule | Founder |
 | P0-4 | **Run spike-1** — keyboard text read + memory on a physical iPhone 15 | 1–2 h at a Mac | Confidence in the whole keyboard premise | Founder (Mac required) |
-| P0-5 | **Decide OD-1 … OD-5** (§8) | — | Phase 1 shape and Phase 1 estimate | Founder |
+| P0-5 | **Decide OD-1 … OD-10** (§8) | — | Phase 1 shape and Phase 1 estimate. **OD-6 and OD-9 should be *informed* by spikes before being decided** — both are answerable in a few device-hours | Founder |
 | P0-6 | **Write the onboarding question set** → [`12-onboarding-question-set.md`](12-onboarding-question-set.md) — *a draft now exists; it needs founder edit, not creation* | 2–3 h | Onboarding build, bot personalisation | Founder |
 | P0-7 | **Beta recruitment plan** → [`11-beta-recruitment.md`](11-beta-recruitment.md) — *drafted; needs founder to name actual people* | 2 h | Phase-1 gate (a beta needs testers) | Founder |
-| P0-8 | Run spike-2 — Screen Time shield apply/lift | 2–4 h at a Mac | Screen Time epic | Founder, **gated on P0-1 approval** |
+| P0-8 | Run spike-2 — Screen Time shield apply/lift, **plus: can the *keyboard* target hold the entitlement and write `ManagedSettingsStore` directly?** | 2–4 h at a Mac | Screen Time epic; the second half resolves R1 **and** R29 in one session and is the highest-value unknown in the repo | Founder. **NOT gated on P0-1** — runs today on the self-serve development entitlement |
 | P0-9 | Stand up CI (`.github/workflows/`): run the classifier training + assert a metric floor; add a Swift build job once an Xcode project exists | 4 h | Nothing, but everything decays without it | Either |
 
-**Gate P0 (see [`10-phase-gates.md`](10-phase-gates.md) for the checkable version):** P0-1 submitted · P0-2 memo received and claims language ratified · P0-3 ratified · P0-4 passed · OD-1…OD-5 answered · P0-6/P0-7 signed off.
+**Gate P0 (see [`10-phase-gates.md`](10-phase-gates.md) for the checkable version):** P0-1 submitted · P0-2 memo received and claims language ratified · P0-3 ratified · P0-4 passed · OD-1…OD-10 answered · P0-6/P0-7 signed off.
 
-**What Phase 1 does *not* wait for:** entitlement *approval*. Keyboard, classifier, signals, host app and nudge work all proceed without it. Only the Screen Time epic and spike-2 are gated. (Earlier docs contradicted each other on this; this is the resolution.)
+**What Phase 1 does *not* wait for:** entitlement *approval*. Keyboard, classifier, signals, host app, nudge, **the Screen Time epic and spike-2** all proceed without it, on the self-serve `com.apple.developer.family-controls.development` capability. Apple's manual grant gates **TestFlight and App Store distribution, and nothing else** ([Apple — Requesting the Family Controls entitlement](https://developer.apple.com/documentation/familycontrols/requesting-the-family-controls-entitlement), retrieved 2026-07-26) `[apple]`. *(Corrected 2026-07-26: the previous sentence said "Only the Screen Time epic and spike-2 are gated." That was still wrong, in the same direction as every earlier version — the whole repo has been treating a distribution gate as a development gate.)*
 
 **Spikes.** Three are live: spike-1 (keyboard read + memory), spike-2 (Screen Time shield). A third — **on-device LLM feasibility on the iPhone 15** — is required and does not exist yet; it is folded into ticket B1. The "Flutter ↔ Swift IPC" spike from the archived v1 plan is void unless OD-2 selects Flutter. The Android accessibility spike is deferred with Android.
 
@@ -145,6 +148,11 @@ Phase 4 can run *before* Phase 3 — a v1 iOS launch does not need Android. Unde
 
 These are the contradictions consolidation could **not** resolve. Each is filed as a GitHub issue. Until answered, the "default" column is what this plan assumes.
 
+> **OD-6 … OD-10 were added 2026-07-26** from the verification audit. They are open *decisions*, not
+> corrections — the settled corrections were applied in place and are marked inline in each file.
+> OD-6 (real-time shield) and OD-9 (Full Access) are both cheap to *inform* with a device spike; run
+> the spikes before deciding either.
+
 ### OD-1 · Is the conversational bot in v1, or Phase 2?
 - **In v1:** `00-v1-scope.md:27` ("**This is the heart of the v1 experience**"), §D, §G; `README.md`; `docs/DEVELOPMENT.md` locked decision 12; `research/hurdles-deep-dive.md:62,64,143`. This was an explicit founder correction (commit `5f81ac2`, recorded in `docs/DEVELOPMENT.md` §8 drift 2).
 - **Phase 2:** `archive/03-build-plan-v2-realistic.md:17,57,367`; `archive/07-phase1-tasks-v2.md:201`; and — still live and unfixed — `05-stack.md:48` ("the deep LLM is Phase 2, not Phase 1") **inside the same file whose one-line summary at `:6` makes the bot the headline**; `06-classifier-design.md:37,94,100`; `pre-flight/03-privacy-posture.md:26,62`; `models/README.md:8`. `pre-flight/02-fda-lawyer-consult-briefing.md:24` describes v1 to the lawyer as "a short on-device reflection prompt" — **with no bot at all**, which means the legal briefing currently describes a different product.
@@ -160,7 +168,8 @@ These are the contradictions consolidation could **not** resolve. Each is filed 
 
 ### OD-3 · If the Family Controls entitlement is denied or delayed past the Phase-1 gate, do we ship a v1 without app shielding?
 - App shielding is `00-v1-scope.md` §A.4 — an **IN-v1 capability**. Shipping without it is a scope change, not a schedule tweak.
-- Docs currently say both things: `pre-flight/01-family-controls-entitlement-request.md:3,11` and `pre-flight/spike-2/README.md:10` treat it as hard-gating; `pre-flight/README.md:18`, `docs/DEVELOPMENT.md:296` and the v2 plan treat it as optional.
+- **Half of this contradiction dissolved on 2026-07-26.** `pre-flight/01` and `pre-flight/README.md` treated the entitlement as gating *development*; **it never did.** The development capability is self-serve; Apple's grant gates **TestFlight and App Store distribution only**. Both files are corrected. `pre-flight/spike-2-screentime-shield/README.md:10` still says "This spike cannot run without it" and is owned by another workstream — reported for correction.
+- **What genuinely remains open** is the product question below: if approval never arrives, is a shield-less v1 still the product?
 - **Default in this plan:** entitlement **submission** is a P0 gate item; the **feature** is not a Phase-1 gate item; if it is missing at the gate we ship the beta without it and re-open v1 scope.
 - **Recommendation:** accept the default, and additionally answer *now* whether a shield-less v1 is a real product to the founder. If the answer is no, then the entitlement genuinely is a launch blocker and the plan should say so out loud instead of hedging.
 
@@ -174,6 +183,35 @@ These are the contradictions consolidation could **not** resolve. Each is filed 
 - Every plan requires "≥5,000 labelled examples per class, dialect-balanced, licence-documented" and none says where they come from. The repo has 65 hand-authored seeds. This is the schedule.
 - **Options:** (a) buy labelling (~15k items; real money, real calendar time); (b) licence an existing corpus and re-frame the labels — the closest public options (GoEmotions et al.) are exactly the biased, weak-F1 datasets `06-classifier-design.md:17` argues against; (c) LLM-synthesised data with human spot-check — cheap and fast, but a synthetic-data model has a provenance story that a bias audit will struggle to defend; (d) cut the target: ship a smaller, narrower, higher-precision detector with a documented recall ceiling and honest onboarding copy.
 - **Recommendation: (d) then (c).** Narrow v1 detection to the highest-precision slice of regret-risk, accept low recall, say so plainly in onboarding, and use synthesis only to broaden dialect coverage under audit. A tool that fires rarely and is right is a better v1 than one that fires often and is wrong — and `00-v1-scope.md` §A already says tune precision over recall. **This decision changes the Phase-1 estimate more than any other.**
+
+### OD-6 · The shield is not applied in real time. Do we fix it, rename it, or cut it?
+- **The finding.** The keyboard writes a signal and dies; **nothing wakes the host app.** Guideline 4.4.1 forbids a keyboard extension launching another app, and `BGProcessingTask` is idle-only. The shield therefore lands whenever the user next opens Aura — minutes or hours later. `02-architecture.md` §1's diagram skipped this step and no planning document addressed it before 2026-07-26. **The nudge is real-time; the shield is not.** R29 / KNOWN-5.
+- **Why it is a decision and not a bug.** It materially changes what §A-4 delivers, and §A-4 is an IN-v1 capability.
+- **Options:** **(a)** give the *keyboard* target the Family Controls entitlement so it writes the `ManagedSettingsStore` shield itself at detection. `AppGroup.StoreName` is already a fixed shared pool precisely so a second process can drive it. **Unverified**, and a keyboard requesting Screen Time access is an unusual combination with real App Review risk — note it also contradicts the "not central to the keyboard" argument in `pre-flight/01` §4, so that justification would need rewriting. **(b)** Accept the latency and rename the capability: "nudge now, lockout when you next open the app." Honest, arguably still useful, **not what §A-4 promises.** **(c)** Cut shielding from v1 and ship nudge-only.
+- **Recommendation: spike (a) before deciding.** It is half a day on a device, it runs on the self-serve development entitlement, and **it resolves R1's open question at the same time.** If a keyboard extension can write a shield, the original real-time loop is buildable for the pre-selected set and both this decision and R1 collapse. If the entitlement is refused for keyboard targets, R1 stands with *process lifecycle* named as the cause and this becomes a straight (b)-vs-(c) choice.
+
+### OD-7 · Is the bot a "companion chatbot" under California SB 243 and the New York law?
+- **The finding.** §A-3 (adaptive back-and-forth, user-shaped personality) and §A-5 ("references past reflections over time") meet both statutory definitions on a plain reading. Obligations if in scope include AI-status disclosure (NY: at start *and at least every 3 hours*), **detecting suicidal ideation and referring to crisis services**, publishing the crisis protocol, and annual CA Office of Suicide Prevention reports from 2027-07-01. CA carries a **private right of action at $1,000+ per violation plus fees**; NY is AG enforcement up to $15,000/day. R31.
+- **The contradiction that must be resolved either way:** §B-1 defers self-harm detection out of v1. **If SB 243 applies, that deferral is not available.** Both cannot hold.
+- **Options:** **(a)** don't be a companion chatbot — a deterministic, non-adaptive responder has a genuine argument for falling outside "adaptive, human-like responses" and "simulate a sustained relationship". Not certain; a lawyer question. **(b)** Be one and comply — build and publish the crisis protocol, do the disclosures and the reporting, i.e. implement the exact self-harm-adjacent capability §B-1 defers.
+- **Recommendation: (a)**, and route all four statutes (plus Illinois WOPR, Nevada AB 406, WA HB 2225, OR SB 1546) into the lawyer briefing as **named questions** before any bot ships. **Not a legal opinion.** Interacts directly with OD-1: if the bot moves to Phase 2, this decision moves with it.
+
+### OD-8 · What is the classifier's operating point? (The current acceptance criteria cannot be met.)
+- **The arithmetic.** `classifier/README.md` requires precision ≥ 0.70 **and** neutral false-nudge < 10%. At TPR 0.75 those hold jointly only if ~23.7% of typed messages are genuine escalations. The real base rate is under 2%. At p = 2%, precision 0.70 needs a neutral FPR ≤ **0.66%** — a **43×** improvement on measured, not 3×. At the README's own 10% target the user gets ~27 nudges/week, ~19 in 20 wrong. R32.
+- **Why nobody noticed:** false positives were framed as "cheap because it's a dismissible nudge." Cheap individually, ruinous in aggregate — and aggregate is what the user experiences.
+- **Options:** **(a)** hold both targets and accept that the classifier epic has no defined end. **(b)** Relax precision and ship a noisy nudge. **(c) RECOMMENDED** — fire only on the top ~0.5% of scores, accept catastrophic recall (~1 in 10 real escalations caught), and market it honestly: *"Aura catches the worst ones."* A product that nudges twice a week and is right half the time is plausible; 14/day is not.
+- **This is the same answer OD-5(d) reaches from the data-supply direction.** Decide them together.
+
+### OD-9 · Full Access: technical requirement, or consent policy?
+- **The finding.** `02-architecture.md` CON2 asserted Full Access is required to read typed text. **Apple's open-access documentation does not say this** — `UITextDocumentProxy` is not on the restricted list — and three independent workstreams reached that reading. **Neither direction is verified**; CON2 is now marked UNVERIFIED with both readings. KNOWN-7.
+- **The decision that follows either way.** If reads work, the gate is a **policy** choice. **The counter-argument is real:** Full Access is the only consent signal the keyboard process can observe, and without it the shared container is closed, so the keyboard cannot read the user's rules or write signals. Analysing text the user never consented to analyse — even locally, even ephemerally — betrays the product's central promise, and is arguably worse for trust than the prompt is for conversion.
+- **Options:** **(a) RECOMMENDED** — keep Full Access as the *consent* gate, **stop describing it as a technical requirement**, and re-cost the offline-mode workstream (including the autocorrect engine) now that it is a policy consequence rather than an Apple mandate. **(b)** Analyse without Full Access using an in-app consent flow as the signal; removes the biggest funnel cliff but requires solving how the keyboard learns the user's rules without a shared container.
+- **Cheap to inform:** one hour on a Mac with a device (spike-1). Decide after, not before.
+
+### OD-10 · Convert the Apple account to Organization before or after requesting the entitlement?
+- Two pre-flight items give conflicting orders. `docs/compliance/app-store-review-readiness.md` §1.5 recommends converting Individual → Organization before first submission (Guideline 5.1.1(ix) risk for a health-adjacent app). `pre-flight/01` says submit the entitlement immediately because Apple's queue is the long pole. **No definitive answer was found on whether an account-type conversion invalidates a pending or granted Family Controls entitlement**, and Apple requires membership changes at renewal.
+- **Options:** **(a)** convert first, then request — safe, costs calendar time. **(b)** Request now, convert later — faster, and risks re-requesting four entitlements.
+- **Recommendation:** add the **development** capability today regardless (self-serve, unaffected by either), then resolve the entity question, then submit the four distribution requests. That sequence loses nothing. **Resolve it explicitly rather than letting whichever gets done first decide.**
 
 **Also unresolved but lower stakes:** critical-app exemption defaults (`docs/DEVELOPMENT.md` §9 open 1 — assumed, never confirmed); public origin-story positioning (deferred to the lawyer's claims memo); the model swap (Phi-4-mini → LFM2.5-8B-A1B, licence review pending).
 
@@ -207,4 +245,4 @@ Three Phase-1 task lists were archived the same way; the current one is [`07-pha
 4. **Zero raw-text persistence** — every PR that touches the buffer, the signal struct, logging, crash reporting, or LLM input. This is the brand.
 5. **Full Access enable rate** in beta — redesign onboarding below 40%.
 6. **Scope pressure** — anything new gets `00-v1-scope.md` §F applied to it, in writing.
-7. **Open decisions** — are OD-1…OD-5 still open? Every week they stay open, the estimate in §2 gets less meaningful.
+7. **Open decisions** — are OD-1…OD-10 still open? Every week they stay open, the estimate in §2 gets less meaningful.

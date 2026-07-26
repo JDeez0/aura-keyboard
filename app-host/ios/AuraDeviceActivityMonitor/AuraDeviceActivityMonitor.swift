@@ -25,7 +25,7 @@
 //  host app re-runs the same reconciliation on every foreground.
 //
 //  TARGET MEMBERSHIP (also add these files to this target — see app-host/ios/README.md):
-//    Core/Models/Identifiers.swift
+//    Shared/AuraSignalKit/Identifiers.swift
 //    Core/Models/ShieldConfig.swift
 //    Core/Bridge/AppGroup.swift
 //    Core/Persistence/FileStore.swift

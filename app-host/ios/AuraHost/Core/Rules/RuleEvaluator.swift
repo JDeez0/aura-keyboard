@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 struct RuleEvaluator: RuleEvaluating {
 

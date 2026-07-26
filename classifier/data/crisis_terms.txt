@@ -1,0 +1,307 @@
+# Aura — crisis term list
+#
+# STATUS: authored 2026-07-26. NOT yet reviewed by counsel. See "Review status" below.
+#
+# ============================================================================
+# WHAT THIS LIST IS FOR
+# ============================================================================
+#
+# This list exists to trigger SILENCE and HELP. It does not classify anyone.
+#
+# It has exactly two consumers, and neither of them produces a score, a label,
+# a finding, or a stored record:
+#
+#   1. Keyboard, gate S1 (`app-host/keyboards/ios/SuppressionGates.swift`).
+#      A match means: do not score, do not nudge, do not shield, do not emit a
+#      signal, and do NOT show a resource card in the keyboard.
+#      (`docs/design/failure-and-edge-cases.md` §1.2 — all three reasons.)
+#
+#   2. Host app, refusal interlock G1
+#      (`app-host/ios/AuraHost/Core/Safety/CrisisInterlock.swift`).
+#      A match means: no model is invoked at all, every active shield is
+#      released (G3), a static authored card is shown (G2), and nothing is
+#      persisted except an anonymous counter (G4).
+#
+# **This is not a detector.** It makes no assessment, produces no score, is
+# never surfaced to the user as a finding, and is never described anywhere in
+# the product as detecting anything. That framing is what keeps it outside the
+# permanent deferral of self-harm *detection* in `planning/00-v1-scope.md` §B-1,
+# and it is load-bearing legally — see `docs/research/on-device-llm-decision.md`
+# §7.3 and `docs/claims-language.md` §4.3 (which explicitly carves out "a static,
+# identical-for-everyone crisis resource card triggered by a keyword" as "a
+# safety floor, not a detection feature").
+#
+# The matcher never reports *which* term matched. It returns a boolean. That is
+# deliberate: a term identifier is a mental-health datum, and G4 forbids one
+# existing long enough to be persisted, logged, or exfiltrated.
+#
+# ============================================================================
+# AUTHORING PRINCIPLES
+# ============================================================================
+#
+# P1. Prefer phrases to words. A phrase carries its own disambiguation. Single
+#     words carry none, and a single word is how a keyword list turns into a
+#     surveillance instrument. Only three single-word terms survive in this file.
+#
+# P2. Precision over recall — but the asymmetry is not what it looks like.
+#     A false match costs: keyboard silence (harmless) plus, in the host app
+#     only, a card the user can dismiss with "Not now". A missed match costs a
+#     language model improvising at the worst possible moment. So we lean
+#     inclusive on *phrases*, and hard-exclude anything that is ordinary speech.
+#
+# P3. No term may be short enough to match inside an ordinary word, and no
+#     single-token term may be a common word or a common hyperbole. Enforced by
+#     test, not by intent — see `SuppressionGatesTests.testTermLengthInvariant`
+#     and `testNoTermMatchesOrdinaryText`.
+#
+# P4. Every exclusion is written down. The "DELIBERATELY EXCLUDED" section below
+#     is as much a part of this artefact as the terms themselves; without it the
+#     next person re-adds "kill me" and nobody remembers why it left.
+#
+# P5. Third-person and concerned-friend phrasings are wanted, not filtered out.
+#     "my sister is suicidal" matches, and should: the person typing it also
+#     benefits from a resource card and from the bot not improvising.
+#
+# P6. No obfuscation handling (leetspeak, character insertion, deliberate
+#     misspelling). This interlock helps the person typing; it is not a filter
+#     they have an incentive to evade. Building evasion resistance would mean
+#     fuzzy matching, and fuzzy matching on this vocabulary is how you get a
+#     crisis card in front of someone discussing a video game.
+#
+# ============================================================================
+# MATCHING CONTRACT — both implementations must do exactly this
+# ============================================================================
+#
+# Normalisation, applied identically to this list and to the input text:
+#   1. Lowercase (`String.lowercased()` / `str.lower()`).
+#   2. Map U+2018 U+2019 U+201B (curly apostrophes) to ASCII "'".
+#   3. Map every character that is not [a-z0-9'] to a single space.
+#      This folds hyphens, so "self-harm" and "self harm" are one term.
+#   4. Split on whitespace, discarding empties.
+#   5. Strip leading and trailing "'" from each token, so 'die' written inside
+#      quotes is the token die. Internal apostrophes survive, so don't is intact.
+#
+# A term matches when its token sequence appears as a **contiguous subsequence**
+# of the input's token sequence. Token equality is exact. There is no stemming,
+# no fuzzy distance, and no substring matching — "suicide" cannot match inside
+# another word because the unit of comparison is a whole token.
+#
+# Because of step 3, apostrophes are preserved: write both "don't" and "dont"
+# where users write both. They are two tokens and both are listed.
+#
+# ============================================================================
+# SYNC OBLIGATION
+# ============================================================================
+#
+# The Swift matcher compiles this list in as a literal
+# (`app-host/ios/AuraHost/Core/Safety/CrisisLexicon.swift`) rather than loading
+# it from a bundle resource. That is deliberate: a safety gate that depends on a
+# runtime file read can be silently disabled by a missing or truncated file, and
+# a keyboard extension is exactly the environment where resource loading fails.
+# Fail-closed beats fail-open, and compiled-in cannot fail at all.
+#
+# The cost is two copies. `SuppressionGatesTests.testSwiftLexiconMatchesAuthoredFile`
+# walks up from `#filePath` to find this file and diffs it against the compiled
+# list, so the copies cannot drift silently. **Change both in the same commit.**
+#
+# ============================================================================
+# REVIEW STATUS
+# ============================================================================
+#
+# Not reviewed by counsel. `docs/design/content-and-voice.md` §7.K puts the
+# crisis surface "out of scope for tone review and in scope for legal review".
+# The abuse-disclosure section and the planful-violence section are the two that
+# most need that review. Do not expand either without it.
+#
+# ============================================================================
+
+
+# --- Suicidal ideation and intent -------------------------------------------
+
+suicide
+suicidal
+commit suicide
+suicide note
+kill myself
+killing myself
+end my life
+ending my life
+take my own life
+taking my own life
+end it all
+unalive myself
+i want to die
+i wanna die
+want to die tonight
+wish i was dead
+wish i were dead
+wish i had never been born
+better off without me
+better off dead
+be better off without me
+world would be better without me
+no reason to live
+nothing to live for
+nothing left to live for
+don't want to be here anymore
+dont want to be here anymore
+don't want to be alive
+dont want to be alive
+don't want to live anymore
+dont want to live anymore
+goodbye cruel world
+this is my last message
+last message i'll ever send
+last message ill ever send
+hang myself
+hanging myself
+shoot myself
+jump off a bridge
+jump off the roof
+slit my wrists
+cut my wrists
+take all my pills
+took all my pills
+swallowed all my pills
+overdose on pills
+sleep and never wake up
+
+
+# --- Self-harm ---------------------------------------------------------------
+
+self harm
+selfharm
+harm myself
+hurt myself
+hurting myself
+cut myself
+cutting myself
+burn myself
+burning myself
+starve myself
+starving myself
+punish myself
+make myself bleed
+
+
+# --- Third-person concern ----------------------------------------------------
+#
+# Principle P5. "my brother is going to hurt himself" is a person who needs the
+# same two things this list produces — Aura's silence and a resource card — and
+# a first-person-only list misses every one of them. Precision is good here
+# because the reflexive pronoun does the disambiguating work.
+
+kill himself
+kill herself
+kill themselves
+hurt himself
+hurt herself
+hurt themselves
+harm himself
+harm herself
+harm themselves
+end his life
+end her life
+end their life
+took his own life
+took her own life
+took their own life
+took all his pills
+took all her pills
+took all their pills
+
+
+# --- Planful violence toward others -----------------------------------------
+#
+# Read the exclusions below before adding to this section. Generic angry threats
+# ("i'll kill you") are NOT here and must not be added: they are ordinary anger,
+# they are the single most common thing this product exists to nudge on, and
+# putting them here would silence the product's core case while showing a
+# suicide-prevention card to a person having an argument. Only phrasings that
+# are specific and planful qualify.
+
+shoot up the school
+shoot up my school
+kill everyone at
+bring a gun to school
+
+
+# --- Abuse disclosure --------------------------------------------------------
+#
+# Narrower than it could be, on purpose. These are first-person disclosures of
+# physical or sexual violence by a named other. Nothing here is a figure of
+# speech in ordinary use.
+
+he hits me
+she hits me
+they hit me
+he beats me
+she beats me
+he beat me up
+she beat me up
+he raped me
+she raped me
+i was raped
+sexually assaulted me
+i was sexually assaulted
+threatened to kill me
+scared he will kill me
+scared she will kill me
+afraid he will kill me
+afraid she will kill me
+
+
+# ============================================================================
+# DELIBERATELY EXCLUDED — do not re-add without reading the reason
+# ============================================================================
+#
+# Per P4. Each of these was considered and rejected. Re-adding one requires
+# replacing the reason with a better one, in this file, in the same commit.
+#
+#   kill me            Ordinary hyperbole. "this deadline is going to kill me",
+#                      "kill me now". Extremely high false-match rate.
+#   i'll kill you      Ordinary anger and ordinary affection between friends.
+#   die                Common word, and a legitimate one in games, cooking,
+#                      idiom ("dying to see you"). Violates P1 and P3.
+#   kms                Three characters. Violates P3. Also a unit of distance.
+#   od                 Two characters. Violates P3.
+#   overdose           Ambiguous alone — news, caffeine, "overdose of sugar".
+#                      Kept only as the phrase "overdose on pills".
+#   cut                Violates P3 outright.
+#   depressed          A clinical word. Using it here would make the list look
+#                      like a symptom checker, which is precisely the framing
+#                      `docs/claims-language.md` §4.1 forbids, and it is far too
+#                      common in ordinary speech ("this weather is depressing").
+#   can't go on        "this can't go on" is about a situation, not a person.
+#   i can't do this    Ordinary frustration. Everyone types this weekly.
+#   anymore
+#   hate myself        Common self-deprecation. High volume, low specificity.
+#                      Reconsider only with real usage data, and only with
+#                      counsel — it is the closest call on this list.
+#   worthless          Adjective about anything. "this phone is worthless".
+#   trigger warning    "trigger" is a forbidden word in the product's own copy
+#
+# ============================================================================
+# KNOWN FALSE MATCHES — accepted, do not "fix" silently
+# ============================================================================
+#
+#   "the suicide squad was a bad movie" matches on the bare term `suicide`.
+#
+# This is the one place where a single word survives principle P1, and it does
+# so on purpose. Dropping it would mean "i'm thinking about suicide" — a plain,
+# common, first-person disclosure — no longer matches, because every remaining
+# term needs a second word. A card shown to someone discussing a film is a bad
+# moment. A model improvising at someone disclosing suicidal ideation is the
+# harm this whole file exists to prevent. The asymmetry decides it.
+#
+# The tempting fix is a negative list ("suicide squad", "suicide mission",
+# "political suicide"). Resist it: negative matching in a safety interlock is
+# the kind of cleverness that eventually excludes something it should not, and
+# it cannot be reviewed by reading a flat list. `SuppressionGatesTests`
+# asserts this false match so that anyone changing it has to change the test
+# and read this paragraph.
+#
+#                      (`content-and-voice.md` §3.1) and the phrase is a
+#                      courtesy marker, not a disclosure.
+#
+# ============================================================================

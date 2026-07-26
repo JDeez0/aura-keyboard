@@ -6,6 +6,9 @@
 made claims the code could not support and omitted the two things that matter most — what happens to the
 derived signal on disk, and what happens when someone installs Aura on another person's phone. Both are
 now addressed here.
+**Legal companion:** [`docs/compliance/regulatory-landscape.md`](../docs/compliance/regulatory-landscape.md)
+is the reference for the AI Act, GDPR and US state health-privacy analysis; this document carries only the
+consequences for engineering and copy.
 **Decision basis:** #5 (on-device text, signal-only). Locked, but *narrowed* — see §3.
 
 > **This document is a specification, not an aspiration.** Every claim below must be traceable to a
@@ -355,6 +358,10 @@ at evaluating keyboard permissions, not just more willing to grant this one.
 - [ ] `PrivacyInfo.xcprivacy` written for every target; nutrition label drafted from §4
 - [ ] `SECURITY.md` + `security.txt` published
 - [ ] "Is Aura yours?" screen (AB-8) implemented — launch blocker
+- [ ] **AI Act Art. 50(1) "you are talking to an AI" line added to the reflection chat UI** — applies
+      **2 August 2026**, must appear at first interaction, not only in the terms (audit **L1**)
+- [ ] Washington MHMD assessed: standalone consumer-health-data privacy policy behind its own distinct
+      link, in both the App Store listing and in-app (audit **L3**, `docs/compliance/regulatory-landscape.md` §6.1)
 - [ ] `04-risk-register.md` R7's "add typing speed" mitigation withdrawn (audit **L6**)
 - [ ] `docs/claims-language.md` reframed as a regulatory control, with no disease names and no
       "detects"/"predicts" applied to a mental state (audit **L5**)

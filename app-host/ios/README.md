@@ -331,7 +331,7 @@ The three Screen Time extensions cannot see the app's module. Add **these seven 
 to each of `AuraDeviceActivityMonitor`, `AuraShieldConfiguration`, `AuraShieldAction`:
 
 ```
-AuraHost/Core/Models/Identifiers.swift
+Shared/AuraSignalKit/Identifiers.swift
 AuraHost/Core/Models/ShieldConfig.swift
 AuraHost/Core/Bridge/AppGroup.swift
 AuraHost/Core/Persistence/FileStore.swift
@@ -339,6 +339,11 @@ AuraHost/Core/Persistence/AuraCoders.swift
 AuraHost/Core/Shield/Lockout.swift
 AuraHost/Core/Shield/SharedState.swift
 ```
+
+(`Identifiers.swift` moved out of `AuraHost/Core/Models/` into `Shared/AuraSignalKit/`
+when the keyboard extension started needing the same constrained identifier types. On
+Linux/SwiftPM it is a module you link; in Xcode it is still file membership, because these
+extensions are not set up as framework consumers.)
 
 That set is closed under its own dependencies and deliberately excludes the reflection
 journal — an extension has no business being able to read the user's written notes. Least

@@ -29,6 +29,10 @@
 
 included:
   - app-host
+  # Shared/ is real source compiled into BOTH the keyboard extension and the host
+  # app. It has to be linted for the same reason it has to be privacy-guarded:
+  # it is where the boundary types live.
+  - Shared
 
 excluded:
   - .build

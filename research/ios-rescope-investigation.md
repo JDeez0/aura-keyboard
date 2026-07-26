@@ -45,9 +45,9 @@ The original vision requires chaining three capabilities. iOS blocks each one in
 
 | Link needed | iOS reality | Verdict |
 |---|---|---|
-| **(A) Keyboard infers intent in real-time** | Keyboard extension has a ~60–70 MB memory cap; an LLM won't fit; the process is killed on dismiss. | Must use a tiny classifier, not an LLM — *solvable* |
+| **(A) Keyboard infers intent in real-time** | Keyboard extension is memory-capped and jetsam-killed; **Apple publishes no figure** and evidence spans 40–70 MB (see the note at the top of this file). An LLM is orders of magnitude over any of them; the process is killed on dismiss. | Must use a tiny classifier, not an LLM — *solvable* |
 | **(B) Signal leaves the keyboard to something that can act** | Keyboard can't wake the host app; iOS 18 broke selector-based URL opening; `BGProcessingTask` runs **only when device idle** and is killed when the user returns. | **Broken** for real-time |
-| **(C) That "something" disables another app instantly** | No `SYSTEM_ALERT_WINDOW` equivalent. Only `ManagedSettings` shields exist, and they're designed for **schedules/thresholds via `DeviceActivityMonitor`**, not sub-second programmatic triggers from a keyboard. | **Broken** for real-time |
+| **(C) That "something" disables another app instantly** | No `SYSTEM_ALERT_WINDOW` equivalent. `ManagedSettings` shields exist and **are applied by an ordinary imperative runtime write** — see the correction at the top of this file. Two real limits remain: the shieldable set must be **user-pre-selected** (opaque tokens, no enumeration), so a *newly opened* app can never be shielded; and per (B) nothing is running to make the call. | **Broken for "whatever they opened".** For the pre-selected set the wall is (B), not (C) — and (B) has an untested branch |
 
 iOS 27 (250 new features, Screen Time upgrades, Core AI) **changes none of this.** Core AI is on-device ML only; it provides no app-control or lifecycle APIs to extensions. [9to5mac — iOS 27 Screen Time](https://9to5mac.com/2026/06/10/apple-is-giving-screen-time-and-parental-controls-a-long-overdue-upgrade-in-ios-27/) · [Apple — Core AI](https://developer.apple.com/documentation/coreai)
 

@@ -26,6 +26,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 /// Counts only. `planning/00-v1-scope.md` §B-6 keeps insights minimal in v1, and an
 /// engine that reasons over the user's history should reason over the same minimal

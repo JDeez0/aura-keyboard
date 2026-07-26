@@ -55,6 +55,15 @@ not permitted, and "it never leaves the device" is not a defence because the gui
 the iOS device*. Nobody in the repo has noticed this. It is not fixable by minimising the signal. Finding
 **K1** — treat it as a pre-flight gate alongside the Family Controls entitlement.
 
+**And one more that inverts the repo's central legal assumption.** The project treats on-device processing
+as the answer to every regulatory question. It is not the answer to the wiretap question. California's
+CIPA § 631(a) reaches an attempt *"to read, or to learn the contents or meaning"* of a communication —
+**no transmission element to defeat** — the person being messaged never consented, consent must be prior,
+and § 637.2 gives $5,000 per violation with no actual damages required. Finding **L4**. Relatedly,
+**L5**: in the EU the SaMD question and the AI Act high-risk question are the *same* question, because
+MDR qualification ⇒ Class IIa ⇒ notified body ⇒ automatically high-risk under Art. 6(1). That makes
+`docs/claims-language.md` the single most load-bearing regulatory control in the repository.
+
 **What is genuinely good, and should be said.** The two-tier architecture is right. `TextRingBuffer` now
 zeroises its storage — a real, unusual discipline. `FileStore` picks data-protection classes deliberately
 and documents the trade. `UserAuthoredText` as the only text type in the host app is an excellent idea.
@@ -79,9 +88,9 @@ subpoena" is a claim almost nobody in this market can make.
 | **D1** | High | No sensitive-field exclusion: card numbers, one-time codes and search queries are buffered and scored | Open |
 | **E2** | High | No abuse/coercion analysis existed anywhere in the repo | Addressed by threat model §4; scope amendments still required |
 | **H4** | High | Planned crash-reporting SDK in the keyboard target would be an egress path in the one process holding raw text | Open (design) |
-| **L1** | High | EU AI Act emotion-inference exposure never assessed | Open |
-| **L2** | High | "On-device means GDPR does not apply" is wrong | Open |
-| **L3** | High | Inferred emotional state is special-category / sensitive data in the EU and in several US states | Open |
+| **L1** | Medium | EU AI Act: Aura is **not** an emotion recognition system (text, not biometrics) — but Art. 50(1)'s AI-disclosure duty applies **2 August 2026**, and one planned feature would reverse the whole analysis | Open |
+| **L2** | Medium | GDPR controllership probably does not attach on-device — but the household exemption does not protect Aura, and ePrivacy Art. 5(3) applies to terminal-equipment storage regardless of whether data leaves | Open |
+| **L3** | High | Washington MHMD is ~70% likely to apply: "collect" is defined to include **infer** and **derive**, with a private right of action and a standalone-policy requirement | Open |
 | **L4** | High | CIPA § 631(a) has **no transmission element** — "it never leaves the device" is not a defence. $5,000/violation, no actual damages. The recipient never consented | Open |
 | **L5** | High | MDR qualification and AI Act high-risk status are one decision: Class IIa ⇒ notified body ⇒ automatically high-risk. `claims-language.md` is therefore a regulatory control, not marketing | Open |
 | **L6** | High | `04-risk-register.md` R7 recommends adding **typing-speed** signals — which would make Aura a biometric emotion-recognition system and trigger Washington MHMD's biometric clause | Open |
@@ -951,6 +960,19 @@ environment is Linux.
 **Priority order.** CI-2c and CI-1c first (they close the demonstrated holes), then CI-3b (the check that
 actually proves the network claim), then the rest.
 
+> **Status at time of writing (2026-07-26, 10:00 MDT).** The CI workstream implemented part of this spec
+> while the audit was being written. `privacy_guard.py` now carries **PG007** (hash/digest/encoding of
+> typed text — CI-2c), **PG008** (keyboard target logs a runtime value — CI-2a/2b) and **PG009** (more
+> than one `struct AuraSignal` — CI-1a), and now scans Swift inside markdown fences (CI-2e). Running it
+> against the tree returns **13 blocking findings**, including the spike leak at
+> `pre-flight/spike-1-keyboard-read/README.md:111-112` that it previously passed clean. Finding **C1** is
+> now caught by the guard; it is still present in the file.
+>
+> **The remaining gap is the important one: CI-1c.** All three `AuraSignal` declarations still carry
+> `escalationScore: Double` and `messageLengthSnapshot: Int`. No rule yet constrains the *fields*, only
+> their types and count — so finding **B1** is still unguarded, and a future `[Double]` feature vector
+> would still pass. Implement CI-1b/CI-1c next.
+
 **Shared conventions.**
 - Implement as `scripts/privacy/check_*.py` (Python 3.13 stdlib only — no deps available) plus one
   workflow `.github/workflows/privacy-guard.yml` that runs them on every PR and push, **required** for merge.
@@ -1384,17 +1406,102 @@ about any of the below.
    wellness/medical line therefore governs two regimes at once, and crossing it once is business-ending
    for a solo founder. **L5.**
 
-### L1 · EU AI Act — emotion inference
+**Division of labour.** A parallel workstream produced
+[`docs/compliance/regulatory-landscape.md`](../compliance/regulatory-landscape.md) while this audit was
+running, and it covers the AI Act, GDPR and US state health-privacy law in more depth than is reproduced
+here. **That document is the reference for L1–L3.** This section records the short version, my own
+additions, and — importantly — the two places where the two documents **disagree**, which a human needs
+to resolve rather than average.
 
-*(pending — awaiting the second half of the legal research)*
+### L1 · EU AI Act — the answer is better than feared, and it is one product decision from reversing
 
-### L2 · GDPR and ePrivacy — is on-device-only processing out of scope?
+**Aura is not an "emotion recognition system."** Art. 3(39) requires inference *"on the basis of their
+**biometric data**"*, and the Commission's *Guidelines on Prohibited AI Practices* (Feb 2025) settle it
+with a paradigm example at ¶251: an AI system inferring emotions **from written text** is *"not based on
+biometric data and therefore does not fall within the scope of the prohibition"*, whereas one inferring
+emotions **from keystroke (way of typing)** *is*. Aura reads *what* is typed, not *how*. That single
+distinction defeats Art. 5(1)(f), Art. 50(3) and Annex III 1(c) at once. Detail and sourcing:
+`regulatory-landscape.md` §3.2.
 
-*(pending)*
+**The obligation that does bite: Art. 50(1)**, the "you are talking to an AI" disclosure, which applies
+from **2 August 2026** — one week from this audit. It is a *provider* obligation, it reaches non-EU
+developers under Art. 2(1)(a), and it costs one line of UI in the reflection chat. It must be in the chat
+UI, not only the terms, because Art. 50(5) requires it *"at the latest at the time of the first
+interaction."* `regulatory-landscape.md` §3.4.
 
-### L3 · Inferred emotional state as special-category / sensitive data
+**My addition — the thing that makes this section urgent rather than reassuring.** The AI Act's answer
+and this audit's finding **L6** are the same fact seen from two sides: the *only* thing keeping Aura out
+of the AI Act's most dangerous category is that it does not use typing dynamics — and
+`04-risk-register.md` R7 currently recommends adding typing speed. The regulatory conclusion above has a
+one-line expiry date sitting in a planning document. That is why L6 is rated High and why it belongs in
+`00-v1-scope.md` §C as an anti-goal, not in a risk register as a mitigation.
 
-*(pending)*
+### L2 · GDPR and ePrivacy — on-device is probably out of scope, but not for the reason the repo assumes
+
+**Controllership.** The strong argument is that a developer who never receives, transmits, or can access
+the data does not "determine the purposes and means" of any processing *it performs*. The honest caveat is
+*Fashion ID* (C-40/17) and *Wirtschaftsakademie* (C-210/16), where the CJEU stretched joint controllership
+to parties that benefited from processing they did not perform — though in every such case data actually
+flowed to someone. Unsettled, low risk, and the correct architecture regardless.
+`regulatory-landscape.md` §4.
+
+Two consequences worth stating plainly, because they are load-bearing for decisions elsewhere in this
+audit:
+- **The household exemption (Art. 2(2)(c)) protects the user, not Aura.** *Lindqvist* and *Ryneš* read it
+  narrowly. Do not lean on it.
+- **Controllership begins the instant anything leaves the device.** That is the real cost of the
+  accountability-partner SMS and of "opt-in aggregate stats" — not the bandwidth, the status change. It
+  is also why the `MFMessageComposeViewController` design in **L8** is worth more than it looks: it keeps
+  Aura outside controllership entirely.
+
+**My addition — one hook neither document has closed: ePrivacy Art. 5(3).** The Directive covers *"the
+storing of information, or the gaining of access to information already stored, in the terminal equipment
+of a subscriber or user"*, and EDPB Guidelines 2/2023 read that scope well beyond cookies, into
+application-level storage. It applies **independently of whether any personal data leaves the device**,
+which is exactly the assumption Aura's whole posture rests on. The likely answer is that Aura falls within
+the *"strictly necessary in order to provide an information society service explicitly requested by the
+user"* exemption — writing your own app's state for the feature the user asked for. **UNVERIFIED: I was
+not able to confirm this against the EDPB text within this audit.** It is cheap to ask and expensive to
+discover late, so it is item 19 in §8 and belongs in the `pre-flight/02` brief.
+
+### L3 · Inferred emotional state — the EU answer and the US answer diverge sharply
+
+**EU: probably not Art. 9 special-category data.** The Art. 9(1) list is exhaustive and "emotion" is not
+on it. The biometric route fails because GDPR's Art. 4(14) definition is *narrower* than the AI Act's —
+it requires data "which allow or confirm the unique identification". The live route is Art. 4(15) "data
+concerning health", which expressly includes mental health, and it is genuinely unsettled: academic
+consensus places text-derived emotion outside Art. 9, but **a persistent, longitudinal profile of
+emotional dysregulation, marketed as a wellness product, starts to look like it reveals mental-health
+status.** `regulatory-landscape.md` §4.
+
+**Note how neatly that converges with findings B1, B2 and A1.** The recommended mitigation — *keep scores
+ephemeral and per-message; do not compute long-term mental-state trend metrics* — is the same change this
+audit recommends on purely technical grounds. Coarse levels, transition-only emission and 14-day retention
+are simultaneously the privacy fix, the forensic-exposure fix, and the Art. 9 argument. **That is the
+strongest possible reason to do it: four independent lines of reasoning arrive at one design.**
+
+**US: Washington's My Health My Data Act is the real exposure, and it is rated ~70% likely to apply.**
+"Collect" is statutorily defined to include **"infer"** and **"derive"**, and the Act expressly covers
+data *"derived or extrapolated from nonhealth information … by algorithms or machine learning."* That
+language was drafted for exactly what Aura does. It carries a **private right of action** with
+fee-shifting via the Consumer Protection Act, and it requires a **standalone** consumer-health-data
+privacy policy behind its own distinct link — which cannot be satisfied by a section inside the general
+policy. `regulatory-landscape.md` §6.1 has the compliance checklist; treat it as the highest-priority
+legal item after the lawyer consult.
+
+**And the same trap again:** MHMD's definition of biometric data at RCW 19.373.010(4)(b) expressly
+includes *"keystroke patterns or rhythms."* Finding **L6**, third time.
+
+### Two disagreements between this audit and `regulatory-landscape.md` — do not average them
+
+| Question | `regulatory-landscape.md` | This audit | Who decides |
+|---|---|---|---|
+| **California SB 690** — the bill that would add a "commercial business purpose" exemption to CIPA §§ 631/632/632.7 | "Watch SB 690 (Aug 2026)" — treated as a live prospect | **It was gutted on 2 July 2026.** Its scope was amended down to § 637.2 alone; the exemption was deleted. It sits in Assembly Appropriations ([leginfo](https://leginfo.legislature.ca.gov/faces/billStatusClient.xhtml?bill_id=202520260SB690)). Any plan that relies on it is wrong. Whether it revives before the session ends 31 Aug 2026 is **UNVERIFIED** | Check the bill status directly; it is a one-minute lookup and it changes the CIPA risk rating |
+| **FTC Health Breach Notification Rule** | "Probably yes (~50%)" | **Probably no.** A "personal health record" requires *"technical capacity to draw information from multiple sources"* — Aura draws from one — and "breach of security" means acquisition *"without the authorization of the individual."* The rule as amended: [89 FR 47028](https://www.federalregister.gov/documents/2024/05/30/2024-11868/health-breach-notification-rule), effective 29 July 2024. **But any cloud sync, analytics SDK, or crash log carrying scores flips it** | Counsel. Note both documents agree on the *action* — scrub crash reports, do not ship the Twilio path — so the disagreement does not block anything |
+
+Both documents also **independently reach the same conclusion on keystroke dynamics** (`§9.1` there,
+**L6** here) from different starting points. When two separate analyses converge on one prohibition, that
+is the one to write into scope first.
 
 ### L4 · **High** · The person being messaged never consented — and CIPA has no transmission element
 
@@ -1734,8 +1841,10 @@ expensive the longer they wait, because other code is about to depend on them.
 
 | # | Action | Finding | Owner |
 |---|---|---|---|
-| 19 ↯ | **Rewrite `pre-flight/02-fda-lawyer-consult-briefing.md`.** It asks only about FDA/SaMD. Add: CIPA § 631(a) and § 632.7 (the recipient's non-consent); the MDR Rule 11 / AI Act Art. 6(1) linkage; whether text-based emotion inference is an AI Act "emotion recognition system"; and whether ePrivacy Art. 5(3) applies to on-device storage. One consult, four questions, instead of four consults. | L4, L5, L1, L2 | pre-flight |
-| 20 | **Amend `04-risk-register.md` R7.** Its mitigation currently points the project at typing-speed signals, which is the one addition that would make the regulatory position materially worse on both continents. | L6 | planning |
-| 21 | **Reframe `docs/claims-language.md`** as the primary regulatory control, not marketing copy — MDR qualification turns on stated intended purpose. Add: no disease names anywhere, and no "detects"/"predicts" verb applied to a mental state ("prediction, prognosis" is in MDR Art. 2(1) verbatim). | L5 | docs |
-| 22 | **Decide whether to keep buffering `documentContextAfterInput`.** Dropping it costs classifier context and materially strengthens the "this is a draft, not a communication" position under CIPA. Founder + counsel decision, not an engineering one. | L4, D1 | scope |
-| 23 | If the accountability partner is ever built: `MFMessageComposeViewController` from the user's own device, never Twilio. Record the reasoning now so it is not re-litigated. | L8 | scope |
+| 19 ↯ | **Add the AI Act Art. 50(1) disclosure line to the reflection chat UI. It applies 2 August 2026 — one week away.** One line of UI, in the chat itself, not the terms (Art. 50(5) requires it at first interaction). | L1 | host |
+| 20 ↯ | **Rewrite `pre-flight/02-fda-lawyer-consult-briefing.md`.** It asks only about FDA/SaMD. Add: CIPA § 631(a) and § 632.7 (the recipient's non-consent); the MDR Rule 11 × AI Act Art. 6(1) linkage; Washington MHMD regulated-entity status; and whether ePrivacy Art. 5(3) reaches on-device storage. One consult, four questions, instead of four consults. | L4, L5, L3, L2 | pre-flight |
+| 21 | **Resolve the two disagreements with `docs/compliance/regulatory-landscape.md`** (SB 690 status; FTC HBNR applicability). The SB 690 one is a one-minute bill-status lookup and changes the CIPA rating. | §5 | founder |
+| 22 | **Amend `04-risk-register.md` R7.** Its mitigation currently points the project at typing-speed signals, which is the one addition that would make the regulatory position materially worse on both continents. | L6 | planning |
+| 23 | **Reframe `docs/claims-language.md`** as the primary regulatory control, not marketing copy — MDR qualification turns on stated intended purpose. Add: no disease names anywhere, and no "detects"/"predicts" verb applied to a mental state ("prediction, prognosis" is in MDR Art. 2(1) verbatim). | L5 | docs |
+| 24 | **Decide whether to keep buffering `documentContextAfterInput`.** Dropping it costs classifier context and materially strengthens the "this is a draft, not a communication" position under CIPA. Founder + counsel decision, not an engineering one. | L4, D1 | scope |
+| 25 | If the accountability partner is ever built: `MFMessageComposeViewController` from the user's own device, never Twilio. Record the reasoning now so it is not re-litigated. | L8 | scope |

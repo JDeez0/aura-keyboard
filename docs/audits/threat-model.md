@@ -88,7 +88,7 @@ Rated on what they get **today, against the code as written**, versus what they 
 | T8 | A future acquirer | Owns the code, the App Store listing, the users | Full ability to add server upload in v-next; existing on-device history becomes the seed corpus | Architecturally bounded; users re-consent |
 | T9 | The founder's future self | Owns everything, wants product-market fit | The temptation to add "just one analytics event" | A build that fails CI |
 | T10 | Network attacker | On-path for model download / Twilio | Model substitution (integrity) | Pinned, hash-verified |
-| T11 | The user's conversation partner | The other side of the message | Nothing — but they also never consented to being classified | Explicit non-collection of inbound text |
+| T11 | The user's conversation partner | The other side of the message | Nothing — but they never consented to being classified, and the buffer currently ingests their words too. This is also a live wiretap-statute exposure (audit **L4**) | Explicit non-collection of inbound text |
 
 ### T1 — Thief with the unlocked device
 
@@ -283,13 +283,21 @@ the binary.
 
 ### T11 — The user's conversation partner
 
-They never consented to having their words analysed, and Aura ingests them whenever the user pastes a
-quote, replies inline, or the field is pre-populated. The classifier's design intent is the user's own
-outgoing draft; the implementation reads `documentContextBeforeInput`, which is whatever is in the field.
+They never consented to having their words analysed. The classifier's design intent is the user's own
+outgoing draft, but the implementation buffers `documentContextBeforeInput + documentContextAfterInput` —
+whatever is in the field, including quoted replies, pasted text and pre-populated content the user never
+wrote.
 
-**What should stop it.** Nothing can fully. Minimise: never emit `appBundleID`, never store text,
-and state in the privacy policy that inbound content may transiently enter the buffer and is discarded.
-See audit finding L4 for the wiretap-law dimension.
+**This is the one adversary relationship that is also a legal exposure, and it is the one on-device
+processing does not help with.** California's CIPA § 631(a) reaches an attempt *"to read, or to learn the
+contents or meaning"* of a communication in transit; there is no transmission element to defeat, consent
+must be prior (*Javier v. Assurance IQ*), and § 637.2 provides $5,000 per violation with no actual damages
+required. See audit **L4**.
+
+**What should stop it.** Nothing can fully. Minimise: stop buffering `documentContextAfterInput` (a
+founder-plus-counsel decision, since it costs classifier context); never emit `appBundleID`; never store
+text; and state plainly, in onboarding rather than buried in a privacy policy, that content in the field
+may transiently enter the buffer and is discarded.
 
 ---
 
@@ -501,3 +509,7 @@ Re-open this document when any of the following happens:
 - `FamilyControls` usage changes, or a `.child` authorization is ever considered.
 - An acquisition, investment, or co-founder conversation begins.
 - Any analytics or crash-reporting SDK is proposed for any target.
+- **Any behavioural signal (typing speed, inter-key timing, dwell) is proposed for the classifier.** This
+  would change T11's legal character and the product's regulatory class simultaneously — see audit
+  **L6**. `04-risk-register.md` R7 currently recommends exactly this; it needs amending.
+- The buffer's input scope changes (e.g. `documentContextAfterInput` added or removed) — audit **L4**.

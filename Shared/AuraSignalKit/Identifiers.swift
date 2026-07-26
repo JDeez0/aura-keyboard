@@ -1,7 +1,15 @@
 //
 //  Identifiers.swift
-//  AuraHost — Core/Models
+//  AuraSignalKit — the one module both the host app and the keyboard extension link.
 //
+//  PROVENANCE
+//  This file was moved here verbatim from
+//  `app-host/ios/AuraHost/Core/Models/Identifiers.swift`, with `public` added so the
+//  keyboard target can see it. Nothing else changed. The host app's copy must be
+//  DELETED — two declarations of a wire type is exactly the failure PG009 exists to
+//  stop, and it is the reason this module exists at all.
+//
+//  ------------------------------------------------------------------------------
 //  The privacy invariant lives in this file.
 //
 //  Rule (pre-flight/03-privacy-posture.md §1, planning/00-v1-scope.md §C):
@@ -17,11 +25,18 @@
 //  There is no free-form `String` on the inbound wire. A sentence cannot be encoded
 //  as a UUID, a Double, or a slug that forbids spaces and caps at 64 characters.
 //
-//  `UserAuthoredText` is the ONLY text type in the app, and it is host-side: it holds
-//  text the user typed into Aura's own UI (a rule name, a bot message they wrote, a
-//  reflection note). It travels host→keyboard (so the reflect card can show the user
-//  their own prompt) and host→disk. It is never constructed from an inbound signal;
-//  `AuraSignal` has no initializer, decoder path, or field that can produce one.
+//  `UserAuthoredText` is the ONLY text type in the app. It holds text the user typed
+//  into Aura's own UI (a rule name, a nudge prompt they wrote, a keyword cue). It travels
+//  host→keyboard (so the reflect card can show the user their own prompt, and so the
+//  keyboard can match the user's own cues) and host→disk. It is never constructed from
+//  an inbound signal; `AuraSignal` has no initializer, decoder path, or field that can
+//  produce one.
+//
+//  DIRECTION IS PART OF THE CONTRACT, and it is now enforced by module topology as well
+//  as by types:
+//
+//      keyboard → host   AuraSignal, KeyboardHeartbeat    text-free by construction
+//      host → keyboard   KeyboardConfig                   may carry UserAuthoredText
 //
 //  See `AuraHostTests/PrivacyInvariantTests.swift` — a reflection-based test walks the
 //  stored properties of every boundary type and fails CI if a non-allowlisted type
@@ -32,13 +47,13 @@ import Foundation
 
 // MARK: - Validation
 
-enum ValidationError: Error, Equatable, CustomStringConvertible {
+public enum ValidationError: Error, Equatable, CustomStringConvertible {
     case empty(field: String)
     case tooLong(field: String, limit: Int, actual: Int)
     case illegalCharacters(field: String)
     case outOfRange(field: String)
 
-    var description: String {
+    public var description: String {
         switch self {
         case .empty(let f):                        return "\(f) is empty"
         case .tooLong(let f, let l, let a):        return "\(f) is \(a) characters, limit \(l)"
@@ -52,38 +67,38 @@ enum ValidationError: Error, Equatable, CustomStringConvertible {
 
 /// Identity of a user-authored rule. A generated UUID — deliberately *not* user-writable,
 /// so a rule identifier can never become a channel for prose.
-struct RuleID: Hashable, Codable, Sendable, CustomStringConvertible {
-    let rawValue: UUID
+public struct RuleID: Hashable, Codable, Sendable, CustomStringConvertible {
+    public let rawValue: UUID
 
-    init(_ rawValue: UUID = UUID()) { self.rawValue = rawValue }
+    public init(_ rawValue: UUID = UUID()) { self.rawValue = rawValue }
 
-    var description: String { rawValue.uuidString }
+    public var description: String { rawValue.uuidString }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         rawValue = try container.decode(UUID.self)
     }
 
-    func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
 }
 
 /// Identity of a trigger definition inside a rule.
-struct TriggerID: Hashable, Codable, Sendable, CustomStringConvertible {
-    let rawValue: UUID
+public struct TriggerID: Hashable, Codable, Sendable, CustomStringConvertible {
+    public let rawValue: UUID
 
-    init(_ rawValue: UUID = UUID()) { self.rawValue = rawValue }
+    public init(_ rawValue: UUID = UUID()) { self.rawValue = rawValue }
 
-    var description: String { rawValue.uuidString }
+    public var description: String { rawValue.uuidString }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         rawValue = try container.decode(UUID.self)
     }
 
-    func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
@@ -97,16 +112,16 @@ struct TriggerID: Hashable, Codable, Sendable, CustomStringConvertible {
 ///
 /// This is the reason a `String` is tolerable on the inbound wire at all: the set of
 /// representable values excludes every sentence a human would type.
-struct SignalSourceTag: Hashable, Codable, Sendable, CustomStringConvertible {
+public struct SignalSourceTag: Hashable, Codable, Sendable, CustomStringConvertible {
 
-    static let maxLength = 64
+    public static let maxLength = 64
     /// Deliberately excludes whitespace, quotes, and every sentence-forming character.
-    static let allowed = CharacterSet(charactersIn:
+    public static let allowed = CharacterSet(charactersIn:
         "abcdefghijklmnopqrstuvwxyz0123456789._-")
 
-    let rawValue: String
+    public let rawValue: String
 
-    init(validating raw: String) throws {
+    public init(validating raw: String) throws {
         guard !raw.isEmpty else { throw ValidationError.empty(field: "SignalSourceTag") }
         guard raw.count <= Self.maxLength else {
             throw ValidationError.tooLong(field: "SignalSourceTag", limit: Self.maxLength, actual: raw.count)
@@ -118,35 +133,35 @@ struct SignalSourceTag: Hashable, Codable, Sendable, CustomStringConvertible {
     }
 
     /// Only for literals compiled into Aura itself.
-    init(unsafeTrusted raw: String) { rawValue = raw }
+    public init(unsafeTrusted raw: String) { rawValue = raw }
 
-    var description: String { rawValue }
+    public var description: String { rawValue }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         try self.init(validating: container.decode(String.self))
     }
 
-    func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
 
-    static let unknown = SignalSourceTag(unsafeTrusted: "unknown")
-    static let hostRuleEngine = SignalSourceTag(unsafeTrusted: "host-rule-engine-v1")
+    public static let unknown = SignalSourceTag(unsafeTrusted: "unknown")
+    public static let hostRuleEngine = SignalSourceTag(unsafeTrusted: "host-rule-engine-v1")
 }
 
 /// A reverse-DNS application bundle identifier. Charset- and length-constrained for
 /// exactly the same reason as `SignalSourceTag`: it must be incapable of carrying prose.
-struct BundleIdentifier: Hashable, Codable, Sendable, CustomStringConvertible {
+public struct BundleIdentifier: Hashable, Codable, Sendable, CustomStringConvertible {
 
-    static let maxLength = 155     // Apple's documented CFBundleIdentifier ceiling
-    static let allowed = CharacterSet(charactersIn:
+    public static let maxLength = 155     // Apple's documented CFBundleIdentifier ceiling
+    public static let allowed = CharacterSet(charactersIn:
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-")
 
-    let rawValue: String
+    public let rawValue: String
 
-    init(validating raw: String) throws {
+    public init(validating raw: String) throws {
         guard !raw.isEmpty else { throw ValidationError.empty(field: "BundleIdentifier") }
         guard raw.count <= Self.maxLength else {
             throw ValidationError.tooLong(field: "BundleIdentifier", limit: Self.maxLength, actual: raw.count)
@@ -157,16 +172,16 @@ struct BundleIdentifier: Hashable, Codable, Sendable, CustomStringConvertible {
         rawValue = raw
     }
 
-    init(unsafeTrusted raw: String) { rawValue = raw }
+    public init(unsafeTrusted raw: String) { rawValue = raw }
 
-    var description: String { rawValue }
+    public var description: String { rawValue }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         try self.init(validating: container.decode(String.self))
     }
 
-    func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
@@ -186,16 +201,16 @@ struct BundleIdentifier: Hashable, Codable, Sendable, CustomStringConvertible {
 /// Direction of travel is part of the contract: `UserAuthoredText` may be written to
 /// disk and pushed host→keyboard. It is never produced by decoding an `AuraSignal`,
 /// because `AuraSignal` has no field of this type and no failable path that yields one.
-struct UserAuthoredText: Hashable, Codable, Sendable, CustomStringConvertible {
+public struct UserAuthoredText: Hashable, Codable, Sendable, CustomStringConvertible {
 
     /// Rule names, trigger descriptions.
-    static let shortLimit = 120
+    public static let shortLimit = 120
     /// Bot messages, reflection notes, conversation turns.
-    static let longLimit = 1_000
+    public static let longLimit = 1_000
 
-    let value: String
+    public let value: String
 
-    init(validating raw: String, limit: Int = UserAuthoredText.longLimit) throws {
+    public init(validating raw: String, limit: Int = UserAuthoredText.longLimit) throws {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ValidationError.empty(field: "UserAuthoredText") }
         guard trimmed.count <= limit else {
@@ -206,23 +221,23 @@ struct UserAuthoredText: Hashable, Codable, Sendable, CustomStringConvertible {
 
     /// Non-throwing constructor for UI paths that would rather clamp than reject.
     /// Returns `nil` only when the input is empty after trimming.
-    init?(truncating raw: String, limit: Int = UserAuthoredText.longLimit) {
+    public init?(truncating raw: String, limit: Int = UserAuthoredText.longLimit) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         value = trimmed.count <= limit ? trimmed : String(trimmed.prefix(limit))
     }
 
     /// For strings compiled into Aura (default copy, template fragments).
-    init(literal raw: String) { value = raw }
+    public init(literal raw: String) { value = raw }
 
-    var description: String { value }
+    public var description: String { value }
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         try self.init(validating: container.decode(String.self), limit: Self.longLimit)
     }
 
-    func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(value)
     }
@@ -233,4 +248,4 @@ struct UserAuthoredText: Hashable, Codable, Sendable, CustomStringConvertible {
 /// Marker for a type that is permitted to cross the App Group boundary **inbound**
 /// (keyboard → host). Conformance is a claim that every stored property is text-free
 /// by construction. `PrivacyInvariantTests` verifies the claim by reflection.
-protocol TextFreePayload: Codable, Sendable {}
+public protocol TextFreePayload: Codable, Sendable {}

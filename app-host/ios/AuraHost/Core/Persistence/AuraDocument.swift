@@ -40,6 +40,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 // MARK: - Preferences
 

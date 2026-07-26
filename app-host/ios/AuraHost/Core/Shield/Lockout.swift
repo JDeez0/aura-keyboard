@@ -12,6 +12,7 @@
 //
 
 import Foundation
+import AuraSignalKit
 
 /// Everything needed to start one lockout. A value, so the whole decision is inspectable
 /// in a test before any Apple framework is touched.
