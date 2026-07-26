@@ -1,0 +1,410 @@
+# iOS build — the first CI that actually compiles Aura's UIKit/SwiftUI code.
+#
+# ---------------------------------------------------------------------------
+# WHAT THIS PROVES, AND WHAT IT DOES NOT
+# ---------------------------------------------------------------------------
+# Everything under app-host/ that imports UIKit, SwiftUI, FamilyControls,
+# ManagedSettings or DeviceActivity has NEVER been compiled — not here, not on
+# a Mac, not anywhere. `docs/swift-on-linux.md` §3a lists the files. The Linux
+# SwiftPM build covers the other ~65%; this workflow covers the rest.
+#
+# The `build` steps need NO secrets and no Apple account. They are the real
+# signal: does the code compile, and do the XCTest suites pass. If you only
+# ever get that far, this workflow has already paid for itself.
+#
+# The signing/export/TestFlight steps are gated on signing material actually
+# being present in the repo (see "Detect signing material"). When it is absent
+# those steps are SKIPPED, which reads as "not run" in the UI rather than as
+# "passed" — the same reasoning as .github/workflows/swift.yml's detect job.
+#
+# ---------------------------------------------------------------------------
+# PROVENANCE
+# ---------------------------------------------------------------------------
+# The signing / keychain / export / upload structure is adapted from the
+# founder's other project, github.com/JDeez0/goal-isle
+# (.github/workflows/ios-build.yml), which demonstrably ships to TestFlight
+# from a GitHub-hosted macos-26 runner with no Mac owned or rented. What is
+# generic to any Xcode project is kept. What is Flutter-specific is dropped.
+#
+# ONE DIFFERENCE THAT MATTERS MORE THAN ANY OTHER:
+#
+#   goal-isle has ONE bundle ID and therefore ONE provisioning profile.
+#   Aura has FIVE signed bundles — the app plus four embedded extensions:
+#
+#       com.jasper.aura                  AuraHost.app
+#       com.jasper.aura.keyboard         AuraKeyboard.appex
+#       com.jasper.aura.deviceactivity   AuraDeviceActivityMonitor.appex
+#       com.jasper.aura.shieldconfig     AuraShieldConfiguration.appex
+#       com.jasper.aura.shieldaction     AuraShieldAction.appex
+#
+#   `-exportArchive` with manual signing needs a provisioning profile for
+#   EVERY ONE. Miss one and export fails with a signing error that names the
+#   extension, not the cause. Four of the five also need Apple's Family
+#   Controls (Distribution) grant, which is per-App-ID and does NOT inherit
+#   from the container app — pre-flight/01-family-controls-entitlement-request.md §(b).
+#
+#   Rather than hardcode five UUIDs, the export step below reads every
+#   installed profile and builds the mapping from each profile's own
+#   `Entitlements.application-identifier`. Add a profile, it gets used.
+#
+# See docs/ios-xcodeproj-generation.md for the full setup checklist.
+
+name: ios-build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Branch to build'
+        required: false
+        default: 'main'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build, test, archive
+    # macos-26 ships Xcode 26 + the iOS 26 SDK, which Apple has required for
+    # all App Store Connect / TestFlight uploads since April 2026.
+    runs-on: macos-26
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # When dispatched manually, build the selected branch. This is a
+          # `with:` input, never interpolated into a `run:` block.
+          ref: ${{ github.event.inputs.branch || github.ref }}
+
+      - name: Select Xcode 26
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | head -1)/Contents/Developer"
+          xcodebuild -version
+          # The SDK ships with Xcode but the iOS platform bundle must be
+          # registered before `generic/platform=iOS` resolves.
+          sudo xcodebuild -downloadPlatform iOS 2>&1 || sudo xcodebuild -runFirstLaunch
+          xcodebuild -showsdks | grep -i ios
+
+      # ------------------------------------------------------------------
+      # The project is GENERATED. app-host/ios/project.yml is the source of
+      # truth; Aura.xcodeproj is committed only so a Mac user can double-click
+      # it. Regenerating here means CI can never build a stale project.
+      # ------------------------------------------------------------------
+      - name: Generate Aura.xcodeproj
+        env:
+          AURA_DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen --version
+          xcodegen generate --spec app-host/ios/project.yml --project . --project-root .
+          python3 tools/xcodeproj/validate_pbxproj.py Aura.xcodeproj
+
+      - name: Report project drift
+        run: |
+          set -uo pipefail
+          # Informational, deliberately not a failure. A brew-installed
+          # XcodeGen may be a different version from the one that produced the
+          # committed project; that is not a reason to fail a build. A real
+          # spec/project divergence shows up here as a diff to go fix.
+          if git diff --quiet -- Aura.xcodeproj app-host/ios/Config; then
+            echo "committed project matches the spec"
+          else
+            echo "::warning::Aura.xcodeproj differs from a fresh generation - run tools/xcodeproj/generate.sh and commit"
+            git diff --stat -- Aura.xcodeproj app-host/ios/Config
+          fi
+
+      - name: Show build settings
+        run: xcodebuild -project Aura.xcodeproj -list
+
+      # ------------------------------------------------------------------
+      # THE PART THAT NEEDS NO SECRETS. This is the actual signal.
+      # ------------------------------------------------------------------
+      - name: Build and test (simulator, unsigned)
+        run: |
+          set -euo pipefail
+          set -o pipefail
+          xcodebuild test \
+            -project Aura.xcodeproj \
+            -scheme AuraHost \
+            -configuration Debug \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: TestResults.xcresult
+          path: TestResults.xcresult
+          if-no-files-found: ignore
+
+      - name: Archive (unsigned)
+        run: |
+          set -euo pipefail
+          # Unique, monotonically increasing build number. Apple rejects a
+          # TestFlight upload that reuses one.
+          echo "BUILD_NUMBER=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+          mkdir -p build/archive
+
+          # Signing is deliberately off here and applied during -exportArchive.
+          # Two reasons: the unsigned archive is useful on its own (it proves
+          # compilation) and it keeps the no-secrets path identical to the
+          # signed one right up to the export.
+          #
+          # `-destination 'generic/platform=iOS'` rather than a concrete
+          # device: macos runner images intermittently ship without a properly
+          # registered destination registry (actions/runner-images #11683,
+          # #12758, #13275). The virtual destination does not consult it.
+          for attempt in 1 2 3; do
+            echo "--- archive attempt $attempt/3 ---"
+            if xcodebuild archive \
+              -project Aura.xcodeproj \
+              -scheme AuraHost \
+              -configuration Release \
+              -archivePath build/archive/Aura.xcarchive \
+              -destination 'generic/platform=iOS' \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              MARKETING_VERSION=0.1.0 \
+              CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"; then
+              echo "archive ok on attempt $attempt"
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "archive failed after 3 attempts"
+              exit 1
+            fi
+            echo "retrying in 10s"
+            sleep 10
+          done
+
+          test -d build/archive/Aura.xcarchive || { echo "no archive produced"; exit 1; }
+
+          echo "=== embedded bundles ==="
+          find build/archive/Aura.xcarchive/Products/Applications -maxdepth 3 \
+               \( -name '*.app' -o -name '*.appex' -o -name '*.framework' \) -print
+
+      # ------------------------------------------------------------------
+      # Everything below is gated. No signing material -> skipped, not passed.
+      # ------------------------------------------------------------------
+      - name: Detect signing material
+        id: signing
+        env:
+          CERT_PASSWORD: ${{ secrets.CERT_PASSWORD }}
+        run: |
+          set -uo pipefail
+          ok=true
+          for f in ci/ios/key.enc ci/ios/cer.enc ci/ios/profiles.tar.enc; do
+            if [ ! -f "$f" ]; then echo "missing $f"; ok=false; fi
+          done
+          if [ -z "${CERT_PASSWORD:-}" ]; then echo "missing secret CERT_PASSWORD"; ok=false; fi
+
+          echo "available=$ok" >> "$GITHUB_OUTPUT"
+          {
+            echo "## iOS build"
+            echo ""
+            if [ "$ok" = "true" ]; then
+              echo "Signing material present - archive will be signed and exported."
+            else
+              echo "**Signing was SKIPPED, not passed.** The build and test steps above"
+              echo "ran for real; nothing was signed, exported or uploaded."
+              echo ""
+              echo "To enable, see \`docs/ios-xcodeproj-generation.md\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up code signing
+        if: steps.signing.outputs.available == 'true'
+        env:
+          CERT_PASSWORD: ${{ secrets.CERT_PASSWORD }}
+          CERT_NAME: ${{ secrets.APPLE_CERT_NAME }}
+        run: |
+          set -euo pipefail
+          openssl version
+
+          openssl enc -aes-256-cbc -d -in ci/ios/key.enc  -out ios_key.pem   -pass pass:"$CERT_PASSWORD"
+          openssl enc -aes-256-cbc -d -in ci/ios/cer.enc  -out ios_cert.cer  -pass pass:"$CERT_PASSWORD"
+          openssl enc -aes-256-cbc -d -in ci/ios/profiles.tar.enc -out profiles.tar -pass pass:"$CERT_PASSWORD"
+
+          # OpenSSL 3.x defaults to a SHA256 MAC; macOS `security import` needs
+          # SHA1 + 3DES or it rejects the p12 without a useful message.
+          openssl x509 -in ios_cert.cer -inform DER -out ios_cert.pem -outform PEM
+          openssl pkcs12 -export \
+            -out cert.p12 \
+            -inkey ios_key.pem \
+            -in ios_cert.pem \
+            -passout pass:"$CERT_PASSWORD" \
+            -name "$CERT_NAME" \
+            -certpbe PBE-SHA1-3DES \
+            -keypbe PBE-SHA1-3DES \
+            -macalg sha1
+          openssl pkcs12 -in cert.p12 -noout -passin pass:"$CERT_PASSWORD"
+
+          KEYCHAIN_PATH="$HOME/build.keychain-db"
+          KEYCHAIN_PASS=ci-keychain-pass
+          security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          security default-keychain -s "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import cert.p12 -k "$KEYCHAIN_PATH" -P "$CERT_PASSWORD" -A -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+          # All five profiles. profiles.tar holds one .mobileprovision per
+          # bundle ID; see docs/ios-xcodeproj-generation.md for how to build it.
+          mkdir -p profiles ~/Library/MobileDevice/Provisioning\ Profiles
+          tar -xf profiles.tar -C profiles
+          find profiles -name '*.mobileprovision' -exec cp {} ~/Library/MobileDevice/Provisioning\ Profiles/ \;
+          echo "installed $(find profiles -name '*.mobileprovision' | wc -l | tr -d ' ') profiles"
+
+          echo "$KEYCHAIN_PATH" > /tmp/keychain_path
+          echo "$KEYCHAIN_PASS" > /tmp/keychain_pass
+
+          security find-identity -v -p codesigning
+
+          # Shred the decrypted private key; it is not needed past import.
+          rm -f ios_key.pem ios_cert.pem cert.p12
+
+      - name: Build exportOptions.plist
+        if: steps.signing.outputs.available == 'true'
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          # Map bundle ID -> profile UUID by reading each installed profile,
+          # rather than hardcoding five UUIDs that rot the day one is renewed.
+          python3 <<'PY'
+          import glob, os, plistlib, subprocess, sys
+
+          team = os.environ["TEAM_ID"]
+          expected = {
+              "com.jasper.aura",
+              "com.jasper.aura.keyboard",
+              "com.jasper.aura.deviceactivity",
+              "com.jasper.aura.shieldconfig",
+              "com.jasper.aura.shieldaction",
+          }
+
+          mapping = {}
+          pattern = os.path.expanduser("~/Library/MobileDevice/Provisioning Profiles/*.mobileprovision")
+          for path in glob.glob(pattern):
+              xml = subprocess.run(["security", "cms", "-D", "-i", path],
+                                   capture_output=True, check=True).stdout
+              p = plistlib.loads(xml)
+              app_id = p["Entitlements"]["application-identifier"]   # TEAMID.bundle.id
+              bundle_id = app_id.split(".", 1)[1]
+              if bundle_id.endswith("*"):
+                  print(f"skipping wildcard profile {p.get('Name')!r} ({bundle_id})")
+                  continue
+              # Prefer the profile that expires latest if several match.
+              prev = mapping.get(bundle_id)
+              if prev is None or p["ExpirationDate"] > prev[1]:
+                  mapping[bundle_id] = (p["UUID"], p["ExpirationDate"], p.get("Name"))
+
+          for b, (uuid, exp, name) in sorted(mapping.items()):
+              print(f"  {b:34s} {uuid}  expires {exp:%Y-%m-%d}  {name!r}")
+
+          missing = expected - set(mapping)
+          if missing:
+              print("\nERROR: no provisioning profile for:", file=sys.stderr)
+              for m in sorted(missing):
+                  print(f"  - {m}", file=sys.stderr)
+              print("\nExport signs the app AND every embedded extension; each needs its own\n"
+                    "profile. See docs/ios-xcodeproj-generation.md.", file=sys.stderr)
+              sys.exit(1)
+
+          opts = {
+              "method": "app-store-connect",
+              "teamID": team,
+              "signingStyle": "manual",
+              "signingCertificate": "Apple Distribution",
+              "provisioningProfiles": {b: mapping[b][0] for b in sorted(expected)},
+              "uploadSymbols": True,
+              "destination": "export",
+          }
+          with open("exportOptions.plist", "wb") as fh:
+              plistlib.dump(opts, fh)
+          print("\nwrote exportOptions.plist")
+          PY
+          plutil -lint exportOptions.plist
+
+      - name: Export signed IPA
+        if: steps.signing.outputs.available == 'true'
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH=$(cat /tmp/keychain_path)
+          KEYCHAIN_PASS=$(cat /tmp/keychain_pass)
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          security default-keychain -s "$KEYCHAIN_PATH"
+
+          mkdir -p build/ipa
+          xcodebuild -exportArchive \
+            -archivePath build/archive/Aura.xcarchive \
+            -exportOptionsPlist exportOptions.plist \
+            -exportPath build/ipa \
+            OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN_PATH"
+
+          IPA=$(ls build/ipa/*.ipa | head -1)
+          echo "IPA: $IPA ($(wc -c < "$IPA") bytes)"
+
+      - name: Upload IPA
+        if: always() && steps.signing.outputs.available == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Aura-iOS
+          path: build/ipa/*.ipa
+          if-no-files-found: ignore
+
+      - name: Upload to TestFlight
+        # Only from a push to main. PRs and manual dispatches build and
+        # validate but never upload.
+        if: >-
+          success() &&
+          steps.signing.outputs.available == 'true' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main'
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.private_keys
+          printf '%s\n' "$APP_STORE_CONNECT_PRIVATE_KEY" > ~/.private_keys/AuthKey_$APP_STORE_CONNECT_KEY_ID.p8
+          chmod 600 ~/.private_keys/AuthKey_$APP_STORE_CONNECT_KEY_ID.p8
+
+          IPA=$(ls build/ipa/*.ipa | head -1)
+
+          # altool can print errors and still exit 0, so grep the output.
+          echo "=== validating ==="
+          OUT=$(xcrun altool --validate-app --type ios --file "$IPA" \
+                  --apiKey "$APP_STORE_CONNECT_KEY_ID" \
+                  --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" \
+                  --output-format normal 2>&1) || true
+          echo "$OUT"
+          if echo "$OUT" | grep -qi "VERIFY FAILED\|UPLOAD FAILED\|Validation failed\|Failed to"; then
+            echo "=== validation FAILED - not uploading ==="
+            exit 1
+          fi
+
+          echo "=== uploading ==="
+          xcrun altool --upload-app --type ios --file "$IPA" \
+            --apiKey "$APP_STORE_CONNECT_KEY_ID" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" \
+            --output-format normal

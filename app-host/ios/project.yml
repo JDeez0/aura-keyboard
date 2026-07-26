@@ -1,0 +1,308 @@
+# project.yml — the declarative source of truth for Aura.xcodeproj.
+#
+# `Aura.xcodeproj` is GENERATED. Do not hand-edit it; edit this file and re-run:
+#
+#     tools/xcodeproj/generate.sh
+#
+# Full rationale, the Linux bootstrap for XcodeGen, and the list of things that still
+# need a Mac to verify: docs/ios-xcodeproj-generation.md
+#
+# Paths below are relative to the REPOSITORY ROOT (the generator is invoked with
+# `--project-root .` from the repo root), not to this file's directory.
+#
+# ---------------------------------------------------------------------------------------
+# Why AuraSignalKit / AuraSafetyKit are framework targets and not "file membership"
+#
+# `app-host/ios/README.md` §7.2 says to add seven shared files to each extension target
+# and let file membership do the work. That is stale: 44 source files across the tree
+# already say `import AuraSignalKit` or `import AuraSafetyKit` (grep `^import Aura`).
+# An `import` needs a real module, so both must be framework targets — which also makes
+# the Xcode graph match `Package.swift` exactly, instead of being a second, divergent
+# description of the same code.
+#
+# The host-app `Core/` files the Screen Time extensions need are still handled by file
+# membership (see the `ScreenTimeExtension` template), because they are `internal` to
+# AuraHost and there is no module boundary to import them across.
+#
+# Note: no source entry below sets `group:`. Overriding the Xcode group of a file or
+# folder that another target also includes makes XcodeGen emit the same node under two
+# parent groups with a from-root `path`, which resolves to a DOUBLED path through one
+# of the two parents. Group layout is cosmetic; correct paths are not.
+# ---------------------------------------------------------------------------------------
+
+name: Aura
+
+options:
+  bundleIdPrefix: com.jasper
+  deploymentTarget:
+    iOS: "17.0"
+  # Sets LastUpgradeCheck. macos-26 runners ship Xcode 26, which Apple has required for
+  # App Store Connect uploads since April 2026 (see .github/workflows/ios-build.yml).
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+  # Extensions are embedded via explicit `dependencies:` entries below, not inferred.
+  transitivelyLinkDependencies: false
+  groupSortPosition: top
+
+# Applied to every target unless overridden.
+settings:
+  base:
+    # README §7.5: Swift language mode 5, not 6. `docs/swift-on-linux.md` §5 records the
+    # two real errors that appear under v6 strict concurrency; they are filed, not patched.
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+    # Deliberately NOT hardcoded: `notes/apple-account.md` keeps account identifiers in a
+    # gitignored local file. `$(...)` is Xcode's own build-setting reference, not
+    # XcodeGen's `${...}` env expansion — Xcode resolves it at build time and it collapses
+    # to empty when undefined, so the checked-in project names no Apple account.
+    #     CI:    xcodebuild ... DEVELOPMENT_TEAM=$APPLE_TEAM_ID   (overrides this)
+    #     local: export AURA_DEVELOPMENT_TEAM=XXXXXXXXXX before launching Xcode
+    DEVELOPMENT_TEAM: $(AURA_DEVELOPMENT_TEAM)
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      ENABLE_TESTABILITY: YES
+      CODE_SIGN_STYLE: Automatic
+    Release:
+      SWIFT_COMPILATION_MODE: wholemodule
+      # CI archives with CODE_SIGNING_ALLOWED=NO and signs during -exportArchive, the
+      # same two-phase shape goal-isle uses. See .github/workflows/ios-build.yml.
+      CODE_SIGN_STYLE: Manual
+      CODE_SIGN_IDENTITY: "Apple Distribution"
+
+configs:
+  Debug: debug
+  Release: release
+
+# ---------------------------------------------------------------------------------------
+# Target templates
+# ---------------------------------------------------------------------------------------
+targetTemplates:
+
+  # Everything the three Screen Time extensions have in common. `${target_name}` is
+  # substituted by XcodeGen with the referencing target's name.
+  #
+  # The `sources` here are the host-app `Core/` files each extension needs, compiled into
+  # the extension's own module (they are `internal` to AuraHost, so there is no module to
+  # import them from). `app-host/ios/README.md` §7.2 gives a list of seven files for this;
+  # that list is WRONG in two ways:
+  #
+  #   * It includes `Shared/AuraSignalKit/Identifiers.swift` as a loose file. That is now
+  #     part of the AuraSignalKit framework, which these targets link instead.
+  #   * It OMITS `Core/Shield/LockoutScheduler.swift`, which
+  #     `AuraDeviceActivityMonitor.swift` calls (`LockoutScheduler`, declared at
+  #     Core/Shield/LockoutScheduler.swift:72). Without it that target cannot compile.
+  #
+  # Given to all three rather than per-extension: the sets differ only by a file or two,
+  # and an extension carrying one unused struct is cheaper than three drifting lists. The
+  # set is still closed under its own dependencies and still deliberately excludes the
+  # reflection journal — an extension has no business reading the user's written notes.
+  ScreenTimeExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: app-host/ios/${target_name}
+      - path: app-host/ios/AuraHost/Core/Bridge/AppGroup.swift
+      - path: app-host/ios/AuraHost/Core/Models/ShieldConfig.swift
+      - path: app-host/ios/AuraHost/Core/Persistence/AuraCoders.swift
+      - path: app-host/ios/AuraHost/Core/Persistence/FileStore.swift
+      - path: app-host/ios/AuraHost/Core/Shield/Lockout.swift
+      - path: app-host/ios/AuraHost/Core/Shield/LockoutScheduler.swift
+      - path: app-host/ios/AuraHost/Core/Shield/SharedState.swift
+    settings:
+      base:
+        # Existing hand-authored files, referenced rather than regenerated so their
+        # comments survive.
+        INFOPLIST_FILE: app-host/ios/Config/${target_name}-Info.plist
+        CODE_SIGN_ENTITLEMENTS: app-host/ios/Config/${target_name}.entitlements
+    dependencies:
+      - target: AuraSignalKit
+        embed: false
+
+targets:
+
+  # =====================================================================================
+  # Shared frameworks — one declaration each, linked by everything that needs them.
+  # Mirrors the `AuraSignalKit` / `AuraSafetyKit` targets in Package.swift 1:1.
+  # =====================================================================================
+
+  AuraSignalKit:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Shared/AuraSignalKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.AuraSignalKit
+        GENERATE_INFOPLIST_FILE: YES
+        # A keyboard extension has a hard memory budget. Both shared frameworks are tiny;
+        # they are dynamic so the app bundle carries one copy that all five binaries share
+        # rather than five static copies.
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+
+  AuraSafetyKit:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Shared/AuraSafetyKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.AuraSafetyKit
+        GENERATE_INFOPLIST_FILE: YES
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+
+  # =====================================================================================
+  # Host app
+  # =====================================================================================
+
+  AuraHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: app-host/ios/AuraHost
+    info:
+      path: app-host/ios/Config/AuraHost-Info.plist
+      properties:
+        CFBundleDisplayName: Aura
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Required, or iOS letterboxes the app at launch.
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Aura ships no cryptography beyond what iOS itself exempts. Declaring this here
+        # skips App Store Connect's per-upload export-compliance prompt, which otherwise
+        # blocks every automated TestFlight build.
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura
+        CODE_SIGN_ENTITLEMENTS: app-host/ios/Config/AuraHost.entitlements
+        # No Assets.xcassets exists in the repo yet. The build succeeds without one; the
+        # App Store Connect *upload* does not (a 1024pt icon is mandatory). See
+        # docs/ios-xcodeproj-generation.md.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - target: AuraSignalKit
+        embed: true
+      - target: AuraSafetyKit
+        embed: true
+      - target: AuraKeyboard
+      - target: AuraDeviceActivityMonitor
+      - target: AuraShieldConfiguration
+      - target: AuraShieldAction
+    scheme:
+      testTargets:
+        - AuraHostTests
+      gatherCoverageData: true
+      coverageTargets:
+        - AuraHost
+        - AuraSignalKit
+        - AuraSafetyKit
+
+  AuraHostTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: app-host/ios/AuraHostTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.AuraHostTests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      # Also makes XcodeGen set TEST_HOST to AuraHost.app automatically.
+      - target: AuraHost
+      - target: AuraSignalKit
+        embed: false
+      - target: AuraSafetyKit
+        embed: false
+
+  # =====================================================================================
+  # Keyboard extension
+  # =====================================================================================
+
+  AuraKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: app-host/keyboards/ios
+        excludes:
+          # Run by `swift test` on Linux (Package.swift), not by an Xcode test bundle.
+          # Wiring these as an Xcode test target is blocked — see
+          # docs/ios-xcodeproj-generation.md.
+          - "Tests/**"
+          - "KeyboardTests/**"
+          - "README.md"
+        # lexicon-en.txt and nb_v0.json are deliberately NOT excluded: XcodeGen puts
+        # non-source files into Copy Bundle Resources, which is exactly where
+        # app-host/keyboards/ios/README.md step 4 says they belong — on the keyboard
+        # target, not the host app.
+    info:
+      path: app-host/ios/Config/AuraKeyboard-Info.plist
+      properties:
+        CFBundleDisplayName: Aura
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-US
+            # Without this the keyboard cannot reach group.com.jasper.aura AT ALL —
+            # UserDefaults(suiteName:) and containerURL(forSecurityApplicationGroupIdentifier:)
+            # both return nil, and no signal ever reaches the host app.
+            # app-host/keyboards/ios/README.md step 6, app-host/ios/README.md §7.4.
+            RequestsOpenAccess: true
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).AuraKeyboardController
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.keyboard
+        CODE_SIGN_ENTITLEMENTS: app-host/ios/Config/AuraKeyboard.entitlements
+    dependencies:
+      - target: AuraSignalKit
+        embed: false
+      - target: AuraSafetyKit
+        embed: false
+
+  # =====================================================================================
+  # Screen Time extensions
+  #
+  # Each has its OWN bundle ID, its OWN family-controls entitlement, and needs its OWN
+  # Family Controls (Distribution) approval from Apple — approval for com.jasper.aura
+  # covers none of these. pre-flight/01-family-controls-entitlement-request.md §(b).
+  #
+  # Info.plists here are the existing hand-authored files in Config/; they are referenced
+  # via INFOPLIST_FILE rather than regenerated, so their comments survive.
+  # =====================================================================================
+
+  AuraDeviceActivityMonitor:
+    templates: [ScreenTimeExtension]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.deviceactivity
+
+  AuraShieldConfiguration:
+    templates: [ScreenTimeExtension]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.shieldconfig
+
+  AuraShieldAction:
+    templates: [ScreenTimeExtension]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.shieldaction
