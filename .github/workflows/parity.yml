@@ -1,0 +1,237 @@
+# Python <-> Swift model parity gate.
+#
+# ---------------------------------------------------------------------------
+# THE PROBLEM THIS EXISTS FOR
+# ---------------------------------------------------------------------------
+# The classifier is trained in Python and executed in Swift. Those are two
+# independent implementations of the same arithmetic, and they have ALREADY
+# drifted once: docs/KNOWN-ISSUES.md KNOWN-1 records that the Swift port
+# expected `class_priors`/`feature_log_probs` while Python emits
+# `log_prior`/`fll`, and that the two featurizers disagreed about what a
+# character n-gram even is (3/4/5-grams over the whole string vs 2/3-grams
+# within words). The keyboard therefore silently fell back to a keyword stub,
+# while the reported F1 came from a model that was never running.
+#
+# Nothing about that failure was visible: no crash, no log, no test. Both sides
+# "worked". That is the failure mode this gate exists to make impossible.
+#
+# ---------------------------------------------------------------------------
+# THE CONTRACT
+# ---------------------------------------------------------------------------
+# classifier/tests/fixtures/parity_cases.json is the golden file. It pins, for
+# a fixed set of inputs:
+#   * the model sha256 the cases were generated against,
+#   * the feature-extraction digest for each input,
+#   * the per-class scores and the final nudge decision.
+#
+# Both implementations must reproduce it. The Python side asserts this on every
+# PR (Linux). The Swift side asserts it on macOS via an XCTest that loads the
+# SAME json — not a reimplementation of the check, the same fixture.
+#
+# A mismatch means one of three things, and the job says which:
+#   1. the model was retrained    -> regenerate the fixture, notify the Swift owner
+#   2. the featurizer changed     -> the ports have diverged; fix before merging
+#   3. floating-point summation   -> see the tolerance note below
+#
+# TOLERANCE: comparison is on log-space scores with an absolute tolerance,
+# because Swift's `Double` summation order need not match Python's. The fixture
+# pins declaration order for exactly this reason. An exact-equality gate here
+# would be flaky and would get disabled, which is the same as not having it.
+#
+# The Swift half is SKIPPED (not passed) until an Xcode project exists — same
+# reasoning as .github/workflows/swift.yml.
+
+name: parity
+
+on:
+  pull_request:
+    paths:
+      - 'classifier/**'
+      - 'app-host/keyboards/**'
+      - '.github/workflows/parity.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-reference:
+    name: python reference
+    runs-on: ubuntu-latest
+    outputs:
+      model_sha256: ${{ steps.ref.outputs.model_sha256 }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+
+      - name: Assert the golden fixture is present
+        run: |
+          set -euo pipefail
+          f=classifier/tests/fixtures/parity_cases.json
+          if [ ! -f "$f" ]; then
+            echo "$f is missing. It is the parity contract: without it the"
+            echo "Swift port has nothing to be checked against, and KNOWN-1"
+            echo "can recur silently."
+            exit 1
+          fi
+          python3 -c "
+          import json
+          d = json.load(open('$f'))
+          n = len(d['cases'])
+          print(f'{n} parity cases, model_sha256={d[\"model_sha256\"][:16]}...')
+          assert n >= 40, f'only {n} cases; too few to catch a featurizer change'
+          "
+
+      - name: Run the Python side of the parity contract
+        working-directory: classifier
+        run: python3 -m unittest tests.test_golden_parity -v
+
+      - name: Record the model hash the fixture is pinned to
+        id: ref
+        run: |
+          set -euo pipefail
+          sha=$(python3 -c "
+          import json
+          print(json.load(open('classifier/tests/fixtures/parity_cases.json'))['model_sha256'])
+          ")
+          echo "model_sha256=$sha" >> "$GITHUB_OUTPUT"
+          echo "Fixture pins model sha256: $sha"
+
+      # If the committed model no longer hashes to what the fixture was built
+      # against, the fixture is stale and the Swift side would be validated
+      # against arithmetic nobody runs any more.
+      - name: Assert the fixture matches the committed model
+        run: |
+          set -euo pipefail
+          actual=$(python3 -c "
+          import hashlib
+          print(hashlib.sha256(open('classifier/models/nb_v0.json','rb').read()).hexdigest())
+          ")
+          expected='${{ steps.ref.outputs.model_sha256 }}'
+          if [ "$actual" != "$expected" ]; then
+            echo "Parity fixture is stale."
+            echo "  fixture pins : $expected"
+            echo "  model is now : $actual"
+            echo ""
+            echo "The model was retrained without regenerating the parity"
+            echo "fixture. Run: python3 tools/export_parity_fixtures.py"
+            echo "and tell whoever owns the Swift port that the hash changed."
+            exit 1
+          fi
+          echo "Fixture and committed model agree."
+
+      - name: Upload the fixture for the Swift job
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: parity-fixture
+          path: |
+            classifier/tests/fixtures/parity_cases.json
+            classifier/models/nb_v0.json
+          if-no-files-found: error
+
+  detect-xcode:
+    name: detect Xcode project
+    runs-on: ubuntu-latest
+    outputs:
+      has_xcodeproj: ${{ steps.probe.outputs.has_xcodeproj }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Probe
+        id: probe
+        run: |
+          set -euo pipefail
+          proj=$(find . -name '*.xcodeproj' -o -name '*.xcworkspace' \
+                 | grep -v '/\.git/' | head -n1 || true)
+          [ -n "$proj" ] && echo "has_xcodeproj=true" >> "$GITHUB_OUTPUT" \
+                         || echo "has_xcodeproj=false" >> "$GITHUB_OUTPUT"
+
+  swift-reference:
+    name: swift reference
+    runs-on: macos-15
+    needs: [python-reference, detect-xcode]
+    if: needs.detect-xcode.outputs.has_xcodeproj == 'true'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The Swift side must consume the exact bytes the Python side validated.
+      - name: Download the fixture the Python side validated
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: parity-fixture
+          path: parity-input
+
+      # Requires an XCTest target named AuraKeyboardTests containing a
+      # ParityTests case that reads parity_cases.json from AURA_PARITY_FIXTURE
+      # and asserts each case against AuraClassifier. Owned by the Swift side;
+      # this job fails loudly if it is absent rather than passing vacuously.
+      - name: Run the Swift parity suite
+        env:
+          AURA_PARITY_FIXTURE: parity-input/classifier/tests/fixtures/parity_cases.json
+          AURA_PARITY_MODEL: parity-input/classifier/models/nb_v0.json
+        run: |
+          set -euo pipefail
+          proj=$(find . -name '*.xcworkspace' | grep -v '/\.git/' | head -n1 || true)
+          flag="-workspace"
+          if [ -z "$proj" ]; then
+            proj=$(find . -name '*.xcodeproj' | grep -v '/\.git/' | head -n1)
+            flag="-project"
+          fi
+          if ! xcodebuild "$flag" "$proj" -list | grep -qi 'parity\|KeyboardTests'; then
+            echo "No parity/keyboard test target found in $proj."
+            echo "The parity gate is the only defence against KNOWN-1"
+            echo "recurring. Add ParityTests before merging Swift changes."
+            exit 1
+          fi
+          xcodebuild test \
+            "$flag" "$proj" \
+            -scheme AuraKeyboard \
+            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
+            -only-testing:AuraKeyboardTests/ParityTests \
+            CODE_SIGNING_ALLOWED=NO
+
+  verdict:
+    name: parity verdict
+    runs-on: ubuntu-latest
+    needs: [python-reference, detect-xcode, swift-reference]
+    if: always()
+    steps:
+      - name: Summarise
+        run: |
+          {
+            echo "## Python <-> Swift parity"
+            echo ""
+            echo "| side | result |"
+            echo "|---|---|"
+            echo "| Python reference | ${{ needs.python-reference.result }} |"
+            echo "| Swift reference | ${{ needs.swift-reference.result }} |"
+            echo ""
+            if [ "${{ needs.detect-xcode.outputs.has_xcodeproj }}" != "true" ]; then
+              echo "**The Swift half did not run — there is no Xcode project.**"
+              echo ""
+              echo "Parity is therefore ASSERTED ON ONE SIDE ONLY. The Python"
+              echo "implementation matches its own golden file, which says"
+              echo "nothing about what the keyboard computes. KNOWN-1 (the"
+              echo "silent stub fallback) would not be caught by this run."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail if the Python side failed
+        if: needs.python-reference.result != 'success'
+        run: exit 1
+
+      - name: Fail if the Swift side ran and failed
+        if: needs.swift-reference.result == 'failure'
+        run: exit 1

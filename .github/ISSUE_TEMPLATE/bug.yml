@@ -1,0 +1,73 @@
+name: Bug
+description: Something behaves differently from how it is documented or intended.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing: this repo is currently ~95% planning docs and ~5% code, and
+        **no Swift file has ever been compiled**. If the "bug" is that Swift code
+        does not build, that is expected — see the ISSUES about the missing Xcode
+        project rather than filing a new one.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: The observed behaviour. Be specific; "it doesn't work" is not reproducible.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen, and what says so
+      description: |
+        Cite the source of truth — a planning doc section, a docstring, a test,
+        or an Apple doc. If nothing says so, this may be a decision, not a bug.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      description: Exact commands. Include the output.
+      render: shell
+    validations:
+      required: true
+
+  - type: dropdown
+    id: verified
+    attributes:
+      label: Did you actually run this?
+      description: |
+        Answer honestly. "Reasoned about, not run" is a legitimate and useful
+        answer on a repo where half the code cannot be executed on Linux.
+      options:
+        - "Yes — I ran it and pasted real output"
+        - "No — reasoned about from source, not executed (Swift/iOS, cannot run here)"
+        - "No — reported by someone else"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - classifier
+        - keyboard extension (iOS)
+        - host app (iOS)
+        - CI / tooling
+        - docs / planning
+        - privacy guard
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: "This bug could expose, persist, or transmit typed text. (If checked, tag a maintainer directly — do not wait for triage.)"

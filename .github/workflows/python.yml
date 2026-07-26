@@ -1,0 +1,124 @@
+# Python CI — classifier tests, dataset determinism, and quality gates.
+#
+# Everything here is stdlib-only Python 3.13, matching the dev environment
+# (Debian, no pip, no root). If a step here needs a dependency, it is in the
+# wrong workflow.
+
+name: python
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+
+      # Fails loudly rather than silently passing if someone lands a dependency.
+      - name: Assert the stdlib-only constraint still holds
+        run: |
+          set -euo pipefail
+          if [ -f classifier/requirements.txt ] || [ -f requirements.txt ]; then
+            echo "A requirements.txt appeared. The dev environment has no pip;"
+            echo "anything needing one must be documented as Mac-only."
+            exit 1
+          fi
+          python3 -c "import sys; assert sys.version_info[:2] >= (3, 13), sys.version"
+
+      - name: Classifier tests
+        working-directory: classifier
+        run: python3 -m unittest discover -s tests -t . -v
+
+      - name: Tooling tests (privacy guard, workflow validator)
+        run: python3 -m unittest discover -s scripts/tests -t scripts/tests -v
+
+      - name: Byte-compile every Python file
+        run: python3 -m compileall -q classifier/src classifier/tests scripts
+
+  determinism:
+    name: dataset determinism
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+
+      # The generator's own assertion: regenerate and compare against the
+      # sha256s recorded in data/DATASET_MANIFEST.json.
+      - name: Manifest check
+        working-directory: classifier
+        run: python3 src/generate_dataset.py --check
+
+      # Independent of the manifest: build the dataset twice from scratch and
+      # diff. This catches the failure mode the manifest cannot — a generator
+      # that is deterministic within a process but not across processes.
+      # v0 had exactly this bug: `vary()` iterated a set, and CPython salts
+      # string hashing per process, so three runs gave three different digests
+      # despite random.seed(42). PYTHONHASHSEED is deliberately RANDOMISED here
+      # rather than pinned, because pinning it would hide the bug.
+      - name: Regenerate twice under different hash seeds and diff
+        run: python3 scripts/check_dataset_determinism.py
+
+  quality-gates:
+    name: classifier quality gates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+
+      - name: Retrain from the checked-in dataset
+        working-directory: classifier
+        run: python3 src/train.py
+
+      # Fails the build if macro-F1 or the neutral false-nudge rate regresses
+      # past the thresholds in classifier/quality_gates.json. Lowering a gate
+      # is a reviewable one-line diff in that file, not an edit to this YAML.
+      - name: Check quality gates
+        run: python3 scripts/check_quality_gates.py --format github
+
+      - name: Fail if retraining changed the committed model
+        run: |
+          set -euo pipefail
+          if ! git diff --quiet -- classifier/models/; then
+            echo "Retraining produced a different model than the one committed."
+            echo "Either the training pipeline is non-deterministic, or the"
+            echo "committed model is stale. Both are release blockers: the"
+            echo "Swift port is built against the committed JSON."
+            git diff --stat -- classifier/models/
+            exit 1
+          fi
+
+      - name: Upload metrics
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: classifier-metrics
+          path: classifier/models/metrics.json
+          if-no-files-found: warn

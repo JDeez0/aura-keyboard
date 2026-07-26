@@ -1,0 +1,64 @@
+{
+  "_status": "SET by the classifier owner, 2026-07-26, against the v0.2 run.",
+
+  "_README": [
+    "Regression gates for the escalation classifier, enforced by",
+    "scripts/check_quality_gates.py in .github/workflows/python.yml.",
+    "",
+    "`metric` is a dotted path into classifier/models/metrics.json, which",
+    "`python3 classifier/src/train.py` writes.",
+    "`direction` is `min` (fail if below) or `max` (fail if above).",
+    "",
+    "PRINCIPLE USED TO SET THESE",
+    "  A gate pinned to today's point estimate turns every legitimate dataset",
+    "  edit into a red build, and a gate nobody can pass gets deleted. Each",
+    "  gate below sits at the point where the metric is unambiguously worse",
+    "  than the product requirement rather than merely inside its noise band.",
+    "  The noise band is not hypothetical: cv_macro_f1 carries a bootstrap 95%",
+    "  CI of [0.618, 0.734] on 252 seeds, and neutral_false_nudge_rate is 8",
+    "  events out of 86 with a Wilson 95% CI of [0.048, 0.173].",
+    "",
+    "  These gates catch BREAKAGE (a featurizer regression, a broken split, a",
+    "  scoring bug). They are not a substitute for the acceptance criteria in",
+    "  classifier/README.md, and passing them does not mean the classifier is",
+    "  shippable. It is not: the bias audit currently FAILS.",
+    "",
+    "  Raising a gate is a normal PR. Lowering one requires saying why in",
+    "  `note` and re-running `python3 classifier/src/train.py` first."
+  ],
+
+  "metrics_file": "classifier/models/metrics.json",
+
+  "gates": [
+    {
+      "metric": "cv_macro_f1",
+      "direction": "min",
+      "value": 0.6,
+      "note": "5-fold out-of-fold macro-F1 over all 252 seeds. Measured 0.679, bootstrap 95% CI [0.618, 0.734]. Set just below the CI lower bound: reseeding and seed-corpus edits move this by a few points legitimately, but a 3-class problem with balanced classes has a 0.33 chance floor, so a drop under 0.60 is a real defect and not sampling noise. Do NOT raise this to the point estimate."
+    },
+    {
+      "metric": "cv_nudge.neutral_false_nudge_rate",
+      "direction": "max",
+      "value": 0.13,
+      "note": "Fraction of neutral messages that trigger a nudge — the trust-killing metric (00-v1-scope.md section E: false positives are cheap individually, chronic misfires erode trust). Measured 0.093 = 8/86, Wilson 95% CI [0.048, 0.173]. The PRODUCT target is 0.10 (classifier/README.md acceptance criteria); gating at 0.10 would red-build on a single extra false nudge, and gating at the CI upper bound 0.173 would never fire. 0.13 is the point at which this is worse than target rather than within its noise. Tighten toward 0.10 once the corpus is large enough to make the CI narrow."
+    },
+    {
+      "metric": "cv_nudge.high_regret_recall",
+      "direction": "min",
+      "value": 0.6,
+      "note": "Fraction of high_regret_risk messages that produce a nudge. Missing these is the product failing at its one job. Measured 0.713 = 57/80 at the 0.80 operating point — i.e. nearly 3 in 10 already get no nudge, which is the known cost of a precision-first operating point. Below 0.60 the intervention is firing on a minority of the cases it exists for, and the operating point must be revisited rather than the gate."
+    },
+    {
+      "metric": "cv_nudge.precision",
+      "direction": "min",
+      "value": 0.8,
+      "note": "Risk precision at the operating point: of the messages we nudge, how many were genuinely escalating or high_regret_risk. Measured 0.936. The README acceptance floor is 0.70, but the operating point is CHOSEN to maximise recall subject to that floor, so precision only lands near 0.70 if the score has stopped separating the classes. 0.80 catches that without pinning the point estimate."
+    },
+    {
+      "metric": "calibration.ece",
+      "direction": "max",
+      "value": 0.1,
+      "note": "Expected calibration error of the nudge score. The score is user-facing via the sensitivity slider, so a miscalibrated score makes that control meaningless. Measured 0.049 calibrated, 0.258 uncalibrated. 0.10 sits between the two: it cannot be met by accident if the Platt step is dropped or is fitted on training rather than out-of-fold scores, which is the specific regression this gate exists to catch."
+    }
+  ]
+}

@@ -10,16 +10,18 @@ This is **architecture**, not system design — the stack, the components, the b
 
 From the research, these cannot be engineered around — they shape everything:
 
+> **ID note (2026-07-26):** these platform constraints were previously numbered `C1–C8`, which collided with the classifier tickets `C1–C5` in `07-phase1-tasks.md`. They are now `CON1–CON8`. See `07-phase1-tasks.md` §"ID namespaces".
+
 | # | Constraint | Source |
 |---|---|---|
-| C1 | iOS keyboard extension has **~60–70 MB memory cap** → no LLM, no Flutter engine in the keyboard process. | KeyboardKit memory mgmt |
-| C2 | iOS keyboard needs **Allow Full Access** to read typed text across apps; Apple warns user it's a keylogger. | App Extension PG |
-| C3 | iOS has **no `SYSTEM_ALERT_WINDOW`** for 3rd-party apps; only Screen Time shields can block apps, and only on **pre-selected apps + schedules**, not real-time-content-driven. | Screen Time API docs |
-| C4 | iOS keyboard can't be launched as a foreground service; background work only in the **host app** via `BGProcessingTask` (idle-only). | BGProcessingTask docs |
-| C5 | Android IME + `AccessibilityService` + `SYSTEM_ALERT_WINDOW` are real but under **heavy Play scrutiny**; misuse = suspension. | Android accessibility guide |
-| C6 | Real-time classification can't wait for an LLM (11–15 tok/s, >1 s). | Flutter LLM benchmarks |
-| C7 | **No keystroke persistence.** A mental-health-adjacent keylogger is an existential security risk. | (derived, §1) |
-| C8 | **No medical claims in v1.** Wellness-only; suicide-detection deferred. | FDA SaMD risk |
+| CON1 | iOS keyboard extension has **~60–70 MB memory cap** → no LLM, no Flutter engine in the keyboard process. | KeyboardKit memory mgmt |
+| CON2 | iOS keyboard needs **Allow Full Access** to read typed text across apps; Apple warns user it's a keylogger. | App Extension PG |
+| CON3 | iOS has **no `SYSTEM_ALERT_WINDOW`** for 3rd-party apps; only Screen Time shields can block apps, and only on **pre-selected apps + schedules**, not real-time-content-driven. | Screen Time API docs |
+| CON4 | iOS keyboard can't be launched as a foreground service; background work only in the **host app** via `BGProcessingTask` (idle-only). | BGProcessingTask docs |
+| CON5 | Android IME + `AccessibilityService` + `SYSTEM_ALERT_WINDOW` are real but under **heavy Play scrutiny**; misuse = suspension. | Android accessibility guide |
+| CON6 | Real-time classification can't wait for an LLM (11–15 tok/s, >1 s). | Flutter LLM benchmarks |
+| CON7 | **No keystroke persistence.** A mental-health-adjacent keylogger is an existential security risk. | (derived, §1) |
+| CON8 | **No medical claims in v1.** Wellness-only; suicide-detection deferred. | FDA SaMD risk |
 
 ---
 
@@ -50,7 +52,7 @@ USER TYPES IN ANY APP
 └───────────────────────────────────────────────────────────┘
 ```
 
-**What's intentionally gone vs the deck:** real-time app-disabling driven by content (C3 makes it impossible on iOS; deferred on Android for v1 safety). Real-time intervention is delivered **inside the keyboard view itself**, which you fully own on both platforms.
+**What's intentionally gone vs the deck:** real-time app-disabling driven by content (CON3 makes it impossible on iOS; deferred on Android for v1 safety). Real-time intervention is delivered **inside the keyboard view itself**, which you fully own on both platforms.
 
 **What's preserved:** content-aware, in-the-moment detection; multi-channel nudges; app restriction (just **scheduled/pre-selected**, not real-time-content-driven); personalization; accountability partner.
 
@@ -65,7 +67,7 @@ USER TYPES IN ANY APP
 - **TWO MODES (App Store requirement, hurdle H1):** the keyboard must be **functional with Full Access OFF** (real keys, bundled autocorrect lexicon, next-keyboard/globe button, static reflection prompt) and **content-aware with Full Access ON**. Detect at runtime via `hasFullAccess`; **never hard-block typing.** A keyboard that does nothing until Full Access is enabled is rejected.
 - Reads via `UITextDocumentProxy` (text before/after cursor). Cannot see `secureTextEntry` fields (system swaps keyboard) — accept this.
 - UI: the standard key layout + a collapsible **reflect card** region that we control. This card is the real-time intervention surface.
-- Memory budget: keep total footprint <50 MB to stay safe under C1. Use **weak/unowned** refs to `UIInputViewController` to avoid leaks (hurdle H4).
+- Memory budget: keep total footprint <50 MB to stay safe under CON1. Use **weak/unowned** refs to `UIInputViewController` to avoid leaks (hurdle H4).
 
 **Android — Kotlin + Jetpack Compose, `InputMethodService`**
 - `onCreateInputView()` returns a Compose view; reads via `InputConnection`.
@@ -76,7 +78,7 @@ USER TYPES IN ANY APP
 - A **tiny classifier**, not an LLM (~10–30 MB). **Primary signal = semantic content of what's typed** — the core product insight ("understands the content of what someone is typing"). The task is framed as **escalation / regret-risk in a message**, **not** generic emotion labeling (which is inaccurate and biased — see `06-classifier-design.md`). **Length is a contextual modulator** (the founder's "lengthy messages" problem), not the detection basis; behavioral cues modulate *when* to nudge, not *whether* content is escalating.
 - **Event-triggered sampling** (analyze the current message buffer on a timer / length-threshold), not per-keystroke — battery (H5) and accuracy both favor batching.
 - Runs in-process via **ONNX Runtime Mobile** or **LiteRT** (both support the constrained extension process; Core AI on iOS 27 is the Apple-native path).
-- **Ring buffer of last N characters / last M seconds; process → emit score → discard text.** No persistence in the keyboard (C7).
+- **Ring buffer of last N characters / last M seconds; process → emit score → discard text.** No persistence in the keyboard (CON7).
 
 ### 2.2 Host / config app (FLUTTER)
 
@@ -96,7 +98,7 @@ This is where Flutter earns its keep — full memory budget, normal app lifecycl
 - `DeviceActivity` + **`DeviceActivityMonitor` extension** → apply/lift shields on schedules or thresholds.
 - `ManagedSettings` → applies the **shield**.
 - `ShieldConfiguration` + `ShieldAction` extensions → custom blocking UI.
-- **Crucial limitation (C3):** shields are applied to the **pre-selected set**, not dynamically to "whatever they opened." Real-time content cannot trigger a shield on a new app. The user picks their danger apps at onboarding; Aura schedules shields when escalation is detected (e.g., "Twitter is shielded for the next 30 min because you escalated").
+- **Crucial limitation (CON3):** shields are applied to the **pre-selected set**, not dynamically to "whatever they opened." Real-time content cannot trigger a shield on a new app. The user picks their danger apps at onboarding; Aura schedules shields when escalation is detected (e.g., "Twitter is shielded for the next 30 min because you escalated").
 
 **Android — Accessibility + UsageStats + Overlay**
 - `AccessibilityService` detects when a pre-selected app foregrounds.
@@ -145,7 +147,7 @@ The deck says "trustworthy brand." The architecture must *prove* trust:
 
 **Quantization:** Q4_K_M GGUF (llama.cpp path). For the classifier, int8. For the deep LLM on Apple Silicon, prefer Core AI / MLX; on Android, LiteRT or llama.cpp Vulkan.
 
-**Why two tiers:** the research is unambiguous — an 11–15 tok/s LLM can't serve a real-time keyboard path (C6), and it won't fit the iOS keyboard memory (C1). The split is mandatory, not optional.
+**Why two tiers:** the research is unambiguous — an 11–15 tok/s LLM can't serve a real-time keyboard path (CON6), and it won't fit the iOS keyboard memory (CON1). The split is mandatory, not optional.
 
 ---
 
@@ -153,8 +155,8 @@ The deck says "trustworthy brand." The architecture must *prove* trust:
 
 | Deferred item | Reason |
 |---|---|
-| Real-time content → dynamic app disable | C3 (iOS impossible); Android deferred for safety/policy |
-| Suicide / self-harm detection | C8 (medical device); revisit only with regulatory counsel |
+| Real-time content → dynamic app disable | CON3 (iOS impossible); Android deferred for safety/policy |
+| Suicide / self-harm detection | CON8 (medical device); revisit only with regulatory counsel |
 | Vision / screenshot analysis | Scope creep; v-later |
 | Two-brand strategy | Ship one wedge first (`01` §4) |
 | Parental controls / drunk-text / porn / prose | Sequence after core wedge proves out |

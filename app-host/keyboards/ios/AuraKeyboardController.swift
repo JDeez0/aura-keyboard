@@ -2,241 +2,757 @@
 //  AuraKeyboardController.swift
 //  AuraKeyboard (extension target: com.jasper.aura.keyboard)
 //
-//  Phase-1 skeleton — the REAL keyboard foundation (not the spike).
-//  Implements: two-mode (Full Access / offline), ring buffer (no persistence),
-//  event-triggered sampling hook, derived-signal emission, reflect card.
+//  The `UIInputViewController`: lifecycle, mode detection, and wiring. It owns
+//  no drawing and no layout arithmetic — those live in KeyboardView /
+//  KeyboardLayout — and no text beyond what the ring buffer holds.
 //
 //  References:
-//  - planning/00-v1-scope.md  (capabilities 0 & 1 & 2)
-//  - planning/02-architecture.md §2.1
-//  - planning/06-classifier-design.md (classifier hooks)
-//  - pre-flight/03-privacy-posture.md (no raw-text persistence, signal-only)
+//    planning/00-v1-scope.md §A.0–A.2, §C   (two modes, nudge, anti-goals)
+//    planning/02-architecture.md §2.1, §2.5 (keyboard surface, IPC)
+//    pre-flight/03-privacy-posture.md       (no raw-text persistence)
 //
-//  NOTE: classifier inference is stubbed (see EscalationClassifier.swift).
-//  This file wires the plumbing; ML lands in Phase-1 task C4.
+//  ------------------------------------------------------------------------
+//  TWO MODES
+//  ------------------------------------------------------------------------
+//  Full Access OFF — a complete keyboard: every key, autocorrect from the
+//    bundled lexicon, globe key, light/dark, VoiceOver. The ring buffer is
+//    never even filled: `syncFromDocument` skips it entirely, so with Full
+//    Access off this process holds *no* typed text at any moment.
+//  Full Access ON  — the above, plus content scoring, the reflect card, and
+//    derived-signal emission to the App Group.
+//
+//  Nothing about typing depends on Full Access, and the reflect card never
+//  covers a key. (§A.0: "never hard-block typing".)
 //
 
 import UIKit
 import OSLog
 
-/// The one and only signal that ever leaves the keyboard. Text-free by construction.
-/// (privacy posture pre-flight/03 §1 — enforced at the type level.)
-struct AuraSignal: Codable {
-    let timestamp: Date
-    let escalationScore: Double      // 0.0 ... 1.0 (content-based, per classifier-design §6)
-    let ruleID: String               // which rule/version produced this
-    let appBundleID: String?         // where the user is typing, if visible
-    let messageLengthSnapshot: Int   // chars in buffer at sample time (context, not content)
-    // INTENTIONAL: no text fields. Adding one is a code-review rejection.
-}
-
-/// Ring buffer holding the last N characters of typed text IN MEMORY ONLY.
-/// Never persisted. Overwrites oldest on overflow. Cleared on dismiss.
-/// (privacy posture pre-flight/03 §1)
-final class TextRingBuffer {
-    static let capacity = 512          // ~last 512 chars; tune per classifier window
-    private var storage: [Character] = []
-    private let queue = DispatchQueue(label: "aura.ringbuffer")  // thread-safe
-
-    func append(_ char: Character) {
-        queue.async { [weak self] in
-            guard let self = self else { return }
-            self.storage.append(char)
-            if self.storage.count > Self.capacity { self.storage.removeFirst(self.storage.count - Self.capacity) }
-        }
-    }
-
-    func append(_ string: String) {
-        queue.async { [weak self] in
-            self?.storage.append(contentsOf: string)
-            if let s = self, s.storage.count > Self.capacity {
-                s.storage.removeFirst(s.storage.count - Self.capacity)
-            }
-        }
-    }
-
-    /// Snapshot the current buffer for the classifier. Returns a copy; buffer is unchanged.
-    func snapshot() -> String {
-        queue.sync { String(self.storage) }
-    }
-
-    /// Snapshot length only (for context modulation) — no text leaves.
-    func length() -> Int { queue.sync { self.storage.count } }
-
-    func clear() { queue.async { [weak self] in self?.storage.removeAll() } }
-}
-
-/// The EscalationDetecting protocol is now in AuraClassifier.swift.
-/// Both AuraClassifier (real model) and StubClassifier (fallback) conform to it.
-// See AuraClassifier.swift for implementation.
-
-/// Writes derived signals to the shared App Group so the host app can read them.
-/// (planning/02-architecture.md §2.5)
-final class SignalEmitter {
-    static let appGroup = "group.com.jasper.aura"
-    static let signalKey = "aura.recentSignals"   // array of AuraSignal, capped
-    private let log = OSLog(subsystem: "com.jasper.aura.keyboard", category: "signal")
-
-    func emit(_ signal: AuraSignal) {
-        guard let defaults = UserDefaults(suiteName: Self.appGroup) else {
-            os_log("App Group unreachable — host app won't see signal", log: log, type: .error)
-            return
-        }
-        var recent: [AuraSignal] = (try? JSONDecoder()
-            .decode([AuraSignal].self, from: defaults.data(forKey: Self.signalKey) ?? Data())) ?? []
-        recent.append(signal)
-        if recent.count > 200 { recent.removeFirst(recent.count - 200) }   // cap
-        if let data = try? JSONEncoder().encode(recent) {
-            defaults.set(data, forKey: Self.signalKey)
-        }
-    }
-}
-
 final class AuraKeyboardController: UIInputViewController {
 
-    private let log = OSLog(subsystem: "com.jasper.aura.keyboard", category: "controller")
+    // MARK: - Tuning
+
+    /// How often the classifier runs while the keyboard is up. Event-triggered
+    /// sampling rather than per-keystroke (hurdle H5: battery + accuracy).
+    private static let sampleInterval: TimeInterval = 3.0
+    /// Below this the score is noise.
+    private static let minimumScoreLength = 20
+    /// Floor for the "elevated" threshold. The active threshold is whatever the
+    /// classifier declares as its operating point (`EscalationDetecting
+    /// .nudgeThreshold`), clamped up to this floor so a mis-calibrated model
+    /// cannot turn the keyboard into a nag.
+    private static let nudgeThresholdFloor = 0.60
+    /// Consecutive elevated samples required before the card appears. Two
+    /// samples ≈ 6 s of sustained elevation — precision over recall (§A ship
+    /// gate).
+    private static let sustainedSamplesRequired = 2
+    /// Minimum gap between two cards, regardless of message boundaries.
+    private static let nudgeCooldown: TimeInterval = 120
+
+    // MARK: - Logging
+
+    /// `Logger` interpolation of a non-literal is `private` by default, so a
+    /// stray `\(text)` would be redacted in the log rather than leaked. That is
+    /// a backstop, not a licence: nothing here logs text.
+    private let log = Logger(subsystem: "com.jasper.aura.keyboard", category: "controller")
+
+    // MARK: - Model
+
     private let buffer = TextRingBuffer()
-    private var classifier: EscalationDetecting
-    private let emitter = SignalEmitter()
+    private var classifier: EscalationDetecting = StubClassifier()
+    private var signalSink: SignalSink = NullSignalSink()
+    private var suggestionEngine: LexiconSuggestionEngine?
+    private var feedback: KeyFeedback?
+
+    private var capabilities = KeyboardCapabilities(hasFullAccess: false)
+    private var modeMachine = KeyboardModeMachine()
+    private var layoutContext = KeyboardLayoutProvider.Context()
+    private var theme = KeyboardTheme.light
+    private var autocorrectEnabled = true
+
+    /// Cached once per appearance. Re-reading `keyboardAppearance` on every
+    /// layout pass would multiply exposure to the crash described in
+    /// KeyboardTheme.swift.
+    private var hostKeyboardAppearance: UIKeyboardAppearance = .default
+
+    /// Last layout actually pushed to the view, so a keystroke that changes
+    /// nothing does not rebuild ~36 key specs.
+    private var lastAppliedMode: KeyboardMode?
+    private var lastAppliedContext: KeyboardLayoutProvider.Context?
 
     private var sampleTimer: Timer?
-    private var lastEmittedScore: Double = 0
-    private var nudgeShown = false
+    private var nudge = NudgeState()
+    private var lastSpaceInsertedAt: Date?
+    private var nextKeyboardControlIsWired = false
 
-    // --- The keyboard UI (minimal; KeyboardKit can replace this later) ---
-    private lazy var keyboardView: UIView = {
-        let v = UIView()
-        v.backgroundColor = UIColor.systemGray6
-        v.translatesAutoresizingMaskIntoConstraints = false
-        return v
-    }()
-    private lazy var typingField: UILabel = {  // visible only in offline mode as a placeholder
-        let l = UILabel()
-        l.text = "Type…"
-        l.textColor = .systemGray
-        l.translatesAutoresizingMaskIntoConstraints = false
-        return l
-    }()
-    // The reflect card — the ONE real-time surface we own on iOS (capability #2).
-    private lazy var reflectCard: UIView = {
-        let card = UIView()
-        card.backgroundColor = UIColor.systemTeal.withAlphaComponent(0.92)
-        card.layer.cornerRadius = 12
-        card.isHidden = true
-        card.translatesAutoresizingMaskIntoConstraints = false
-        let label = UILabel()
-        label.text = "💬 You've been typing something intense. Pause for a breath?"
-        label.textColor = .white
-        label.numberOfLines = 0
-        label.textAlignment = .center
-        label.font = .systemFont(ofSize: 15, weight: .medium)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.topAnchor.constraint(equalTo: card.topAnchor, constant: 8),
-            label.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -8),
-            label.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
-            label.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
-        ])
-        return card
-    }()
+    // MARK: - Views
 
-    // MARK: Lifecycle
+    private var keyboardView: KeyboardView!
+    private var suggestionBar: SuggestionBarView!
+    private var reflectCard: ReflectCardView?
+    private var heightConstraint: NSLayoutConstraint?
+
+    // MARK: - Lifecycle
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        os_log("viewDidLoad hasFullAccess=%{public}@", log: log, type: .info, String(hasFullAccess))
-        
-        // Load classifier: try real model from bundle, fall back to stub
-        if let bundle = Bundle(for: type(of: self)),
-           let realClassifier = AuraClassifier(bundle: bundle) {
-            classifier = realClassifier
-            os_log("Loaded real AuraClassifier from bundle", log: log, type: .info)
-        } else {
-            classifier = StubClassifier()
-            os_log("Using StubClassifier (model not found in bundle)", log: log, type: .default)
-        }
-        
+
+        view.backgroundColor = theme.keyboardBackground
+
+        let idiom = DeviceIdiom(traitCollection.userInterfaceIdiom)
+        let layout = KeyboardLayoutProvider.layout(for: modeMachine.mode, context: layoutContext)
+
+        keyboardView = KeyboardView(layout: layout, theme: theme, idiom: idiom)
+        keyboardView.delegate = self
         view.addSubview(keyboardView)
-        view.addSubview(reflectCard)
-        NSLayoutConstraint.activate([
-            keyboardView.topAnchor.constraint(equalTo: view.topAnchor),
-            keyboardView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            keyboardView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            keyboardView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            reflectCard.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
-            reflectCard.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-            reflectCard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-            reflectCard.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-        ])
+        // The delegate is set after init, so the globe control created during
+        // init has not been reported yet. Ask for it explicitly.
+        keyboardView.reportNextKeyboardControl()
+
+        suggestionBar = SuggestionBarView(theme: theme)
+        suggestionBar.delegate = self
+        view.addSubview(suggestionBar)
+
+        loadSuggestionEngine()
+        loadClassifier()
+
+        // Height is applied in viewWillAppear, once the view has a real width.
+        // Setting it here produces the classic keyboard-extension constraint
+        // conflict, because the system's own height constraint is not installed
+        // until the input view is attached.
+        let constraint = view.heightAnchor.constraint(equalToConstant: 260)
+        constraint.priority = UILayoutPriority(999)
+        heightConstraint = constraint
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+
+        // Snapshot capabilities once per appearance. The user cannot toggle
+        // Full Access without leaving for Settings, which tears this down.
+        capabilities = FullAccessGate.capabilities(for: self)
+        configureForCapabilities()
+
+        readHostFieldTraits()
+        refreshTheme()
+        resetModeFromDocument()
+        rebuildLayout()
+
+        heightConstraint?.isActive = true
+        updateHeightConstraint()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        // Event-triggered sampling (not per-keystroke) — battery + accuracy (hurdle H5).
-        // Sample every 3s while keyboard is up.
-        sampleTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
-            self?.sampleOnce()
+
+        // `needsInputModeSwitchKey` logs a warning and returns an inaccurate
+        // result when read before the extension has connected to the host app
+        // ("was called before a connection was established to the host
+        // application"). viewDidAppear is the earliest point that is reliably
+        // after that connection.
+        let needsGlobe = needsInputModeSwitchKey
+        if needsGlobe != layoutContext.needsInputModeSwitchKey {
+            layoutContext.needsInputModeSwitchKey = needsGlobe
+            rebuildLayout()
         }
-        // Offline fallback (hurdle H1 / App Store rule): keyboard MUST be useful w/o Full Access.
-        if !hasFullAccess {
-            reflectCard.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.92)
-            (reflectCard.subviews.first(where: { $0 is UILabel }) as? UILabel)?.text =
-                "ℹ️ For Aura's full features, enable Full Access in Settings."
-            reflectCard.isHidden = false
-        }
+
+        requestLexiconFromSystem()
+        feedback?.prepare()
+        startSampling()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        teardownForDismissal()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        sampleTimer?.invalidate()
-        buffer.clear()                       // discard text on dismiss (privacy posture)
-        reflectCard.isHidden = true
-        nudgeShown = false
+        // Belt and braces: viewWillDisappear is not guaranteed to run if the
+        // host tears the extension down abruptly, and the buffer must be gone.
+        teardownForDismissal()
     }
 
-    // MARK: Text input — feed the ring buffer when Full Access allows reading
+    deinit {
+        sampleTimer?.invalidate()
+        sampleTimer = nil
+        buffer.clear()
+    }
+
+    /// Everything that must be true the instant the keyboard leaves the screen.
+    private func teardownForDismissal() {
+        sampleTimer?.invalidate()
+        sampleTimer = nil
+
+        // Synchronous, by design — see TextRingBuffer.clear().
+        buffer.clear()
+        suggestionEngine?.clearSessionState()
+        signalSink.flush()
+        feedback?.teardown()
+
+        hideReflectCard(animated: false)
+        nudge.reset()
+        suggestionBar?.clearSuggestions()
+    }
+
+    // MARK: - Configuration
+
+    private func configureForCapabilities() {
+        signalSink = capabilities.canWriteSharedContainer
+            ? SignalEmitter(isEnabled: true)
+            : NullSignalSink()
+        feedback = KeyFeedback(capabilities: capabilities)
+        suggestionBar?.showsFullAccessUpsell = capabilities.showsFullAccessUpsell
+        log.info("appeared fullAccess=\(self.capabilities.hasFullAccess, privacy: .public)")
+    }
+
+    private func loadClassifier() {
+        // The single call site for the classifier dependency
+        // (AuraClassifier.swift is owned by the model workstream).
+        //
+        // `AuraClassifier.load` always returns a working detector and, on
+        // failure, the reason — unlike the failable initialiser, which swallows
+        // it. KNOWN-1 hid behind that silence for weeks. Typing does not depend
+        // on either detector, so a failure here is loggable, not fatal.
+        let loaded = AuraClassifier.load(bundle: Bundle(for: AuraKeyboardController.self))
+        classifier = loaded.detector
+
+        // `ruleID` / `isFallback` come from the detector itself rather than
+        // being inferred with `classifier is StubClassifier`, so a third
+        // detector cannot be silently mislabelled in the emitted signals.
+        if let reason = loaded.failureReason {
+            log.error("classifier fell back to \(loaded.ruleID, privacy: .public): \(String(describing: reason), privacy: .public)")
+        } else {
+            log.info("classifier=\(loaded.ruleID, privacy: .public)")
+        }
+    }
+
+    /// The score above which a sample counts as elevated.
+    private var effectiveNudgeThreshold: Double {
+        max(Self.nudgeThresholdFloor, classifier.nudgeThreshold)
+    }
+
+    private func loadSuggestionEngine() {
+        let bundle = Bundle(for: AuraKeyboardController.self)
+        let lexicon = LexiconLoader.load(in: bundle)
+        suggestionEngine = LexiconSuggestionEngine(lexicon: lexicon)
+        if lexicon.isEmpty {
+            log.notice("lexicon empty — suggestions degraded, typing unaffected")
+        }
+    }
+
+    /// The OS's supplementary lexicon (text replacements + contact names).
+    /// Available with Full Access OFF.
+    private func requestLexiconFromSystem() {
+        requestSupplementaryLexicon { [weak self] lexicon in
+            self?.suggestionEngine?.absorb(lexicon)
+        }
+    }
+
+    /// Read the host text field's traits and translate them into the layout
+    /// context and the autocapitalisation style.
+    private func readHostFieldTraits() {
+        let proxy = textDocumentProxy
+        let returnKey = ProxyTraits.returnKeyType(of: proxy)
+        let presentation = KeyboardLayoutProvider.Context.returnKeyPresentation(for: returnKey)
+        let keyboardType = ProxyTraits.keyboardType(of: proxy)
+        hostKeyboardAppearance = ProxyTraits.keyboardAppearance(of: proxy)
+
+        layoutContext.returnKeyTitle = presentation.title
+        layoutContext.returnKeyIsAccent = presentation.isAccent
+        layoutContext.showsDismissKey = traitCollection.userInterfaceIdiom == .pad
+        layoutContext.isEmailField = (keyboardType == .emailAddress)
+        layoutContext.isURLField = (keyboardType == .URL || keyboardType == .webSearch)
+
+        modeMachine.autocapitalization =
+            AutocapitalizationStyle(ProxyTraits.autocapitalizationType(of: proxy))
+        autocorrectEnabled = ProxyTraits.autocorrectionType(of: proxy) != .no
+    }
+
+    private func refreshTheme() {
+        let style = KeyboardTheme.resolveStyle(
+            userInterfaceStyle: traitCollection.userInterfaceStyle,
+            keyboardAppearance: hostKeyboardAppearance
+        )
+        theme = KeyboardTheme.theme(for: style)
+        view.backgroundColor = theme.keyboardBackground
+        keyboardView?.setTheme(theme)
+        suggestionBar?.applyTheme(theme)
+        reflectCard?.applyTheme(theme)
+    }
+
+    // MARK: - Trait changes (light/dark, Dynamic Type, rotation)
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        handleTraitChange(from: previousTraitCollection)
+    }
+
+    private func handleTraitChange(from previous: UITraitCollection?) {
+        if previous?.userInterfaceStyle != traitCollection.userInterfaceStyle {
+            refreshTheme()
+        }
+        if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            keyboardView?.refreshFonts()
+            suggestionBar?.refreshFonts()
+            reflectCard?.refreshFonts()
+            view.setNeedsLayout()
+        }
+    }
+
+    // MARK: - Layout
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        // Version-proof backstop: `traitCollectionDidChange` is deprecated and
+        // Apple has said it will eventually stop being called. This runs on
+        // every trait change regardless, and uses the cached host appearance so
+        // it costs nothing.
+        let expected = KeyboardTheme.resolveStyle(
+            userInterfaceStyle: traitCollection.userInterfaceStyle,
+            keyboardAppearance: hostKeyboardAppearance
+        )
+        if expected != theme.style { refreshTheme() }
+        updateHeightConstraint()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard view.bounds.width > 0 else { return }
+
+        let width = view.bounds.width
+        var top: CGFloat = 0
+
+        if let card = reflectCard, card.superview != nil {
+            suggestionBar.isHidden = true
+            let inset: CGFloat = 8
+            let cardWidth = width - 2 * inset
+            let cardHeight = card.preferredHeight(forWidth: cardWidth)
+            card.frame = CGRect(x: inset, y: inset, width: cardWidth, height: cardHeight)
+            top = card.frame.maxY + inset
+        } else {
+            suggestionBar.isHidden = false
+            let barHeight = suggestionBar.preferredHeight()
+            suggestionBar.frame = CGRect(x: 0, y: 0, width: width, height: barHeight)
+            top = barHeight
+        }
+
+        keyboardView.frame = CGRect(x: 0, y: top, width: width,
+                                    height: max(0, view.bounds.height - top))
+    }
+
+    private func topBandHeight(forWidth width: CGFloat) -> CGFloat {
+        if let card = reflectCard, card.superview != nil {
+            return card.preferredHeight(forWidth: width - 16) + 16
+        }
+        return suggestionBar.preferredHeight()
+    }
+
+    private func updateHeightConstraint() {
+        guard let constraint = heightConstraint, keyboardView != nil else { return }
+        let width = view.bounds.width > 0 ? view.bounds.width : 375
+        let target = topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width)
+        if abs(constraint.constant - target) > 0.5 {
+            constraint.constant = target
+        }
+    }
+
+    /// No-op when neither the mode nor the field context changed — which is the
+    /// common case on a plain keystroke.
+    private func rebuildLayout(force: Bool = false) {
+        guard keyboardView != nil else { return }
+        guard force
+            || lastAppliedMode != modeMachine.mode
+            || lastAppliedContext != layoutContext
+        else { return }
+        lastAppliedMode = modeMachine.mode
+        lastAppliedContext = layoutContext
+        keyboardView.setLayout(KeyboardLayoutProvider.layout(for: modeMachine.mode,
+                                                             context: layoutContext))
+    }
+
+    // MARK: - Document sync
+
+    /// Re-derive everything from the document.
+    ///
+    /// KNOWN-3 fix. The previous implementation appended the last character of
+    /// `documentContextBeforeInput` on every change, which silently diverged on
+    /// paste, autocorrect replacement, cursor movement, selection and deletion,
+    /// and carried the previous message into the next one. Re-deriving is
+    /// correct for every one of those cases with no diffing at all, because
+    /// `documentContextBeforeInput` is the OS's own bounded window onto the
+    /// document. See TextRingBuffer.swift for the full argument.
+    private func syncFromDocument() {
+        // `textDidChange` is a UITextInputDelegate callback and is not
+        // guaranteed to arrive after the view hierarchy exists.
+        guard isViewLoaded else { return }
+
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let after = textDocumentProxy.documentContextAfterInput ?? ""
+
+        if capabilities.performsContentAnalysis {
+            if before.isEmpty && after.isEmpty {
+                // Message sent / field cleared: drop the text and re-arm the card.
+                buffer.clear()
+                nudge.reset()
+            } else {
+                buffer.replace(with: before + after)
+            }
+        }
+
+        modeMachine.handle(.contextChanged(precedingText: before))
+        rebuildLayout()
+        updateSuggestions(precedingText: before)
+    }
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
-        guard hasFullAccess else { return }  // no read without Full Access
-        // Append the delta around the cursor to the buffer.
-        let before = textDocumentProxy.documentContextBeforeInput ?? ""
-        // Only the NEW tail (heuristic: last char) — a real impl tracks last-seen length.
-        if let last = before.last { buffer.append(last) }
+        syncFromDocument()
     }
 
-    // MARK: Event-triggered sampling → content score → (debounced) nudge + signal
+    override func selectionDidChange(_ textInput: UITextInput?) {
+        super.selectionDidChange(textInput)
+        // The old implementation had no hook here at all, so moving the cursor
+        // left the buffer describing a document that no longer existed.
+        syncFromDocument()
+    }
+
+    private func resetModeFromDocument() {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        modeMachine.handle(.keyboardWillAppear(precedingText: before))
+    }
+
+    // MARK: - Suggestions
+
+    private func updateSuggestions(precedingText: String) {
+        guard let engine = suggestionEngine, autocorrectEnabled else {
+            suggestionBar.clearSuggestions()
+            return
+        }
+        let word = TextEditing.currentWord(before: precedingText)
+        guard !word.isEmpty else {
+            suggestionBar.clearSuggestions()
+            return
+        }
+        suggestionBar.setSuggestions(engine.suggestions(forPartialWord: word,
+                                                        precedingText: precedingText,
+                                                        limit: SuggestionBarView.slotCount))
+    }
+
+    /// Replace the word before the cursor. Returns false when there was nothing
+    /// to replace.
+    @discardableResult
+    private func replaceCurrentWord(with replacement: String) -> Bool {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let plan = TextEditing.replacementPlan(precedingText: before, replacement: replacement)
+        guard plan.deleteCount > 0 else { return false }
+        for _ in 0..<plan.deleteCount { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(plan.insert)
+        return true
+    }
+
+    // MARK: - Sampling
+
+    private func startSampling() {
+        stopSampling()
+        guard capabilities.performsContentAnalysis else { return }
+        // Block form + [weak self]: the run loop retains the timer, the timer
+        // retains the block, the block holds self weakly. No cycle. The
+        // `target:selector:` form would retain the controller and leak it on
+        // every keyboard dismissal.
+        let timer = Timer(timeInterval: Self.sampleInterval, repeats: true) { [weak self] _ in
+            self?.sampleOnce()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        sampleTimer = timer
+    }
+
+    private func stopSampling() {
+        sampleTimer?.invalidate()
+        sampleTimer = nil
+    }
 
     private func sampleOnce() {
-        guard hasFullAccess else { return }
-        let text = buffer.snapshot()
-        guard text.count >= 20 else { return }   // need a minimum to score
-        let rawScore = classifier.score(text: text)
-        // Length context modulation (classifier-design §6): longer messages → slightly lower bar.
-        let len = buffer.length()
-        let lengthBonus = len > 200 ? 0.05 : 0.0
-        let effective = min(1.0, rawScore + lengthBonus)
+        guard capabilities.performsContentAnalysis else { return }
 
-        let signal = AuraSignal(
-            timestamp: Date(),
-            escalationScore: effective,
-            ruleID: classifier is StubClassifier ? "stub-v0" : "nb-v0",
-            appBundleID: nil,                 // iOS doesn't expose bundleID to keyboards reliably
-            messageLengthSnapshot: len
-        )
-        emitter.emit(signal)
-        lastEmittedScore = effective
+        // One atomic read: text and length can never disagree. The old code
+        // called snapshot() and length() separately.
+        let sample = buffer.snapshot()
+        guard sample.count >= Self.minimumScoreLength else {
+            nudge.consecutiveHighSamples = 0
+            return
+        }
 
-        // Debounce: require sustained elevation before showing the card, and don't re-show.
-        if effective >= 0.7 && !nudgeShown {
-            DispatchQueue.main.async { [weak self] in
-                self?.reflectCard.backgroundColor = UIColor.systemTeal.withAlphaComponent(0.92)
-                (self?.reflectCard.subviews.first(where: { $0 is UILabel }) as? UILabel)?.text =
-                    "💬 You've been typing something intense. Pause for a breath?"
-                self?.reflectCard.isHidden = false
-                self?.nudgeShown = true
+        let rawScore = classifier.score(text: sample.text)
+
+        // Length is a contextual modulator, never the detection basis
+        // (00-v1-scope.md §A.1).
+        //
+        // Applied ONLY to the trained model. `StubClassifier.score` already
+        // folds in its own length bonus, so adding this on top double-counted
+        // message length on the fallback path — which is the path that is
+        // actually live while KNOWN-1 is open.
+        let lengthBonus = (!classifier.isFallback && sample.count > 200) ? 0.05 : 0.0
+        let effective = min(1.0, max(0.0, rawScore + lengthBonus))
+
+        signalSink.emit(AuraSignal(timestamp: Date(),
+                                   escalationScore: effective,
+                                   ruleID: classifier.ruleID,
+                                   messageLengthSnapshot: sample.count,
+                                   appBundleID: nil))
+
+        if effective >= effectiveNudgeThreshold {
+            nudge.consecutiveHighSamples += 1
+        } else {
+            nudge.consecutiveHighSamples = 0
+        }
+
+        guard nudge.consecutiveHighSamples >= Self.sustainedSamplesRequired,
+              !nudge.shownForCurrentMessage,
+              nudge.cooldownElapsed(now: Date(), cooldown: Self.nudgeCooldown)
+        else { return }
+
+        presentReflectCard()
+    }
+
+    // MARK: - Reflect card
+
+    private func presentReflectCard() {
+        guard reflectCard == nil else { return }
+
+        let configuration = ReflectPromptStore.configuration(capabilities: capabilities)
+        let card = ReflectCardView(theme: theme)
+        card.delegate = self
+        view.addSubview(card)
+        reflectCard = card
+
+        nudge.shownForCurrentMessage = true
+        nudge.lastShownAt = Date()
+        nudge.consecutiveHighSamples = 0
+
+        card.present(prompt: configuration.prompt, duration: configuration.duration)
+
+        // The keys do not move, they are simply pushed down by the new band —
+        // no key is ever covered, and typing continues throughout. (§A.0)
+        view.setNeedsLayout()
+        UIView.animate(withDuration: 0.22,
+                       delay: 0,
+                       options: [.curveEaseOut, .beginFromCurrentState],
+                       animations: { [weak self] in
+            self?.updateHeightConstraint()
+            self?.view.layoutIfNeeded()
+        })
+    }
+
+    private func hideReflectCard(animated: Bool) {
+        guard let card = reflectCard else { return }
+        card.stop()
+        card.removeFromSuperview()
+        reflectCard = nil
+        view.setNeedsLayout()
+        guard animated else {
+            updateHeightConstraint()
+            return
+        }
+        UIView.animate(withDuration: 0.2,
+                       delay: 0,
+                       options: [.curveEaseOut, .beginFromCurrentState],
+                       animations: { [weak self] in
+            self?.updateHeightConstraint()
+            self?.view.layoutIfNeeded()
+        })
+    }
+
+    // MARK: - Nudge state
+
+    private struct NudgeState {
+        var consecutiveHighSamples = 0
+        var shownForCurrentMessage = false
+        var lastShownAt: Date?
+
+        func cooldownElapsed(now: Date, cooldown: TimeInterval) -> Bool {
+            guard let last = lastShownAt else { return true }
+            return now.timeIntervalSince(last) >= cooldown
+        }
+
+        mutating func reset() {
+            consecutiveHighSamples = 0
+            shownForCurrentMessage = false
+        }
+    }
+}
+
+// MARK: - KeyboardViewDelegate
+
+extension AuraKeyboardController: KeyboardViewDelegate {
+
+    func keyboardView(_ keyboard: KeyboardView, didTouchDown spec: KeySpec) {
+        switch spec.action {
+        case .insert, .space:
+            feedback?.characterKey()
+        case .backspace:
+            feedback?.deleteKey(isRepeat: false)
+        default:
+            feedback?.modeKey()
+        }
+    }
+
+    func keyboardView(_ keyboard: KeyboardView, didCreateNextKeyboardControl control: UIControl) {
+        // `.allTouchEvents` is what gives the globe key its two behaviours:
+        // tap advances to the next keyboard, touch-and-hold shows the list.
+        // `advanceToNextInputMode()` alone would lose the long-press.
+        control.addTarget(self,
+                          action: #selector(handleInputModeList(from:with:)),
+                          for: .allTouchEvents)
+        nextKeyboardControlIsWired = true
+    }
+
+    func keyboardView(_ keyboard: KeyboardView, didActivate spec: KeySpec, isRepeat: Bool) {
+        switch spec.action {
+
+        case let .insert(text):
+            insertCharacter(text)
+
+        case .space:
+            insertSpace()
+
+        case .backspace:
+            // Mode event first, then the edit — see `insertCharacter`.
+            modeMachine.handle(.backspaced)
+            textDocumentProxy.deleteBackward()
+            if isRepeat { feedback?.deleteKey(isRepeat: true) }
+            rebuildLayout()
+
+        case .newline:
+            modeMachine.handle(.characterInserted("\n"))
+            textDocumentProxy.insertText("\n")
+            rebuildLayout()
+
+        case .shift:
+            modeMachine.handle(.shiftTapped(at: Date().timeIntervalSinceReferenceDate))
+            rebuildLayout()
+
+        case let .switchPage(page):
+            modeMachine.handle(.pageRequested(page))
+            rebuildLayout()
+
+        case .nextInputMode:
+            // Normally a no-op: `handleInputModeList(from:with:)` is already
+            // wired to this control. The fallback only runs if that failed.
+            if !nextKeyboardControlIsWired { advanceToNextInputMode() }
+
+        case .dismissKeyboard:
+            dismissKeyboard()
+        }
+    }
+
+    // MARK: Text entry
+
+    /// ORDERING MATTERS.
+    ///
+    /// `insertText` makes the host call back into `textDidChange` — often
+    /// synchronously — which runs `syncFromDocument` and therefore
+    /// `.contextChanged`. If the mode event were handled *after* the insert,
+    /// the one-shot-shift consumption inside `.characterInserted` /
+    /// `.spaceInserted` would run last and wipe out the autocapitalisation that
+    /// `.contextChanged` had just correctly derived. Typing "Hi. " would leave
+    /// the keyboard lower-case instead of shifted.
+    ///
+    /// So: mode event first (the key's text was already case-resolved when the
+    /// layout was built), then the document edit, then let the callback have
+    /// the final word.
+    private func insertCharacter(_ text: String) {
+        modeMachine.handle(.characterInserted(text))
+        lastSpaceInsertedAt = nil
+        textDocumentProxy.insertText(text)
+        rebuildLayout()
+    }
+
+    private func insertSpace() {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+
+        // Double-space → ". " (matches the system keyboard). Only within a
+        // short window, and only after a word character.
+        if let lastSpace = lastSpaceInsertedAt,
+           Date().timeIntervalSince(lastSpace) < 1.2,
+           before.hasSuffix(" "),
+           let priorCharacter = before.dropLast().last,
+           priorCharacter.isLetter || priorCharacter.isNumber {
+            modeMachine.handle(.spaceInserted)
+            lastSpaceInsertedAt = nil
+            textDocumentProxy.deleteBackward()
+            textDocumentProxy.insertText(". ")
+            rebuildLayout()
+            return
+        }
+
+        // Autocorrect commits on space, and only when the engine marks the
+        // candidate as the default. The literal is always still in slot 1 of
+        // the bar, so nothing is unrecoverable.
+        if autocorrectEnabled, let engine = suggestionEngine {
+            let word = TextEditing.currentWord(before: before)
+            if !word.isEmpty,
+               let correction = engine.autocorrection(for: word),
+               correction.isDefault {
+                replaceCurrentWord(with: LexiconSuggestionEngine.matchCase(of: word,
+                                                                          to: correction.text))
             }
         }
+
+        modeMachine.handle(.spaceInserted)
+        lastSpaceInsertedAt = Date()
+        textDocumentProxy.insertText(" ")
+        rebuildLayout()
+    }
+}
+
+// MARK: - SuggestionBarViewDelegate
+
+extension AuraKeyboardController: SuggestionBarViewDelegate {
+
+    func suggestionBar(_ bar: SuggestionBarView, didSelect suggestion: Suggestion) {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let word = TextEditing.currentWord(before: before)
+
+        if suggestion.kind == .literal {
+            // The user is telling us the word is fine. Stop offering to change
+            // it for the rest of the session.
+            suggestionEngine?.rememberUserChoice(word)
+            bar.clearSuggestions()
+            return
+        }
+
+        modeMachine.handle(.spaceInserted)
+        lastSpaceInsertedAt = Date()
+        replaceCurrentWord(with: suggestion.text)
+        textDocumentProxy.insertText(" ")
+        rebuildLayout()
+        bar.clearSuggestions()
+    }
+
+    func suggestionBarDidTapFullAccessUpsell(_ bar: SuggestionBarView) {
+        // A keyboard extension cannot open Settings or its host app without
+        // going through the responder chain for `UIApplication`, which is both
+        // fragile and an App Review risk. So the upsell explains itself in
+        // place and never navigates anywhere.
+        bar.setSuggestions([
+            Suggestion(text: "Settings › General › Keyboard › Aura", kind: .completion)
+        ])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak bar] in
+            bar?.clearSuggestions()
+        }
+    }
+}
+
+// MARK: - ReflectCardViewDelegate
+
+extension AuraKeyboardController: ReflectCardViewDelegate {
+
+    func reflectCardDidRequestDismiss(_ card: ReflectCardView) {
+        hideReflectCard(animated: true)
+    }
+
+    func reflectCardDidComplete(_ card: ReflectCardView) {
+        hideReflectCard(animated: true)
     }
 }

@@ -1,0 +1,58 @@
+# Normalise line endings and tell git which files are not reviewable text.
+
+# Default: let git detect text and normalise to LF in the repository.
+* text=auto eol=lf
+
+# Explicitly text, LF, so a Windows checkout cannot break a shell script or a
+# workflow the moment it is committed back.
+*.sh        text eol=lf
+*.bash      text eol=lf
+*.py        text eol=lf
+*.swift     text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.json      text eol=lf
+*.jsonl     text eol=lf
+*.md        text eol=lf
+Makefile    text eol=lf
+.editorconfig text eol=lf
+
+# Binary — never diff, never merge, never normalise.
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.pdf       binary
+*.zip       binary
+*.ipa       binary
+*.mlmodel   binary
+*.mlmodelc  binary
+*.gguf      binary
+*.safetensors binary
+*.onnx      binary
+*.tflite    binary
+
+# Xcode project files. `merge=union` is WRONG for these (it produces a
+# syntactically valid but semantically broken project); mark them binary-ish so
+# git refuses to auto-merge and a human resolves it in Xcode.
+*.pbxproj   text eol=lf -diff merge=binary
+*.xcworkspacedata text eol=lf
+*.xcscheme  text eol=lf
+
+# Generated model artefacts: single-line JSON, so a textual diff is noise.
+classifier/models/nb_v0.json   -diff
+app-host/keyboards/ios/nb_v0.json -diff
+
+# Generated datasets: large, machine-written, reviewed via
+# classifier/data/DATASET_MANIFEST.json rather than by reading the diff.
+classifier/data/train.jsonl    -diff linguist-generated
+classifier/data/test.jsonl     -diff linguist-generated
+
+# Keep GitHub's language stats honest: this repo is mostly prose right now.
+planning/**    linguist-documentation
+research/**    linguist-documentation
+pre-flight/**  linguist-documentation
+docs/**        linguist-documentation
+
+# Deliberately-broken fixtures must not be mistaken for real source.
+scripts/tests/fixtures/** linguist-vendored

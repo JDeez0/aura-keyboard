@@ -1,0 +1,183 @@
+# Swift / iOS CI.
+#
+# ---------------------------------------------------------------------------
+# WHY THIS IS GATED ON DETECTION AND NOT `continue-on-error`
+# ---------------------------------------------------------------------------
+# There is no Xcode project in this repository yet. The Swift sources under
+# app-host/ are real, reviewed, and unbuildable — nothing has ever compiled
+# them, on any machine. (The primary dev environment is Linux: no Xcode, no
+# Swift toolchain, no simulator.)
+#
+# The obvious options were:
+#
+#   continue-on-error: true
+#       Rejected. It produces a green tick next to a job that did not build
+#       anything. Six months from now, when the project DOES exist and the
+#       build breaks, the tick stays green and nobody notices. A check that
+#       cannot fail is worse than no check, because it is trusted.
+#
+#   Don't write the workflow until the project exists
+#       Rejected. Then the first person to add the .xcodeproj also has to
+#       invent CI for it, under time pressure, on the day.
+#
+#   Detect, then run  <- chosen
+#       A cheap `detect` job looks for a project/workspace/Package.swift. If
+#       none exists the build jobs are SKIPPED, which reads as "not run" in the
+#       UI and not as "passed". The moment someone commits an Xcode project,
+#       these jobs start running with no edit to this file, and a broken build
+#       is red from the first commit.
+#
+# Consequence to be explicit about: until the project lands, THIS WORKFLOW
+# PROVES NOTHING ABOUT THE SWIFT CODE. Do not treat a green `swift` check as
+# evidence that anything compiles. See the ISSUES filed with this workflow.
+#
+# Runner: macos-15 (Xcode 16.x). macos-26 / xcode-27 images exist and should be
+# adopted when a deployment target is actually chosen — right now nothing in
+# planning/ pins one, so pinning the runner would be a guess dressed as a
+# decision.
+
+name: swift
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swift-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    name: detect Xcode project
+    runs-on: ubuntu-latest
+    outputs:
+      has_xcodeproj: ${{ steps.probe.outputs.has_xcodeproj }}
+      has_package: ${{ steps.probe.outputs.has_package }}
+      swift_files: ${{ steps.probe.outputs.swift_files }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Probe
+        id: probe
+        run: |
+          set -euo pipefail
+          proj=$(find . -name '*.xcodeproj' -o -name '*.xcworkspace' \
+                 | grep -v '/\.git/' | head -n1 || true)
+          pkg=$(find . -name 'Package.swift' | grep -v '/\.git/' | head -n1 || true)
+          n=$(find . -name '*.swift' | grep -v '/\.git/' | wc -l | tr -d ' ')
+          [ -n "$proj" ] && echo "has_xcodeproj=true" >> "$GITHUB_OUTPUT" \
+                         || echo "has_xcodeproj=false" >> "$GITHUB_OUTPUT"
+          [ -n "$pkg" ]  && echo "has_package=true"   >> "$GITHUB_OUTPUT" \
+                         || echo "has_package=false"  >> "$GITHUB_OUTPUT"
+          echo "swift_files=$n" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Swift build status"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| \`.xcodeproj\`/\`.xcworkspace\` | ${proj:-**none**} |"
+            echo "| \`Package.swift\` | ${pkg:-**none**} |"
+            echo "| \`.swift\` files | $n |"
+            echo ""
+            if [ -z "$proj" ] && [ -z "$pkg" ]; then
+              echo "**The build and test jobs were SKIPPED, not passed.**"
+              echo "There is nothing in this repository that can compile the"
+              echo "$n Swift files. They have never been built on any machine."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  lint:
+    name: swiftlint
+    runs-on: macos-15
+    needs: detect
+    if: needs.detect.outputs.swift_files != '0'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # SwiftLint parses source without compiling it, so this is the one Swift
+      # check that produces real signal before an Xcode project exists.
+      - name: Install SwiftLint
+        run: brew install swiftlint
+
+      - name: Lint
+        run: swiftlint lint --strict --reporter github-actions-logging
+
+  build:
+    name: build and test
+    runs-on: macos-15
+    needs: detect
+    if: needs.detect.outputs.has_xcodeproj == 'true'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun simctl list devicetypes | head -n 20
+
+      # Scheme names are a guess until the project exists. When it lands,
+      # replace this discovery step with explicit -scheme arguments.
+      - name: Discover schemes
+        id: schemes
+        run: |
+          set -euo pipefail
+          proj=$(find . -name '*.xcworkspace' | grep -v '/\.git/' | head -n1 || true)
+          flag="-workspace"
+          if [ -z "$proj" ]; then
+            proj=$(find . -name '*.xcodeproj' | grep -v '/\.git/' | head -n1)
+            flag="-project"
+          fi
+          echo "container=$proj" >> "$GITHUB_OUTPUT"
+          echo "flag=$flag" >> "$GITHUB_OUTPUT"
+          xcodebuild "$flag" "$proj" -list
+
+      - name: Build and run XCTest suites
+        env:
+          CONTAINER: ${{ steps.schemes.outputs.container }}
+          FLAG: ${{ steps.schemes.outputs.flag }}
+        run: |
+          set -euo pipefail
+          scheme=$(xcodebuild "$FLAG" "$CONTAINER" -list -json \
+                   | python3 -c 'import json,sys; d=json.load(sys.stdin); \
+                       c=d.get("workspace") or d.get("project"); \
+                       print(c["schemes"][0])')
+          echo "Using scheme: $scheme"
+          xcodebuild test \
+            "$FLAG" "$CONTAINER" \
+            -scheme "$scheme" \
+            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcpretty || exit "${PIPESTATUS[0]}"
+
+      - name: Upload xcresult
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: xcresult
+          path: TestResults.xcresult
+          if-no-files-found: ignore
+
+  spm:
+    name: swift build (SPM)
+    runs-on: macos-15
+    needs: detect
+    if: needs.detect.outputs.has_package == 'true'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build
+        run: swift build -v
+
+      - name: Test
+        run: swift test -v

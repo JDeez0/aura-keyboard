@@ -1,0 +1,224 @@
+# SwiftLint configuration for Aura.
+#
+# Runs on the macOS CI runner (.github/workflows/swift.yml) — SwiftLint cannot
+# be installed on the Linux dev box, and it is the ONLY Swift check that
+# produces real signal before an Xcode project exists, because it parses source
+# without compiling it.
+#
+# ---------------------------------------------------------------------------
+# THE ARGUMENT FOR THIS RULE SET
+# ---------------------------------------------------------------------------
+# Two things are true about this codebase and they point in opposite
+# directions:
+#
+#   1. No Swift file here has ever been compiled. There is no Xcode project.
+#      The compiler has caught nothing, so the linter is doing work that would
+#      normally be redundant — unused code, shadowing, force-unwraps.
+#
+#   2. The keyboard extension runs under a hard memory cap (Jetsam kills the
+#      extension around 50-60 MB) inside another app's process space. A crash
+#      there is not an app crash; it is the user's keyboard vanishing
+#      mid-sentence in iMessage. `force_cast`, `force_try` and
+#      `implicitly_unwrapped_optional` are therefore not style preferences —
+#      they are the crash.
+#
+# So: error-level on anything that can crash or leak, opt-in on the correctness
+# rules the missing compiler would otherwise catch, and OFF for cosmetics.
+# Cosmetic rules on a codebase nobody can build produce hundreds of findings
+# that bury the three that matter.
+
+included:
+  - app-host
+
+excluded:
+  - .build
+  - DerivedData
+  - Pods
+  - app-host/keyboards/ios/nb_v0.json
+  # Deliberately-broken files used to test scripts/privacy_guard.py.
+  - scripts/tests/fixtures
+
+# ---------------------------------------------------------------------------
+# Disabled: cosmetics and rules that fight the house style.
+# ---------------------------------------------------------------------------
+disabled_rules:
+  - todo                      # TODO/FIXME are tracked as GitHub issues; a lint
+                              # error on them just teaches people to delete the
+                              # comment instead of the debt.
+  - trailing_comma            # Trailing commas make diffs smaller. Keep them.
+  - opening_brace
+  - statement_position
+  - multiple_closures_with_trailing_closure
+  - nesting                   # Nested enums are how the wire-key allowlists and
+                              # signal schemas are expressed here.
+  - type_name                 # Fires on short type names like `NB`.
+
+# ---------------------------------------------------------------------------
+# Opt-in: correctness rules that matter more than usual because there is no
+# compiler in this loop.
+# ---------------------------------------------------------------------------
+opt_in_rules:
+  - force_unwrapping                  # see the crash argument above
+  - implicitly_unwrapped_optional
+  - overridden_super_call             # UIInputViewController lifecycle: missing
+                                      # a super call is a silent, weird bug
+  - prohibited_super_call
+  - unowned_variable_capture
+  - weak_delegate
+  - empty_count
+  - empty_string
+  - first_where
+  - last_where
+  - contains_over_first_not_nil
+  - contains_over_filter_count
+  - flatmap_over_map_reduce
+  - reduce_into                       # allocation pressure in a 50 MB budget
+  - redundant_nil_coalescing
+  - toggle_bool
+  - fatal_error_message                # a bare fatalError() in the keyboard is
+                                       # an unexplained keyboard disappearance
+  - discouraged_object_literal
+  - explicit_init
+  - joined_default_parameter
+  - literal_expression_end_indentation
+  - operator_usage_whitespace
+  - closure_spacing
+  - collection_alignment
+  - modifier_order
+  - sorted_first_last
+  - unavailable_function
+  - untyped_error_in_catch
+  - yoda_condition
+  - identical_operands
+  - legacy_multiple
+
+analyzer_rules:
+  # Require `swiftlint analyze`, which needs a compiler log — so these only run
+  # once an Xcode project exists. Listed now so they switch on automatically.
+  - unused_declaration
+  - unused_import
+
+# ---------------------------------------------------------------------------
+# Severity: crash-and-leak rules are errors. Everything else is a warning.
+# ---------------------------------------------------------------------------
+force_cast:
+  severity: error
+force_try:
+  severity: error
+force_unwrapping:
+  severity: error
+implicitly_unwrapped_optional:
+  severity: error
+  mode: all_except_iboutlets
+
+# The keyboard extension's memory ceiling makes retain cycles a crash, not a
+# leak: a cycle that survives a few keyboard presentations walks into Jetsam.
+weak_delegate:
+  severity: error
+unowned_variable_capture:
+  severity: error
+
+# ---------------------------------------------------------------------------
+# Size limits. Generous — these exist to catch a file that has quietly become
+# unreviewable, not to enforce a house aesthetic.
+# ---------------------------------------------------------------------------
+line_length:
+  warning: 120
+  error: 200
+  ignores_urls: true
+  ignores_comments: false        # a 200-char comment is still unreadable
+  ignores_function_declarations: false
+
+file_length:
+  warning: 500
+  error: 900
+
+type_body_length:
+  warning: 350
+  error: 600
+
+function_body_length:
+  warning: 60
+  error: 120
+
+function_parameter_count:
+  warning: 6
+  error: 8
+
+cyclomatic_complexity:
+  warning: 12
+  error: 20
+  ignores_case_statements: true
+
+large_tuple:
+  warning: 3
+  error: 4
+
+identifier_name:
+  min_length:
+    warning: 2
+    error: 1
+  max_length:
+    warning: 50
+    error: 70
+  excluded:
+    - id
+    - x
+    - y
+    - a          # Platt calibration coefficients, named to match the maths
+    - b
+    - n
+    - i
+    - j
+    - k
+
+nesting:
+  type_level: 3
+
+# ---------------------------------------------------------------------------
+# Project-specific rules.
+#
+# These duplicate part of scripts/privacy_guard.py on purpose. The guard is the
+# authority — it runs on every PR on Linux, has its own test suite, and knows
+# about taint. These are a second, cheaper net that fires inside the editor
+# while the code is being written, which is where a habit is actually formed.
+# If the two ever disagree, the guard is right.
+# ---------------------------------------------------------------------------
+custom_rules:
+
+  aura_no_public_log_privacy:
+    included: ".*\\.swift"
+    name: "Public log privacy"
+    regex: "privacy:\\s*\\.public"
+    message: "os_log/Logger at .public is not redacted. In the keyboard target nothing dynamic may be logged at all — see docs/audits/privacy-security-audit.md 4.1 CI-2a and scripts/privacy_guard.py PG002/PG008."
+    severity: error
+
+  aura_no_print:
+    included: ".*\\.swift"
+    name: "print() in shipping code"
+    regex: "(^|[^\\w.])(print|debugPrint|dump)\\s*\\("
+    message: "print() output is never redacted and is visible to anyone with the device attached. Use os_log with a constant message."
+    severity: error
+
+  aura_no_urlsession_anywhere_near_keyboard:
+    included: "app-host/keyboards/.*\\.swift"
+    name: "Network in the keyboard extension"
+    regex: "(URLSession|URLRequest|NWConnection|CFStream|WKWebView)"
+    message: "The keyboard extension is the only process that sees typed text and must have NO egress capability. See pre-flight/03-privacy-posture.md 2 and privacy_guard PG003."
+    severity: error
+
+  aura_no_hashing_typed_text:
+    included: "app-host/keyboards/.*\\.swift"
+    name: "Derived value from typed text"
+    regex: "(\\.hashValue|SHA256\\.hash|\\.base64EncodedString)"
+    message: "A hash or encoding of user text IS user text — a lossy form of it, not a different kind of thing. See privacy_guard PG007 / audit CI-2c."
+    severity: error
+
+  aura_no_todo_without_issue:
+    included: ".*\\.swift"
+    name: "TODO without an issue"
+    regex: "(TODO|FIXME)(?!\\s*\\(#\\d+\\))(?!\\s*:?\\s*#\\d+)"
+    message: "Write TODO(#123) so the debt is tracked. An untracked TODO is a decision nobody made."
+    severity: warning
+
+reporter: "xcode"

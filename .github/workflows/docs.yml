@@ -1,0 +1,122 @@
+# Documentation integrity.
+#
+# This repo is roughly 95% planning documents and 5% code. That inverts the
+# usual risk: the docs ARE the product right now, and a doc that cites a file
+# which no longer exists is not a cosmetic problem — it is the artefact
+# silently becoming wrong. Three competing build plans already cross-reference
+# each other's since-renamed paths.
+#
+# ---------------------------------------------------------------------------
+# WHY THIS REPORTS RATHER THAN BLOCKS (for now)
+# ---------------------------------------------------------------------------
+# A docs reorganisation is in flight: files are being moved into
+# planning/archive/ and docs/audits/. During that window every cross-reference
+# breaks at once, and a hard-failing link check would either block the
+# reorganisation or be disabled to let it through. Either outcome ends with the
+# check switched off permanently.
+#
+# So: this job always reports, never fails, and writes a job summary. Flip
+# `continue-on-error` to false (and delete this comment) once the reorg lands
+# and the count is at zero. The count is printed on every run so the debt is
+# visible rather than assumed.
+#
+# The checker distinguishes two things on purpose:
+#   * broken markdown links   — navigation, recoverable, reported
+#   * missing file references — a doc asserting `foo/bar.md` exists when it
+#                               does not; that is a false statement, and it is
+#                               what will eventually block
+
+name: docs
+
+on:
+  pull_request:
+    paths:
+      - '**/*.md'
+      - '.github/workflows/docs.yml'
+      - 'scripts/check_docs_links.py'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  links:
+    name: internal link check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+
+      # TODO(docs-reorg): remove continue-on-error once the archive move is
+      # finished and `python3 scripts/check_docs_links.py` exits 0 locally.
+      - name: Check links and file references
+        id: check
+        continue-on-error: true
+        run: python3 scripts/check_docs_links.py --format github
+
+      - name: Write summary
+        if: always()
+        run: |
+          set +e
+          python3 scripts/check_docs_links.py > docs-report.txt 2>&1
+          rc=$?
+          {
+            echo "## Documentation references"
+            echo ""
+            if [ "$rc" -eq 0 ]; then
+              echo "No broken internal references. "
+              echo "**This check can now be made blocking** — remove"
+              echo "\`continue-on-error\` from .github/workflows/docs.yml."
+            else
+              echo "Broken references found. Reported, not blocking — see the"
+              echo "rationale at the top of .github/workflows/docs.yml."
+            fi
+            echo ""
+            echo '```'
+            tail -n 60 docs-report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+  claims:
+    name: claims-language guardrail
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # docs/claims-language.md lists phrases that push Aura from "general
+      # wellness" toward "medical device". That classification is decided by
+      # claims, and getting it wrong is company-ending (planning/04-risk-register
+      # R2), so the RED list is worth a grep even before the lawyer consult.
+      #
+      # This scans user-facing copy only. The guardrail doc itself, the risk
+      # register and the audits necessarily quote the forbidden phrases in
+      # order to forbid them.
+      - name: Scan user-facing copy for RED-list claims
+        run: |
+          set -uo pipefail
+          patterns='clinical-grade|therapist-approved|FDA[- ]approved|medically (proven|approved)|diagnos(e|es|is|tic)|treats? (anxiety|depression|bipolar|ADHD|BPD|TLE)|cures?|monitors your mental health'
+          hits=$(grep -rniE "$patterns" \
+                   --include='*.swift' --include='*.strings' --include='*.json' \
+                   app-host/ 2>/dev/null || true)
+          if [ -n "$hits" ]; then
+            echo "RED-list claim language found in shipping copy:"
+            echo "$hits"
+            echo ""
+            echo "See docs/claims-language.md. These push Aura out of the"
+            echo "general-wellness lane and into medical-device territory."
+            exit 1
+          fi
+          echo "No RED-list claims in app-host/ copy."

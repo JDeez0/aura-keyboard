@@ -1,3 +1,26 @@
+> **VERIFICATION NOTE (2026-07-26):** **the central claim in Path 1 is half wrong, and the wrong half
+> is load-bearing.** Line 45 concludes Screen Time is "threshold/schedule-driven, not
+> real-time-content-driven". Applying a shield is in fact an **ordinary imperative runtime write**:
+> `ManagedSettingsStore` is a plain class, iOS 15+, with nothing in
+> [its documentation](https://developer.apple.com/documentation/managedsettings/managedsettingsstore)
+> (retrieved 2026-07-26) restricting it to extensions or schedules. A shipping open-source module does
+> exactly this — "`setBlockConfiguration()` applies shields via `ManagedSettingsStore`", removed by
+> `temporaryUnlock()`, with `DeviceActivityMonitor` used only to **re-apply** after an unlock window
+> expires ([expo-app-blocker](https://github.com/eylonshm/expo-app-blocker), updated 2026-07-18).
+> What *is* true is the **pre-selection** constraint: the shieldable set must come from
+> `FamilyActivityPicker`, tokens are opaque, and there is no API to enumerate installed apps.
+> **So the real blocker was never the Screen Time API — it is that the keyboard extension cannot get a
+> process running to make the call.** That reframing matters: nothing in Apple's docs says a *keyboard*
+> extension may not hold `com.apple.developer.family-controls` and write a shield directly, and
+> `DeviceActivityMonitor`/`ShieldAction` extensions do write to the store. **Untested hypothesis, not
+> fact** — but if it holds, the real-time loop is possible and this document's bottom line changes.
+> A one-day device spike settles it.
+> Also: line 84's Path 5 is stronger than stated — Guideline **4.4.1** independently forbids keyboard
+> extensions from launching any app besides Settings
+> ([App Store Guidelines](https://developer.apple.com/app-store/review/guidelines/), 2026-06-08), so this
+> is policy as well as a technical regression. Guidelines 4.10, 5.5 and 2.5.1 as quoted here are verified.
+> Full analysis: [`../docs/audits/claims-verification.md`](../docs/audits/claims-verification.md).
+
 # Aura on iOS — Can We Build the Original Vision? (Exhaustive Investigation)
 
 **Question:** Can a custom keyboard on iOS detect content in real-time and **disable/restrict the user's other apps in real-time** (e.g., user types angry text → Aura immediately blocks Twitter/Snapchat)?

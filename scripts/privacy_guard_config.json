@@ -1,0 +1,42 @@
+{
+  "_README": [
+    "Configuration for scripts/privacy_guard.py.",
+    "",
+    "Changing this file loosens a check on Aura's core privacy claim, so every",
+    "edit here is a reviewable decision, not a build fix. The PR template asks",
+    "reviewers to look for diffs to this file specifically.",
+    "",
+    "  app_group_types          Types serialized into the shared App Group.",
+    "                           Their stored properties are checked for",
+    "                           text-capable fields (PG001). The guard also",
+    "                           auto-discovers these and warns when this list",
+    "                           goes stale, so it cannot silently rot.",
+    "  keyboard_extension_globs Source that runs in the keyboard process. This",
+    "                           is the only process that can see typed text, so",
+    "                           it gets the no-egress rule (PG003).",
+    "  keyboard_exclude_globs   Paths inside the above that are NOT part of the",
+    "                           shipping target (XCTest bundles).",
+    "  allow_string_fields      Grandfathered String fields on the above types.",
+    "                           The value is the justification a reviewer must",
+    "                           agree with. Adding an entry is the moment to",
+    "                           push back."
+  ],
+
+  "app_group_types": ["AuraSignal"],
+
+  "keyboard_extension_globs": [
+    "app-host/keyboards/**",
+    "pre-flight/spike-1-keyboard-read/**"
+  ],
+
+  "keyboard_exclude_globs": [
+    "app-host/keyboards/**/Tests/**",
+    "app-host/keyboards/**/*Tests.swift"
+  ],
+
+  "allow_string_fields": {
+    "AuraSignal.ruleID": "Model/rule version identifier, e.g. 'nb-v0'. Drawn from a closed set of build-time constants, never from the ring buffer.",
+    "AuraSignal.source": "Same field as ruleID under the host app's name for it (see the WireKey mapping). Closed set of build-time constants.",
+    "AuraSignal.appBundleID": "Host app bundle identifier, e.g. 'com.apple.MobileSMS'. Context, not content. Currently always nil because iOS does not expose it to keyboards."
+  }
+}

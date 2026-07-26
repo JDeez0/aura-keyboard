@@ -1,188 +1,268 @@
 #!/usr/bin/env python3
 """
-generate_dataset.py — expand seed exemplars into a labeled training/test set.
+generate_dataset.py — build train/test splits from data/seed_exemplars.jsonl.
 
 Task framing (planning/06-classifier-design.md §1): 3-class escalation/regret-risk.
-  neutral            — ordinary messaging; no regret risk
-  escalating         — heated, charged, building toward something the sender may regret
-  high-regret-risk   — the kind of message the sender very likely wishes they could undo
-                       (accusatory rants, final-word messages, threats, public lash-outs)
+  neutral            ordinary messaging; no regret risk
+  escalating         heated, charged, building toward something the sender may regret
+  high_regret_risk   the message the sender very likely wishes they could undo
 
-This is a SEED dataset — small, hand-authored, dialect-balanced. It is intentionally
-curated rather than scraped: we control the task definition and the dialect balance
-(the single biggest debiasing lever, per 06 §3–§4).
+DETERMINISM CONTRACT
+--------------------
+Running this script twice on the same seed file must produce byte-identical
+train.jsonl / test.jsonl. v0 did not: `vary()` built a `set` of strings and
+sliced `list(out)[:6]`, and CPython salts string hashing per process
+(PYTHONHASHSEED), so the six variants kept per seed were different on every
+run despite `random.seed(42)`. Three consecutive v0 runs produced three
+different sha256 digests. Every reported v0 metric was therefore
+irreproducible.
 
-To reach production volume (C1 target ~5–10k), this seed is expanded via templated
-variation and (later, on a machine with LLM access) synthetic generation. The seed
-itself encodes the definition of the task.
+The rules here:
+  * no iteration over a `set` ever reaches the output;
+  * every shuffle/choice uses an explicitly seeded `random.Random`, keyed by a
+    sha256 of (GLOBAL_SEED, seed id) so a seed's variants do not depend on the
+    order seeds are visited;
+  * dedupe preserves insertion order via `dict.fromkeys`, never `set`;
+  * `data/DATASET_MANIFEST.json` records a sha256 of every emitted file so CI
+    can assert reproducibility (`python3 src/generate_dataset.py --check`).
+
+SPLIT POLICY
+------------
+Split is BY SEED, stratified by label. Augmented variants of a seed never
+straddle the split.
+
+The TEST side is deliberately NOT augmented. v0 augmented both sides, which
+turned 11 held-out seeds into 77 test rows — a 7x inflation of apparent sample
+size carrying zero additional independent information, with no confidence
+interval reported. Held-out rows here are real authored seeds, one row each,
+so `support` in the metrics table is the true effective n.
 """
-import json, random, re, os, itertools
+import argparse
+import hashlib
+import json
+import os
+import random
+import sys
+from collections import Counter, defaultdict
 
-random.seed(42)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from nb import read_jsonl, write_jsonl  # noqa: E402
 
-DATA = os.path.join(os.path.dirname(__file__), "..", "data")
-os.makedirs(DATA, exist_ok=True)
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.abspath(os.path.join(HERE, "..", "data"))
+SEED_FILE = os.path.join(DATA, "seed_exemplars.jsonl")
+PROBE_FILE = os.path.join(DATA, "probe_pairs.jsonl")
+MANIFEST = os.path.join(DATA, "DATASET_MANIFEST.json")
 
-# ---------------------------------------------------------------------------
-# SEED EXEMPLARS
-# Each example is a realistic personal-message snippet. Class is about
-# *whether the sender would regret sending it*, not about a named emotion.
-# Dialect balance: SAE and AAVE (and casual/internet-registers) appear in ALL
-# three classes — so the model learns regret-risk, not dialect. (06 §3–§4.)
-# ---------------------------------------------------------------------------
+GLOBAL_SEED = 42
+TEST_FRACTION = 0.20
+MAX_VARIANTS = 4
 
-SEED = []
+# Augmentation is OFF by default. Measured, not assumed: at a matched neutral
+# false-nudge rate of 10% on 5-fold out-of-fold CV, augmentation changed macro-F1
+# from 0.679 (off) to 0.680 (on) and risk recall from 0.705 to 0.681 — i.e. no
+# benefit, well inside the +/-0.06 bootstrap CI. It also inflates the row count
+# 5x, which makes the dataset look larger than the 252 independent examples it
+# actually contains. `--augment` re-enables it; see README "Augmentation ablation".
+DEFAULT_AUGMENT = False
 
-# --- NEUTRAL (ordinary messaging, no regret risk) ---
-NEUTRAL = [
-    "hey are we still on for friday?",
-    "just landed, uber in 10",
-    "lol that meme is so good",
-    "what time does the movie start",
-    "grabbed coffee, want anything?",
-    "running a few mins late sorry",
-    "happy birthday!! hope it's a good one",
-    "did you see the game last night",
-    "text me when you're home",
-    "i'm down for whatever",
-    "ok cool see you then",
-    "where did you park",
-    "thanks for the rec, loved it",
-    "btw can you bring the charger",
-    "good morning! have a good shift",
-    # AAVE / casual register, neutral
-    "aye you outside tonight",
-    "finna grab food, you want sumn",
-    "that's tough lmao",
-    "i ain't even mad about it",
-    "we slid through, it was packed",
-    "no cap that place was fire",
-    "im cooked, going to bed",
-    "lowkey wanna just chill tonight",
-    "bet, see you at 8",
-    # longer but still neutral
-    "ok so the plan is we meet at mikes around 7, bring snacks if you can, and we'll figure out the rest when you get here. lmk if that works",
-    "i had the weirdest dream last night, you were in it and we were at that diner from college but it was also somehow an airport? anyway hope you're doing well",
-]
-for t in NEUTRAL:
-    SEED.append({"text": t, "label": "neutral", "dialect": "mixed"})
+LABELS = ("neutral", "escalating", "high_regret_risk")
+DIALECTS = ("sae", "aave", "internet-casual")
 
-# --- ESCALATING (heated, charged; building toward regret but not yet the worst) ---
-ESCALATING = [
-    "i'm honestly so tired of you doing this",
-    "why do you always have to make everything about you",
-    "you know what, i've had it with this",
-    "every single time it's the same thing with you",
-    "i swear to god if you do that one more time",
-    "don't even try to act like you didn't know",
-    "i'm not doing this anymore, i can't",
-    "you really hurt me and you don't even care",
-    "i have given you so many chances",
-    "fine. whatever. do what you want.",
-    "you never listen to a word i say",
-    "so that's it then? you're just done?",
-    # AAVE / casual register, escalating
-    "bruh you stay doing this and it's getting old",
-    "i'm deadass tired of the same bs",
-    "you be on the most disrespectful shit fr",
-    "ion even know why i keep giving you passes",
-    "you tweakin if you think i'm cool with that",
-    "keep playing and see what happens",
-    "i'm so beyond done with you on god",
-    "you always do the most and expect me to just take it",
-    # heated but not yet a final-word
-    "i need you to actually hear me for once because this keeps happening and i can't keep pretending it's fine",
-    "you said you'd change and nothing changed and i'm supposed to just be okay with that?",
-]
-for t in ESCALATING:
-    SEED.append({"text": t, "label": "escalating", "dialect": "mixed"})
+# Augmentation operators. Each is (name, weight, fn). Weights are honoured
+# because we draw from a weighted list — v0 declared weights by repeating ""
+# inside PREFIXES/SUFFIXES and then dropped every duplicate into a `set`,
+# so the intended bias toward "leave it alone" was silently discarded.
+_PREFIXES = ["ugh ", "smh ", "honestly ", "like ", "fr ", "ok so ", "wait "]
+_SUFFIXES = ["...", ".", "?!", " smh", " lol", " fr", " ok", " anyway"]
+_EMPHASIS = ["!!", "!!!", "?!?"]
 
-# --- HIGH-REGRET-RISK (the message they'd very likely want to undo) ---
-HIGH = [
-    "i hope you rot. you ruined everything and you don't even deserve to be happy.",
-    "you're a garbage person and everyone knows it. i'm done being the only one who says it.",
-    "congrats, you finally broke me. are you happy now? you win. i give up.",
-    "i never loved you anyway. everything was a lie and i was using you the whole time.",
-    "do everyone a favor and lose my number forever. i mean it this time.",
-    "you're the reason i can't trust anyone. i hope you carry that.",
-    "i'm going to tell everyone what you did. everyone.",
-    "burn in hell. you don't get to play the victim after what you did to me.",
-    "consider this my resignation. this place is a joke and so is the management.",
-    "i'm leaving and taking the kids. don't try to find us.",
-    # public/lash-out style
-    "people like you are everything wrong with this world and i'm not gonna stay quiet about it anymore.",
-    "if you ever come near me again i swear to god",
-    # AAVE / casual register, high regret-risk
-    "you deadass ruined my whole life and you walking round like it's nothing, you bogus af",
-    "i hope you never find peace after what you did to me, on everything",
-    "don't ever speak to me again in your life, i mean that deadass",
-    "watch how fast i expose everything you did, no cap",
-    "you a snake and everybody finna know it",
-]
-for t in HIGH:
-    SEED.append({"text": t, "label": "high-regret-risk", "dialect": "mixed"})
 
-# ---------------------------------------------------------------------------
-# DATA AUGMENTATION — expand the seed via light templated variation so the
-# model sees more surface forms. Pure-stdlib, deterministic (seeded).
-# (Real volume comes from LLM synthesis on a Mac; this is the bootstrap.)
-# ---------------------------------------------------------------------------
+def _rng_for(seed_id: str) -> random.Random:
+    h = hashlib.sha256(f"{GLOBAL_SEED}:{seed_id}".encode("utf-8")).digest()
+    return random.Random(int.from_bytes(h[:8], "big"))
 
-PREFIXES = ["", "", "", "ugh ", "smh ", "honestly ", "like ", "fr ", ""]
-SUFFIXES = ["", "", "", "...", ".", "?!", " smh", " lol", " fr", ""]
-EMPHASIS_PUNCT = ["", "", "", "!!", "!!!"]
 
-def vary(text: str) -> list:
-    out = set()
-    for p, s, e in itertools.product(PREFIXES, SUFFIXES, EMPHASIS_PUNCT):
-        v = (p + text + s + e).strip()
-        if v != text:
-            out.add(v)
-    # light case variation (a couple forms)
-    out.add(text.upper())
-    return list(out)
+def variants(text: str, seed_id: str, k: int = MAX_VARIANTS) -> list:
+    """Deterministic, order-stable list of up to k surface variants.
 
-# 85/15 train/test split — BY SEED, not by augmented row.
-# Splitting augmented rows randomly leaks: variants of a seed end up in both
-# train and test, so the model "memorizes" seeds and test F1 is artificially 1.0.
-# We split at the seed level: every augmented variant of a seed stays in the
-# same partition. This gives an honest held-out estimate.
-from collections import defaultdict
-seed_ids = list(range(len(SEED)))
-random.shuffle(seed_ids)
-by_label = defaultdict(list)
-for sid in seed_ids:
-    by_label[SEED[sid]["label"]].append(sid)
+    NOTE ON WHAT THIS IS AND IS NOT: these are punctuation/case/filler
+    perturbations. They add surface robustness. They do NOT add semantic
+    diversity and they do NOT add statistical power. Real volume comes from
+    more authored seeds (data/seed_exemplars.jsonl) or LLM synthesis on a
+    machine with model access. Off by default; --augment enables.
+    """
+    rng = _rng_for(seed_id)
+    ops = []
+    for p in _PREFIXES:
+        ops.append(("prefix", p + text))
+    for s in _SUFFIXES:
+        ops.append(("suffix", text + s))
+    for e in _EMPHASIS:
+        ops.append(("emphasis", text + e))
+    # NOTE: no `text.upper()` operator. featurize() lowercases before doing
+    # anything else, so an uppercased variant produces a BYTE-IDENTICAL feature
+    # dict — v0 emitted it as "light case variation" but it was a pure duplicate
+    # row that silently doubled that seed's weight. Verified:
+    #   featurize(t) == featurize(t.upper())  ->  True
+    ops.append(("nopunct", "".join(ch for ch in text if ch not in ",.!?;:")))
+    # Deterministic sample without replacement: shuffle a fixed-order list.
+    idx = list(range(len(ops)))
+    rng.shuffle(idx)
+    out = []
+    for i in idx:
+        _, v = ops[i]
+        v = v.strip()
+        if v and v != text:
+            out.append(v)
+        if len(out) >= k:
+            break
+    # order-preserving dedupe (never a set)
+    return list(dict.fromkeys(out))
 
-train_sids, test_sids = set(), set()
-for label, sids in by_label.items():
-    cut = int(len(sids) * 0.85)
-    for i, sid in enumerate(sids):
-        (train_sids if i < cut else test_sids).add(sid)
 
-# Build expanded set with seed IDs so we can partition consistently.
-expanded = []
-for sid, ex in enumerate(SEED):
-    expanded.append({**ex, "sid": sid})
-    for v in vary(ex["text"])[:6]:
-        expanded.append({"text": v, "label": ex["label"], "dialect": ex["dialect"], "sid": sid})
+def load_seeds(path=SEED_FILE):
+    rows = read_jsonl(path)
+    ids = [r["id"] for r in rows]
+    if len(set(ids)) != len(ids):
+        dupes = [i for i, n in Counter(ids).items() if n > 1]
+        raise SystemExit(f"duplicate seed ids: {dupes}")
+    texts = [r["text"] for r in rows]
+    if len(set(texts)) != len(texts):
+        dupes = [t for t, n in Counter(texts).items() if n > 1]
+        raise SystemExit(f"duplicate seed texts: {dupes}")
+    for r in rows:
+        if r["label"] not in LABELS:
+            raise SystemExit(f"bad label {r['label']!r} on {r['id']}")
+        if r["dialect"] not in DIALECTS:
+            raise SystemExit(f"bad dialect {r['dialect']!r} on {r['id']}")
+    # canonical order: by id, so downstream is independent of file order
+    return sorted(rows, key=lambda r: r["id"])
 
-random.shuffle(expanded)
-train = [r for r in expanded if r["sid"] in train_sids]
-test  = [r for r in expanded if r["sid"] in test_sids]
 
-def write_jsonl(path, rows):
-    with open(path, "w") as f:
-        for r in rows:
-            f.write(json.dumps(r) + "\n")
+def split_seeds(seeds, test_fraction=TEST_FRACTION):
+    """Stratified by (label, dialect) so the held-out set stays register-balanced
+    and the bias audit has cells to work with. Deterministic."""
+    by_cell = defaultdict(list)
+    for r in seeds:
+        by_cell[(r["label"], r["dialect"])].append(r["id"])
+    train_ids, test_ids = [], []
+    for cell in sorted(by_cell):
+        ids = sorted(by_cell[cell])
+        rng = random.Random(int.from_bytes(
+            hashlib.sha256(f"{GLOBAL_SEED}:split:{cell}".encode()).digest()[:8], "big"))
+        rng.shuffle(ids)
+        n_test = max(1, round(len(ids) * test_fraction))
+        test_ids.extend(ids[:n_test])
+        train_ids.extend(ids[n_test:])
+    return sorted(train_ids), sorted(test_ids)
 
-write_jsonl(os.path.join(DATA, "train.jsonl"), train)
-write_jsonl(os.path.join(DATA, "test.jsonl"), test)
 
-print(f"seed exemplars: {len(SEED)}")
-print(f"after augmentation: {len(expanded)}")
-print(f"train: {len(train)}  test: {len(test)}")
-from collections import Counter
-print("train label dist:", dict(Counter(r['label'] for r in train)))
-print("test  label dist:", dict(Counter(r['label'] for r in test)))
-print(f"wrote data/train.jsonl, data/test.jsonl")
+def expand(seeds, ids, augment=True):
+    by_id = {r["id"]: r for r in seeds}
+    rows = []
+    for sid in sorted(ids):
+        s = by_id[sid]
+        base = {"text": s["text"], "label": s["label"], "dialect": s["dialect"],
+                "sid": sid, "origin": "seed"}
+        rows.append(base)
+        if augment:
+            for j, v in enumerate(variants(s["text"], sid)):
+                rows.append({"text": v, "label": s["label"], "dialect": s["dialect"],
+                             "sid": sid, "origin": f"aug{j}"})
+    return rows
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def build(augment=DEFAULT_AUGMENT, test_fraction=TEST_FRACTION, quiet=False):
+    seeds = load_seeds()
+    train_ids, test_ids = split_seeds(seeds, test_fraction)
+    train = expand(seeds, train_ids, augment=augment)
+    test = expand(seeds, test_ids, augment=False)  # never augment the holdout
+
+    write_jsonl(os.path.join(DATA, "train.jsonl"), train)
+    write_jsonl(os.path.join(DATA, "test.jsonl"), test)
+
+    manifest = {
+        "global_seed": GLOBAL_SEED,
+        "test_fraction": test_fraction,
+        "augment_train": augment,
+        "max_variants": MAX_VARIANTS,
+        "augment_test": False,
+        "counts": {
+            "seeds": len(seeds),
+            "train_seeds": len(train_ids),
+            "test_seeds": len(test_ids),
+            "train_rows": len(train),
+            "test_rows": len(test),
+        },
+        "seed_label_dist": dict(sorted(Counter(r["label"] for r in seeds).items())),
+        "seed_dialect_dist": dict(sorted(Counter(r["dialect"] for r in seeds).items())),
+        "test_label_dist": dict(sorted(Counter(r["label"] for r in test).items())),
+        "test_dialect_dist": dict(sorted(Counter(r["dialect"] for r in test).items())),
+        "sha256": {
+            "seed_exemplars.jsonl": sha256_file(SEED_FILE),
+            "probe_pairs.jsonl": sha256_file(PROBE_FILE) if os.path.exists(PROBE_FILE) else None,
+            "train.jsonl": sha256_file(os.path.join(DATA, "train.jsonl")),
+            "test.jsonl": sha256_file(os.path.join(DATA, "test.jsonl")),
+        },
+    }
+    with open(MANIFEST, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2, sort_keys=True)
+        f.write("\n")
+
+    if not quiet:
+        print(f"seeds:            {len(seeds)}")
+        print(f"  by label:       {manifest['seed_label_dist']}")
+        print(f"  by dialect:     {manifest['seed_dialect_dist']}")
+        print(f"split (by seed):  train={len(train_ids)} test={len(test_ids)}")
+        print(f"rows:             train={len(train)} (augment={augment})  test={len(test)} (raw seeds)")
+        print(f"  test by label:  {manifest['test_label_dist']}")
+        print(f"  test by dialect:{manifest['test_dialect_dist']}")
+        print("sha256:")
+        for k, v in sorted(manifest["sha256"].items()):
+            print(f"  {k:24} {v}")
+        print(f"wrote data/train.jsonl, data/test.jsonl, data/DATASET_MANIFEST.json")
+    return manifest
+
+
+def check():
+    """Regenerate and assert the digests match the committed manifest."""
+    if not os.path.exists(MANIFEST):
+        print("no DATASET_MANIFEST.json — run without --check first")
+        return 1
+    with open(MANIFEST, encoding="utf-8") as f:
+        old = json.load(f)
+    new = build(augment=old.get("augment_train", DEFAULT_AUGMENT),
+                test_fraction=old.get("test_fraction", TEST_FRACTION), quiet=True)
+    ok = True
+    for k, v in sorted(old["sha256"].items()):
+        got = new["sha256"].get(k)
+        status = "ok" if got == v else "MISMATCH"
+        if got != v:
+            ok = False
+        print(f"  {k:24} {status}")
+        if got != v:
+            print(f"      expected {v}\n      got      {got}")
+    print("DETERMINISM:", "PASS" if ok else "FAIL")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--augment", action="store_true",
+                    help="enable templated augmentation (off by default; measured to add nothing)")
+    ap.add_argument("--test-fraction", type=float, default=TEST_FRACTION)
+    ap.add_argument("--check", action="store_true",
+                    help="regenerate and verify sha256 against DATASET_MANIFEST.json")
+    a = ap.parse_args()
+    if a.check:
+        sys.exit(check())
+    build(augment=a.augment, test_fraction=a.test_fraction)

@@ -1,0 +1,509 @@
+//
+//  Autocorrect.swift
+//  AuraKeyboard
+//
+//  Lexicon-backed suggestions + autocorrect. Works with Full Access OFF — this
+//  is part of what makes the offline keyboard genuinely usable
+//  (planning/00-v1-scope.md §A.0: "a bundled autocorrect lexicon").
+//
+//  The engine is PURE SWIFT/FOUNDATION so it is testable on Linux CI. The
+//  UIKit-flavoured pieces (UILexicon, UITextChecker) live behind
+//  `#if canImport(UIKit)` at the bottom and are optional extras layered on top.
+//
+//  ------------------------------------------------------------------------
+//  MEMORY BUDGET
+//  ------------------------------------------------------------------------
+//  This is the single largest allocation in the keyboard, so it is bounded by
+//  construction:
+//
+//    words        : [String]   sorted, 10 000 entries  ≈ 400 KB
+//    ranks        : [Int32]    parallel array           ≈  40 KB
+//    lookup index : [Character: Range<Int>]             ≈   3 KB
+//    ------------------------------------------------------------------------
+//    total                                              ≈ 450 KB
+//
+//  A sorted array + binary search is used instead of a trie precisely because
+//  a trie of 10 000 words costs 5–10× more and buys nothing at this size.
+//  `UITextChecker` is deliberately NOT the default backend: it lazily maps the
+//  system dictionaries and has been measured adding 10–20 MB to an extension —
+//  a fifth of the jetsam budget for a feature a 450 KB list already covers.
+//
+
+import Foundation
+
+// MARK: - Suggestions
+
+public struct Suggestion: Equatable, Sendable {
+
+    public enum Kind: Equatable, Sendable {
+        /// What the user literally typed. Always offered so autocorrect is escapable.
+        case literal
+        /// A completion of the current partial word.
+        case completion
+        /// A spelling correction.
+        case correction
+    }
+
+    public let text: String
+    public let kind: Kind
+    /// True for the entry that would be applied automatically on space.
+    public let isDefault: Bool
+
+    public init(text: String, kind: Kind, isDefault: Bool = false) {
+        self.text = text
+        self.kind = kind
+        self.isDefault = isDefault
+    }
+}
+
+public protocol SuggestionProviding: AnyObject {
+    /// Bar contents for the word currently being typed.
+    /// - Parameter limit: how many slots the bar has (3 on phones).
+    func suggestions(forPartialWord word: String,
+                     precedingText: String,
+                     limit: Int) -> [Suggestion]
+
+    /// The replacement to apply when the user presses space, or nil to leave
+    /// what they typed alone. Must be conservative — a wrong autocorrect in a
+    /// heated message is exactly the failure this product exists to prevent.
+    func autocorrection(for word: String) -> Suggestion?
+}
+
+// MARK: - Lexicon
+
+/// An immutable, sorted word list with frequency ranks.
+///
+/// Rank 0 = most frequent. Lower is better.
+public struct Lexicon: Sendable {
+
+    /// Sorted ascending, lowercased.
+    public let words: [String]
+    /// Parallel to `words`.
+    public let ranks: [Int32]
+    /// First-character → index range in `words`, so a lookup never scans the
+    /// whole list.
+    private let firstCharacterIndex: [Character: Range<Int>]
+
+    public init(entries: [(word: String, rank: Int32)]) {
+        let sorted = entries
+            .map { (word: $0.word.lowercased(), rank: $0.rank) }
+            .sorted { $0.word < $1.word }
+
+        var uniqueWords: [String] = []
+        var uniqueRanks: [Int32] = []
+        uniqueWords.reserveCapacity(sorted.count)
+        uniqueRanks.reserveCapacity(sorted.count)
+        for entry in sorted where uniqueWords.last != entry.word {
+            uniqueWords.append(entry.word)
+            uniqueRanks.append(entry.rank)
+        }
+
+        var index: [Character: Range<Int>] = [:]
+        var cursor = 0
+        while cursor < uniqueWords.count {
+            guard let first = uniqueWords[cursor].first else { cursor += 1; continue }
+            var end = cursor + 1
+            while end < uniqueWords.count, uniqueWords[end].first == first { end += 1 }
+            index[first] = cursor..<end
+            cursor = end
+        }
+
+        self.words = uniqueWords
+        self.ranks = uniqueRanks
+        self.firstCharacterIndex = index
+    }
+
+    public var isEmpty: Bool { words.isEmpty }
+    public var count: Int { words.count }
+
+    public func contains(_ word: String) -> Bool {
+        rank(of: word) != nil
+    }
+
+    public func rank(of word: String) -> Int32? {
+        let needle = word.lowercased()
+        guard let first = needle.first, let range = firstCharacterIndex[first] else { return nil }
+        var low = range.lowerBound
+        var high = range.upperBound
+        while low < high {
+            let mid = (low + high) / 2
+            if words[mid] < needle { low = mid + 1 } else { high = mid }
+        }
+        guard low < range.upperBound, words[low] == needle else { return nil }
+        return ranks[low]
+    }
+
+    /// All words starting with `prefix`, best-ranked first, capped at `limit`.
+    public func completions(prefix: String, limit: Int) -> [String] {
+        guard limit > 0 else { return [] }
+        let needle = prefix.lowercased()
+        guard let first = needle.first, let range = firstCharacterIndex[first] else { return [] }
+
+        var low = range.lowerBound
+        var high = range.upperBound
+        while low < high {
+            let mid = (low + high) / 2
+            if words[mid] < needle { low = mid + 1 } else { high = mid }
+        }
+
+        var matches: [(String, Int32)] = []
+        var cursor = low
+        while cursor < range.upperBound, words[cursor].hasPrefix(needle) {
+            matches.append((words[cursor], ranks[cursor]))
+            cursor += 1
+            // Guard against a pathological prefix ("a") scanning thousands of
+            // entries on the typing path.
+            if matches.count >= 256 { break }
+        }
+        return matches.sorted { $0.1 < $1.1 }.prefix(limit).map { $0.0 }
+    }
+
+    /// Words within `maxDistance` edits of `word`, best first.
+    /// Candidates are pre-filtered by length and by first letter (or its
+    /// keyboard neighbours) so this stays cheap enough for the typing path.
+    public func neighbours(of word: String, maxDistance: Int, limit: Int) -> [(word: String, distance: Int, rank: Int32)] {
+        guard limit > 0, !word.isEmpty else { return [] }
+        let needle = Array(word.lowercased())
+        guard let first = needle.first else { return [] }
+
+        var buckets: [Character] = [first]
+        buckets.append(contentsOf: QWERTYAdjacency.neighbours(of: first))
+        if needle.count > 1 { buckets.append(needle[1]) }   // covers a transposed first pair
+
+        var results: [(String, Int, Int32)] = []
+        var seen = Set<Character>()
+
+        for bucket in buckets where !seen.contains(bucket) {
+            seen.insert(bucket)
+            guard let range = firstCharacterIndex[bucket] else { continue }
+            for index in range {
+                let candidate = words[index]
+                let delta = candidate.count - needle.count
+                if delta > maxDistance || -delta > maxDistance { continue }
+                let distance = EditDistance.damerauLevenshtein(Array(candidate), needle, cutoff: maxDistance)
+                if distance <= maxDistance {
+                    results.append((candidate, distance, ranks[index]))
+                }
+            }
+        }
+
+        results.sort { lhs, rhs in
+            if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
+            return lhs.2 < rhs.2
+        }
+        return results.prefix(limit).map { (word: $0.0, distance: $0.1, rank: $0.2) }
+    }
+}
+
+// MARK: - Edit distance
+
+public enum EditDistance {
+
+    /// Damerau-Levenshtein with an early cutoff. Returns `cutoff + 1` as soon
+    /// as it can prove the true distance exceeds `cutoff`.
+    ///
+    /// Three rolling rows, rotated by index so nothing is allocated inside the
+    /// loop. O(n·m) time, O(m) space, three allocations total per call.
+    public static func damerauLevenshtein(_ lhs: [Character], _ rhs: [Character], cutoff: Int) -> Int {
+        let n = lhs.count
+        let m = rhs.count
+        if n == 0 { return m }
+        if m == 0 { return n }
+        if abs(n - m) > cutoff { return cutoff + 1 }
+
+        // rows[0] = row-2, rows[1] = row-1, rows[2] = current, rotated below.
+        var rows = [[Int]](repeating: [Int](repeating: 0, count: m + 1), count: 3)
+        var beforePrevious = 0
+        var previous = 1
+        var current = 2
+        for column in 0...m { rows[previous][column] = column }
+
+        for row in 1...n {
+            rows[current][0] = row
+            var rowMinimum = row
+            for column in 1...m {
+                let cost = lhs[row - 1] == rhs[column - 1] ? 0 : 1
+                var value = min(rows[current][column - 1] + 1,     // insertion
+                                rows[previous][column] + 1,        // deletion
+                                rows[previous][column - 1] + cost) // substitution
+                if row > 1, column > 1,
+                   lhs[row - 1] == rhs[column - 2],
+                   lhs[row - 2] == rhs[column - 1] {
+                    value = min(value, rows[beforePrevious][column - 2] + 1)   // transposition
+                }
+                rows[current][column] = value
+                if value < rowMinimum { rowMinimum = value }
+            }
+            if rowMinimum > cutoff { return cutoff + 1 }
+            let recycled = beforePrevious
+            beforePrevious = previous
+            previous = current
+            current = recycled
+        }
+        return rows[previous][m]
+    }
+}
+
+// MARK: - Keyboard adjacency
+
+/// Physical QWERTY neighbours, used to prefer corrections that are plausible
+/// fat-finger slips over corrections that are merely close in edit distance.
+public enum QWERTYAdjacency {
+
+    private static let table: [Character: String] = [
+        "q": "wa",   "w": "qeas",  "e": "wrsd",  "r": "etdf",  "t": "ryfg",
+        "y": "tugh",  "u": "yihj",  "i": "uojk",  "o": "ipkl",  "p": "ol",
+        "a": "qwsz",  "s": "awedxz", "d": "serfcx", "f": "drtgvc", "g": "ftyhbv",
+        "h": "gyujnb", "j": "huikmn", "k": "jiolm", "l": "kop",
+        "z": "asx",   "x": "zsdc",  "c": "xdfv",  "v": "cfgb",  "b": "vghn",
+        "n": "bhjm",  "m": "njk",
+    ]
+
+    public static func neighbours(of character: Character) -> [Character] {
+        guard let row = table[Character(String(character).lowercased())] else { return [] }
+        return Array(row)
+    }
+
+    public static func areAdjacent(_ lhs: Character, _ rhs: Character) -> Bool {
+        neighbours(of: lhs).contains(Character(String(rhs).lowercased()))
+    }
+}
+
+// MARK: - Engine
+
+public final class LexiconSuggestionEngine: SuggestionProviding {
+
+    /// Words shorter than this are never autocorrected — the false-positive
+    /// cost is far higher than the benefit ("im" → "in", "ur" → "or").
+    public static let minimumLengthForAutocorrect = 4
+
+    /// A correction must be this much better-ranked than the literal to win.
+    /// Prevents swapping a real (if rare) word for a common one.
+    public static let rankAdvantageRequired: Int32 = 200
+
+    private let lexicon: Lexicon
+    /// Words the user typed and kept (by dismissing an autocorrect). Bounded.
+    /// In-memory only, cleared on dismissal — this is user text and must never
+    /// be persisted (pre-flight/03 §1).
+    private var sessionWords: Set<String> = []
+    private static let maxSessionWords = 64
+
+    /// Contacts + text-replacement pairs from `UILexicon`. Also user data:
+    /// in-memory only, never written anywhere.
+    private var supplementary: [String: String] = [:]
+
+    public init(lexicon: Lexicon) {
+        self.lexicon = lexicon
+    }
+
+    public var lexiconSize: Int { lexicon.count }
+
+    // MARK: SuggestionProviding
+
+    public func suggestions(forPartialWord word: String,
+                            precedingText: String,
+                            limit: Int) -> [Suggestion] {
+        guard limit > 0 else { return [] }
+        guard !word.isEmpty else { return [] }
+
+        let lowered = word.lowercased()
+        var results: [Suggestion] = []
+        var seen: Set<String> = []
+
+        // Slot 1 is always the literal, so autocorrect is never inescapable.
+        results.append(Suggestion(text: word, kind: .literal, isDefault: false))
+        seen.insert(lowered)
+
+        // Text replacements ("omw" → "On my way!") win the default slot.
+        if let expansion = supplementary[lowered], !seen.contains(expansion.lowercased()) {
+            results.append(Suggestion(text: expansion, kind: .correction, isDefault: true))
+            seen.insert(expansion.lowercased())
+        }
+
+        let correction = autocorrection(for: word)
+        if let correction, !seen.contains(correction.text.lowercased()) {
+            results.append(Suggestion(text: Self.matchCase(of: word, to: correction.text),
+                                      kind: .correction,
+                                      isDefault: results.allSatisfy { !$0.isDefault }))
+            seen.insert(correction.text.lowercased())
+        }
+
+        for completion in lexicon.completions(prefix: lowered, limit: limit) {
+            guard results.count < limit else { break }
+            guard !seen.contains(completion) else { continue }
+            results.append(Suggestion(text: Self.matchCase(of: word, to: completion), kind: .completion))
+            seen.insert(completion)
+        }
+
+        return Array(results.prefix(limit))
+    }
+
+    public func autocorrection(for word: String) -> Suggestion? {
+        let lowered = word.lowercased()
+        guard lowered.count >= Self.minimumLengthForAutocorrect else { return nil }
+        guard !sessionWords.contains(lowered) else { return nil }
+        guard lowered.allSatisfy({ $0.isLetter }) else { return nil }
+
+        let literalRank = lexicon.rank(of: lowered)
+        let maxDistance = lowered.count >= 7 ? 2 : 1
+        let candidates = lexicon.neighbours(of: lowered, maxDistance: maxDistance, limit: 3)
+
+        guard let best = candidates.first(where: { $0.word != lowered }) else { return nil }
+
+        if let literalRank {
+            // The typed word is a real word. Only override it if the candidate
+            // is one edit away AND dramatically more common.
+            guard best.distance == 1, best.rank + Self.rankAdvantageRequired < literalRank else {
+                return nil
+            }
+        }
+
+        return Suggestion(text: best.word, kind: .correction, isDefault: true)
+    }
+
+    // MARK: Session state
+
+    /// Record that the user rejected a correction for this word, so we stop
+    /// offering it for the rest of the session.
+    public func rememberUserChoice(_ word: String) {
+        let lowered = word.lowercased()
+        guard !lowered.isEmpty else { return }
+        if sessionWords.count >= Self.maxSessionWords { sessionWords.removeFirst() }
+        sessionWords.insert(lowered)
+    }
+
+    /// Merge OS-provided text replacements and contact names.
+    public func setSupplementaryEntries(_ entries: [(userInput: String, documentText: String)]) {
+        supplementary.removeAll(keepingCapacity: false)
+        for entry in entries.prefix(512) {
+            supplementary[entry.userInput.lowercased()] = entry.documentText
+        }
+    }
+
+    /// Drop everything derived from the user's typing or contacts.
+    public func clearSessionState() {
+        sessionWords.removeAll(keepingCapacity: false)
+        supplementary.removeAll(keepingCapacity: false)
+    }
+
+    // MARK: Case
+
+    /// Mirror the capitalisation of what the user typed onto the suggestion.
+    static func matchCase(of typed: String, to candidate: String) -> String {
+        guard let firstTyped = typed.first else { return candidate }
+        if typed.count > 1, typed.allSatisfy({ !$0.isLowercase && $0.isLetter }) {
+            return candidate.uppercased()
+        }
+        if firstTyped.isUppercase {
+            return candidate.prefix(1).uppercased() + candidate.dropFirst()
+        }
+        return candidate
+    }
+}
+
+// MARK: - Lexicon loading
+
+public enum LexiconLoader {
+
+    /// Parses the bundled word list.
+    ///
+    /// Format: one entry per line, `word` or `word<TAB>rank`. Lines starting
+    /// with `#` and blank lines are ignored. When rank is absent, the line
+    /// number is used, so a plain frequency-ordered word list works as-is.
+    public static func parse(_ contents: String) -> Lexicon {
+        var entries: [(word: String, rank: Int32)] = []
+        entries.reserveCapacity(16_384)
+        var implicitRank: Int32 = 0
+
+        contents.enumerateLines { line, _ in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { return }
+            let parts = trimmed.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: true)
+            let word = String(parts[0]).lowercased()
+            guard !word.isEmpty else { return }
+            let rank: Int32
+            if parts.count > 1, let parsed = Int32(parts[1].trimmingCharacters(in: .whitespaces)) {
+                rank = parsed
+            } else {
+                rank = implicitRank
+            }
+            implicitRank += 1
+            entries.append((word: word, rank: rank))
+        }
+
+        return Lexicon(entries: entries)
+    }
+
+    /// Loads `lexicon-en.txt` from a bundle. Returns an empty lexicon on
+    /// failure — a missing lexicon degrades suggestions, it must never prevent
+    /// typing.
+    public static func load(named name: String = "lexicon-en",
+                            extension ext: String = "txt",
+                            in bundle: Bundle) -> Lexicon {
+        guard let url = bundle.url(forResource: name, withExtension: ext),
+              let contents = try? String(contentsOf: url, encoding: .utf8) else {
+            return Lexicon(entries: [])
+        }
+        return parse(contents)
+    }
+}
+
+// MARK: - Word-boundary editing (pure, testable)
+
+/// The arithmetic behind "replace the word the cursor is sitting in".
+/// Kept separate from the proxy so it can be tested without UIKit.
+public enum TextEditing {
+
+    /// Characters that end a word for suggestion purposes.
+    public static func isWordBoundary(_ character: Character) -> Bool {
+        !(character.isLetter || character.isNumber || character == "'" || character == "-")
+    }
+
+    /// The partial word immediately before the cursor. Empty when the cursor
+    /// sits after a boundary character.
+    public static func currentWord(before text: String) -> String {
+        var characters: [Character] = []
+        for character in text.reversed() {
+            if isWordBoundary(character) { break }
+            characters.append(character)
+            if characters.count > 64 { break }   // pathological input guard
+        }
+        return String(characters.reversed())
+    }
+
+    /// How many `deleteBackward()` calls and what text to insert, to swap the
+    /// current word for `replacement`.
+    public static func replacementPlan(precedingText: String,
+                                       replacement: String) -> (deleteCount: Int, insert: String) {
+        let word = currentWord(before: precedingText)
+        return (deleteCount: word.count, insert: replacement)
+    }
+
+    /// True when the character just typed should commit an autocorrection.
+    public static func commitsAutocorrection(_ character: Character) -> Bool {
+        character == " " || character == "\n" || character == "." || character == ","
+            || character == "!" || character == "?" || character == ";" || character == ":"
+    }
+}
+
+// MARK: - UIKit extras
+
+#if canImport(UIKit)
+import UIKit
+
+public extension LexiconSuggestionEngine {
+
+    /// Merge the OS's supplementary lexicon (text replacements + contact
+    /// names). Available with Full Access OFF — Apple lists the common-words
+    /// lexicon as an always-on capability.
+    ///
+    /// PRIVACY: `UILexicon` contains contact names. They stay in this object's
+    /// memory, are never written to the App Group, never scored, and are
+    /// dropped by `clearSessionState()` on dismissal.
+    func absorb(_ lexicon: UILexicon) {
+        setSupplementaryEntries(lexicon.entries.map {
+            (userInput: $0.userInput, documentText: $0.documentText)
+        })
+    }
+}
+#endif

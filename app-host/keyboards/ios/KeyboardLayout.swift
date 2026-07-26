@@ -1,0 +1,568 @@
+//
+//  KeyboardLayout.swift
+//  AuraKeyboard
+//
+//  The QWERTY layout *model* and the layout *solver*.
+//
+//  PURE SWIFT — no UIKit, no CoreGraphics. Geometry uses `LayoutRect` (plain
+//  Doubles) instead of CGRect so the solver can be unit-tested on Linux CI.
+//  `KeyboardView` converts LayoutRect → CGRect at the view boundary.
+//
+//  Sizing is driven entirely by the container's width and the device idiom —
+//  there are no hardcoded frames. The only hardcoded numbers are the *base
+//  metrics* (row height, spacing) which are scaled against a reference width.
+//
+//  Memory: one KeyboardLayout for the visible page is ~3 KB of value types
+//  (33–36 KeySpecs, each holding two short Strings). Layouts are rebuilt on
+//  page/shift change and discarded; they are never cached per page.
+//
+
+// MARK: - Actions
+
+public enum KeyAction: Equatable, Sendable {
+    /// Insert literal text. Case is already resolved by the layout provider.
+    case insert(String)
+    case space
+    case backspace
+    case newline
+    case shift
+    case switchPage(KeyboardPage)
+    /// Globe. Tap advances; long-press shows the input-mode list.
+    case nextInputMode
+    case dismissKeyboard
+}
+
+public extension KeyAction {
+    /// Character-ish keys fire on touch-*down* (matching the system keyboard,
+    /// which is what makes it feel fast). Mode/destructive keys fire on
+    /// touch-*up* so a mistaken press can be slid off and cancelled.
+    var firesOnTouchDown: Bool {
+        switch self {
+        case .insert, .space, .backspace: return true
+        case .newline, .shift, .switchPage, .nextInputMode, .dismissKeyboard: return false
+        }
+    }
+
+    /// Only backspace auto-repeats while held.
+    var repeatsWhenHeld: Bool {
+        if case .backspace = self { return true }
+        return false
+    }
+}
+
+// MARK: - Key appearance
+
+public enum KeyStyle: Equatable, Sendable {
+    /// Light key: letters, digits, punctuation.
+    case primary
+    /// Dark key: shift, backspace, page switch, globe.
+    case secondary
+    /// Tinted key: return, when the field asks for Send/Go/Search.
+    case accent
+}
+
+/// SF Symbol names used by the keyboard. Kept as an enum so the pure layer
+/// never touches UIImage.
+public enum KeySymbol: String, Equatable, Sendable {
+    case shift             = "shift"
+    case shiftFilled       = "shift.fill"
+    case capsLock          = "capslock.fill"
+    case backspace         = "delete.left"
+    case globe             = "globe"
+    case returnKey         = "return"
+    case dismissKeyboard   = "keyboard.chevron.compact.down"
+}
+
+public enum KeyLabelContent: Equatable, Sendable {
+    case text(String)
+    case symbol(KeySymbol)
+}
+
+// MARK: - Key spec
+
+public struct KeySpec: Equatable, Sendable {
+    /// Stable identity used for view reuse across shift toggles.
+    public let id: String
+    public let action: KeyAction
+    public let label: KeyLabelContent
+    /// Width in "key units". A standard letter is 1.0.
+    public let weight: Double
+    public let style: KeyStyle
+    /// VoiceOver label. Never nil — every key is announced.
+    public let accessibilityLabel: String
+    /// VoiceOver hint, for keys whose effect is not obvious from the label.
+    public let accessibilityHint: String?
+    /// True when the label should render at the smaller "word key" size
+    /// (`123`, `#+=`, `return`, `space`) rather than the large glyph size.
+    public let usesCompactLabel: Bool
+
+    public init(id: String,
+                action: KeyAction,
+                label: KeyLabelContent,
+                weight: Double = 1.0,
+                style: KeyStyle = .primary,
+                accessibilityLabel: String,
+                accessibilityHint: String? = nil,
+                usesCompactLabel: Bool = false) {
+        self.id = id
+        self.action = action
+        self.label = label
+        self.weight = weight
+        self.style = style
+        self.accessibilityLabel = accessibilityLabel
+        self.accessibilityHint = accessibilityHint
+        self.usesCompactLabel = usesCompactLabel
+    }
+}
+
+// MARK: - Rows / layout
+
+public struct KeyboardRow: Equatable, Sendable {
+    /// Empty space (in key units) before the first key. QWERTY's home row uses 0.5.
+    public let leadingPadWeight: Double
+    public let trailingPadWeight: Double
+    public let keys: [KeySpec]
+
+    public init(leadingPadWeight: Double = 0, trailingPadWeight: Double = 0, keys: [KeySpec]) {
+        self.leadingPadWeight = leadingPadWeight
+        self.trailingPadWeight = trailingPadWeight
+        self.keys = keys
+    }
+}
+
+public struct KeyboardLayout: Equatable, Sendable {
+    public let page: KeyboardPage
+    public let rows: [KeyboardRow]
+
+    public init(page: KeyboardPage, rows: [KeyboardRow]) {
+        self.page = page
+        self.rows = rows
+    }
+
+    /// Two layouts with the same signature can reuse the same KeyView objects;
+    /// only each view's spec needs re-applying. This is what makes a shift
+    /// toggle allocation-free.
+    public var structureSignature: [Int] { rows.map { $0.keys.count } }
+}
+
+// MARK: - Layout provider
+
+public enum KeyboardLayoutProvider {
+
+    /// Everything the layout needs to know about the host text field and device.
+    public struct Context: Equatable, Sendable {
+        /// `UIInputViewController.needsInputModeSwitchKey`. When false the globe
+        /// key is omitted and space grows to fill the gap.
+        public var needsInputModeSwitchKey: Bool
+        /// Localised title for the return key, derived from `returnKeyType`.
+        public var returnKeyTitle: String
+        /// True when the return key should be tinted (Send / Go / Search / Done).
+        public var returnKeyIsAccent: Bool
+        /// iPad shows an explicit "hide keyboard" key.
+        public var showsDismissKey: Bool
+        /// Adds `@` and `.` to the bottom row for email fields.
+        public var isEmailField: Bool
+        /// Adds `.` `/` `.com` affordances for URL fields (we use `.` + `/`).
+        public var isURLField: Bool
+
+        public init(needsInputModeSwitchKey: Bool = true,
+                    returnKeyTitle: String = "return",
+                    returnKeyIsAccent: Bool = false,
+                    showsDismissKey: Bool = false,
+                    isEmailField: Bool = false,
+                    isURLField: Bool = false) {
+            self.needsInputModeSwitchKey = needsInputModeSwitchKey
+            self.returnKeyTitle = returnKeyTitle
+            self.returnKeyIsAccent = returnKeyIsAccent
+            self.showsDismissKey = showsDismissKey
+            self.isEmailField = isEmailField
+            self.isURLField = isURLField
+        }
+    }
+
+    // Row content. Each string is one row of the page.
+    private static let lettersRow0 = "qwertyuiop"
+    private static let lettersRow1 = "asdfghjkl"
+    private static let lettersRow2 = "zxcvbnm"
+
+    private static let numbersRow0 = "1234567890"
+    private static let numbersRow1 = "-/:;()$&@\""
+    private static let punctuationRow = ".,?!'"
+
+    private static let symbolsRow0 = "[]{}#%^*+="
+    private static let symbolsRow1 = "_\\|~<>€£¥•"
+
+    public static func layout(for mode: KeyboardMode, context: Context) -> KeyboardLayout {
+        switch mode.page {
+        case .letters: return lettersLayout(shift: mode.shift, context: context)
+        case .numbers: return numbersLayout(context: context)
+        case .symbols: return symbolsLayout(context: context)
+        }
+    }
+
+    // MARK: Letters
+
+    private static func lettersLayout(shift: ShiftState, context: Context) -> KeyboardLayout {
+        let upper = shift.producesUppercase
+
+        let row0 = KeyboardRow(keys: characterKeys(lettersRow0, page: "L", row: 0, uppercase: upper))
+        let row1 = KeyboardRow(leadingPadWeight: 0.5,
+                               trailingPadWeight: 0.5,
+                               keys: characterKeys(lettersRow1, page: "L", row: 1, uppercase: upper))
+
+        var row2Keys: [KeySpec] = [shiftKey(shift)]
+        row2Keys.append(contentsOf: characterKeys(lettersRow2, page: "L", row: 2, uppercase: upper))
+        row2Keys.append(backspaceKey())
+        let row2 = KeyboardRow(keys: row2Keys)
+
+        return KeyboardLayout(page: .letters,
+                              rows: [row0, row1, row2, bottomRow(pageSwitchTo: .numbers, context: context)])
+    }
+
+    // MARK: Numbers / symbols
+
+    private static func numbersLayout(context: Context) -> KeyboardLayout {
+        let row0 = KeyboardRow(keys: characterKeys(numbersRow0, page: "N", row: 0, uppercase: false))
+        let row1 = KeyboardRow(keys: characterKeys(numbersRow1, page: "N", row: 1, uppercase: false))
+        let row2 = punctuationRowLayout(pageSwitchTo: .symbols, pageTag: "N")
+        return KeyboardLayout(page: .numbers,
+                              rows: [row0, row1, row2, bottomRow(pageSwitchTo: .letters, context: context)])
+    }
+
+    private static func symbolsLayout(context: Context) -> KeyboardLayout {
+        let row0 = KeyboardRow(keys: characterKeys(symbolsRow0, page: "S", row: 0, uppercase: false))
+        let row1 = KeyboardRow(keys: characterKeys(symbolsRow1, page: "S", row: 1, uppercase: false))
+        let row2 = punctuationRowLayout(pageSwitchTo: .numbers, pageTag: "S")
+        return KeyboardLayout(page: .symbols,
+                              rows: [row0, row1, row2, bottomRow(pageSwitchTo: .letters, context: context)])
+    }
+
+    /// `[#+= or 123]  .  ,  ?  !  '  [⌫]` — padded so it lines up under the
+    /// 10-key rows above it.
+    private static func punctuationRowLayout(pageSwitchTo target: KeyboardPage,
+                                             pageTag: String) -> KeyboardRow {
+        var keys: [KeySpec] = [pageSwitchKey(to: target, id: "\(pageTag)-2-0")]
+        keys.append(contentsOf: characterKeys(punctuationRow, page: pageTag, row: 2, uppercase: false, indexOffset: 1))
+        keys.append(backspaceKey(id: "\(pageTag)-2-\(punctuationRow.count + 1)"))
+        return KeyboardRow(leadingPadWeight: 1.0, trailingPadWeight: 1.0, keys: keys)
+    }
+
+    // MARK: Bottom row
+
+    private static func bottomRow(pageSwitchTo target: KeyboardPage, context: Context) -> KeyboardRow {
+        var keys: [KeySpec] = [pageSwitchKey(to: target, id: "B-0")]
+
+        if context.needsInputModeSwitchKey {
+            keys.append(KeySpec(id: "B-globe",
+                                action: .nextInputMode,
+                                label: .symbol(.globe),
+                                weight: 1.0,
+                                style: .secondary,
+                                accessibilityLabel: "Next keyboard",
+                                accessibilityHint: "Double tap to switch keyboards. Touch and hold to choose one."))
+        }
+
+        if context.isEmailField {
+            keys.append(KeySpec(id: "B-at", action: .insert("@"), label: .text("@"),
+                                weight: 1.0, style: .primary, accessibilityLabel: "At sign"))
+        }
+        if context.isURLField {
+            keys.append(KeySpec(id: "B-slash", action: .insert("/"), label: .text("/"),
+                                weight: 1.0, style: .primary, accessibilityLabel: "Slash"))
+        }
+
+        keys.append(KeySpec(id: "B-space",
+                            action: .space,
+                            label: .text("space"),
+                            weight: spaceWeight(context: context),
+                            style: .primary,
+                            accessibilityLabel: "Space",
+                            usesCompactLabel: true))
+
+        if context.isEmailField || context.isURLField {
+            keys.append(KeySpec(id: "B-dot", action: .insert("."), label: .text("."),
+                                weight: 1.0, style: .primary, accessibilityLabel: "Period"))
+        }
+
+        keys.append(KeySpec(id: "B-return",
+                            action: .newline,
+                            label: .text(context.returnKeyTitle),
+                            weight: 2.0,
+                            style: context.returnKeyIsAccent ? .accent : .secondary,
+                            accessibilityLabel: context.returnKeyTitle,
+                            usesCompactLabel: true))
+
+        if context.showsDismissKey {
+            keys.append(KeySpec(id: "B-dismiss",
+                                action: .dismissKeyboard,
+                                label: .symbol(.dismissKeyboard),
+                                weight: 1.25,
+                                style: .secondary,
+                                accessibilityLabel: "Hide keyboard"))
+        }
+
+        return KeyboardRow(keys: keys)
+    }
+
+    /// Space soaks up whatever is left of the row's 10 key-units.
+    static func spaceWeight(context: Context) -> Double {
+        var used = 1.25            // page switch
+        if context.needsInputModeSwitchKey { used += 1.0 }
+        if context.isEmailField { used += 1.0 }
+        if context.isURLField { used += 1.0 }
+        used += 2.0                // return
+        if context.isEmailField || context.isURLField { used += 1.0 }   // trailing "."
+        if context.showsDismissKey { used += 1.25 }
+        return max(2.0, 10.0 - used)
+    }
+
+    // MARK: Key factories
+
+    private static func characterKeys(_ characters: String,
+                                      page: String,
+                                      row: Int,
+                                      uppercase: Bool,
+                                      indexOffset: Int = 0) -> [KeySpec] {
+        characters.enumerated().map { offset, character in
+            let text = uppercase ? String(character).uppercased() : String(character)
+            return KeySpec(id: "\(page)-\(row)-\(offset + indexOffset)",
+                           action: .insert(text),
+                           label: .text(text),
+                           weight: 1.0,
+                           style: .primary,
+                           accessibilityLabel: accessibilityName(for: text))
+        }
+    }
+
+    private static func shiftKey(_ state: ShiftState) -> KeySpec {
+        let symbol: KeySymbol
+        let label: String
+        switch state {
+        case .lowercased: symbol = .shift;       label = "Shift"
+        case .uppercased: symbol = .shiftFilled; label = "Shift, on"
+        case .capsLocked: symbol = .capsLock;    label = "Caps lock, on"
+        }
+        return KeySpec(id: "L-2-shift",
+                       action: .shift,
+                       label: .symbol(symbol),
+                       weight: 1.5,
+                       style: .secondary,
+                       accessibilityLabel: label,
+                       accessibilityHint: "Double tap twice quickly for caps lock.")
+    }
+
+    private static func backspaceKey(id: String = "L-2-backspace") -> KeySpec {
+        KeySpec(id: id,
+                action: .backspace,
+                label: .symbol(.backspace),
+                weight: 1.5,
+                style: .secondary,
+                accessibilityLabel: "Delete",
+                accessibilityHint: "Touch and hold to delete continuously.")
+    }
+
+    private static func pageSwitchKey(to target: KeyboardPage, id: String) -> KeySpec {
+        let title: String
+        let voiceOver: String
+        switch target {
+        case .letters: title = "ABC";  voiceOver = "Letters"
+        case .numbers: title = "123";  voiceOver = "Numbers"
+        case .symbols: title = "#+=";  voiceOver = "Symbols"
+        }
+        return KeySpec(id: id,
+                       action: .switchPage(target),
+                       label: .text(title),
+                       weight: 1.25,
+                       style: .secondary,
+                       accessibilityLabel: voiceOver,
+                       usesCompactLabel: true)
+    }
+
+    /// VoiceOver reads punctuation badly if you hand it the raw glyph.
+    static func accessibilityName(for text: String) -> String {
+        switch text {
+        case ".":  return "Period"
+        case ",":  return "Comma"
+        case "?":  return "Question mark"
+        case "!":  return "Exclamation mark"
+        case "'":  return "Apostrophe"
+        case "\"": return "Quotation mark"
+        case "-":  return "Hyphen"
+        case "/":  return "Slash"
+        case ":":  return "Colon"
+        case ";":  return "Semicolon"
+        case "(":  return "Left parenthesis"
+        case ")":  return "Right parenthesis"
+        case "[":  return "Left bracket"
+        case "]":  return "Right bracket"
+        case "{":  return "Left brace"
+        case "}":  return "Right brace"
+        case "$":  return "Dollar sign"
+        case "&":  return "Ampersand"
+        case "@":  return "At sign"
+        case "#":  return "Number sign"
+        case "%":  return "Percent"
+        case "^":  return "Caret"
+        case "*":  return "Asterisk"
+        case "+":  return "Plus"
+        case "=":  return "Equals"
+        case "_":  return "Underscore"
+        case "\\": return "Backslash"
+        case "|":  return "Vertical bar"
+        case "~":  return "Tilde"
+        case "<":  return "Less than"
+        case ">":  return "Greater than"
+        case "€":  return "Euro sign"
+        case "£":  return "Pound sign"
+        case "¥":  return "Yen sign"
+        case "•":  return "Bullet"
+        default:   return text
+        }
+    }
+}
+
+// MARK: - Geometry (UIKit-free)
+
+public struct LayoutRect: Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x; self.y = y; self.width = width; self.height = height
+    }
+
+    public var maxX: Double { x + width }
+    public var maxY: Double { y + height }
+}
+
+public enum DeviceIdiom: String, Equatable, Sendable {
+    case phone
+    case pad
+}
+
+/// Spacing/size values for one layout pass. All values are in points.
+public struct KeyboardMetrics: Equatable, Sendable {
+    public var horizontalInset: Double
+    public var topInset: Double
+    public var bottomInset: Double
+    public var rowSpacing: Double
+    public var keySpacing: Double
+    public var rowHeight: Double
+
+    public init(horizontalInset: Double, topInset: Double, bottomInset: Double,
+                rowSpacing: Double, keySpacing: Double, rowHeight: Double) {
+        self.horizontalInset = horizontalInset
+        self.topInset = topInset
+        self.bottomInset = bottomInset
+        self.rowSpacing = rowSpacing
+        self.keySpacing = keySpacing
+        self.rowHeight = rowHeight
+    }
+
+    public func totalHeight(rowCount: Int) -> Double {
+        guard rowCount > 0 else { return topInset + bottomInset }
+        return topInset + bottomInset
+            + Double(rowCount) * rowHeight
+            + Double(rowCount - 1) * rowSpacing
+    }
+
+    /// Reference widths the base metrics were tuned against.
+    static func referenceWidth(for idiom: DeviceIdiom) -> Double {
+        switch idiom {
+        case .phone: return 390   // iPhone 14/15/16 portrait
+        case .pad:   return 820   // iPad 10.9" portrait
+        }
+    }
+
+    /// Derive metrics from the container width. Nothing here is a fixed frame:
+    /// spacing and insets scale linearly with width (clamped), and row height
+    /// comes from an idiom/orientation base with a mild width adjustment.
+    ///
+    /// The base numbers are eyeballed against the system keyboard and are the
+    /// one part of this file that genuinely needs on-device verification.
+    public static func metrics(containerWidth: Double,
+                               idiom: DeviceIdiom,
+                               isLandscape: Bool) -> KeyboardMetrics {
+        let reference = referenceWidth(for: idiom)
+        let rawScale = containerWidth > 0 ? containerWidth / reference : 1.0
+        let scale = min(max(rawScale, 0.80), 1.45)
+
+        let baseRowHeight: Double
+        let baseRowSpacing: Double
+        let baseKeySpacing: Double
+        let baseHorizontalInset: Double
+
+        switch (idiom, isLandscape) {
+        case (.phone, false):
+            baseRowHeight = 46; baseRowSpacing = 11; baseKeySpacing = 6; baseHorizontalInset = 3
+        case (.phone, true):
+            baseRowHeight = 34; baseRowSpacing = 6;  baseKeySpacing = 5; baseHorizontalInset = 3
+        case (.pad, false):
+            baseRowHeight = 58; baseRowSpacing = 12; baseKeySpacing = 10; baseHorizontalInset = 6
+        case (.pad, true):
+            baseRowHeight = 68; baseRowSpacing = 14; baseKeySpacing = 12; baseHorizontalInset = 6
+        }
+
+        // Row height tracks width only weakly — a wide phone does not want
+        // dramatically taller keys, but a 320 pt SE does want shorter ones.
+        let heightScale = min(max(0.5 + 0.5 * scale, 0.86), 1.20)
+
+        return KeyboardMetrics(horizontalInset: baseHorizontalInset * scale,
+                               topInset: baseRowSpacing * 0.5 * scale,
+                               bottomInset: baseRowSpacing * 0.5 * scale,
+                               rowSpacing: baseRowSpacing * scale,
+                               keySpacing: baseKeySpacing * scale,
+                               rowHeight: baseRowHeight * heightScale)
+    }
+}
+
+/// Turns a `KeyboardLayout` + `KeyboardMetrics` into one frame per key.
+///
+/// The returned frames are *slot* rects: the full touch target. `KeyView`
+/// insets its visual cap inside the slot so the tappable area stays larger
+/// than the drawn key (this is how the system keyboard gets its hit accuracy).
+public enum KeyboardLayoutSolver {
+
+    public static func solve(layout: KeyboardLayout,
+                             in bounds: LayoutRect,
+                             metrics: KeyboardMetrics) -> [[LayoutRect]] {
+        let contentWidth = max(0, bounds.width - 2 * metrics.horizontalInset)
+        var y = bounds.y + metrics.topInset
+        var result: [[LayoutRect]] = []
+        result.reserveCapacity(layout.rows.count)
+
+        for row in layout.rows {
+            // Slots = optional leading pad, the keys, optional trailing pad.
+            var weights: [Double] = []
+            if row.leadingPadWeight > 0 { weights.append(row.leadingPadWeight) }
+            let firstKeySlot = weights.count
+            weights.append(contentsOf: row.keys.map { $0.weight })
+            if row.trailingPadWeight > 0 { weights.append(row.trailingPadWeight) }
+
+            let totalWeight = weights.reduce(0, +)
+            let gapCount = max(0, weights.count - 1)
+            let usableWidth = max(0, contentWidth - Double(gapCount) * metrics.keySpacing)
+            let unit = totalWeight > 0 ? usableWidth / totalWeight : 0
+
+            var x = bounds.x + metrics.horizontalInset
+            var rects: [LayoutRect] = []
+            rects.reserveCapacity(row.keys.count)
+
+            for (index, weight) in weights.enumerated() {
+                let width = unit * weight
+                let isKey = index >= firstKeySlot && index < firstKeySlot + row.keys.count
+                if isKey {
+                    rects.append(LayoutRect(x: x, y: y, width: width, height: metrics.rowHeight))
+                }
+                x += width + metrics.keySpacing
+            }
+
+            result.append(rects)
+            y += metrics.rowHeight + metrics.rowSpacing
+        }
+
+        return result
+    }
+}

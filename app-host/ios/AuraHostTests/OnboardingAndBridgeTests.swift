@@ -1,0 +1,312 @@
+//
+//  OnboardingAndBridgeTests.swift
+//  AuraHostTests
+//
+//  Age gate, keyboard config derivation, keyboard status inference, and the copy
+//  guarantees that make the Full Access screen the thing R5 needs it to be.
+//
+
+import XCTest
+@testable import AuraHost
+
+final class AgeGateTests: XCTestCase {
+
+    private let calendar = FixedClock.utcCalendar
+
+    private func birthday(yearsAgo: Double) -> Date {
+        Fixture.now.addingTimeInterval(-yearsAgo * 365.25 * 86_400)
+    }
+
+    func testExactlyEighteenPasses() {
+        let eighteenthBirthday = calendar.date(byAdding: .year, value: -18, to: Fixture.now)!
+        XCTAssertTrue(AgeGate.isAdult(dateOfBirth: eighteenthBirthday, now: Fixture.now, calendar: calendar))
+    }
+
+    func testTheDayBeforeTheEighteenthBirthdayFails() {
+        let almost = calendar.date(byAdding: .day, value: 1, to:
+            calendar.date(byAdding: .year, value: -18, to: Fixture.now)!)!
+        XCTAssertFalse(AgeGate.isAdult(dateOfBirth: almost, now: Fixture.now, calendar: calendar))
+    }
+
+    func testClearlyUnderAgeFails() {
+        XCTAssertFalse(AgeGate.isAdult(dateOfBirth: birthday(yearsAgo: 14), now: Fixture.now, calendar: calendar))
+    }
+
+    func testClearlyOverAgePasses() {
+        XCTAssertTrue(AgeGate.isAdult(dateOfBirth: birthday(yearsAgo: 40), now: Fixture.now, calendar: calendar))
+    }
+
+    func testAFutureBirthDateFails() {
+        XCTAssertFalse(AgeGate.isAdult(
+            dateOfBirth: Fixture.now.addingTimeInterval(86_400),
+            now: Fixture.now,
+            calendar: calendar
+        ))
+    }
+
+    func testTheThresholdIsEighteenPerScope() {
+        XCTAssertEqual(AgeGate.minimumAge, 18, "planning/00-v1-scope.md locks v1 to 18+")
+    }
+}
+
+final class KeyboardConfigTests: XCTestCase {
+
+    func testConfigTakesTheLowestBarAcrossEnabledRules() {
+        let rules = [
+            Fixture.rule(trigger: Fixture.trigger(sensitivity: .gentle, minimumLength: 200)),
+            Fixture.rule(trigger: Fixture.trigger(sensitivity: .strict, minimumLength: 40)),
+            Fixture.rule(enabled: false, trigger: Fixture.trigger(threshold: 0.01, minimumLength: 1))
+        ]
+
+        let config = KeyboardConfig.derive(from: rules)
+
+        XCTAssertTrue(config.isContentAnalysisEnabled)
+        XCTAssertEqual(config.lowestThreshold, Sensitivity.strict.threshold, accuracy: 0.0001)
+        XCTAssertEqual(config.minimumMessageLength, 40)
+    }
+
+    /// With nothing enabled the keyboard is told to stop analysing entirely — which means
+    /// it stops reading text at all. Least privilege, driven by the user's own settings.
+    func testNoEnabledRulesTurnsContentAnalysisOff() {
+        let config = KeyboardConfig.derive(from: [Fixture.rule(enabled: false)])
+        XCTAssertFalse(config.isContentAnalysisEnabled)
+        XCTAssertEqual(config.lowestThreshold, 1.0)
+    }
+
+    func testNoRulesAtAllTurnsContentAnalysisOff() {
+        XCTAssertFalse(KeyboardConfig.derive(from: []).isContentAnalysisEnabled)
+    }
+
+    func testKeywordCuesAreForwardedFromEveryEnabledRule() {
+        var withCues = Fixture.rule()
+        withCues.trigger.keywordCues = [UserAuthoredText(literal: "whatever"), UserAuthoredText(literal: "fine")]
+        var disabled = Fixture.rule(enabled: false)
+        disabled.trigger.keywordCues = [UserAuthoredText(literal: "ignored")]
+
+        let config = KeyboardConfig.derive(from: [withCues, disabled])
+
+        XCTAssertEqual(config.keywordCues.map(\.value), ["whatever", "fine"])
+    }
+
+    func testTheNudgePromptIsTheUsersOwnText() {
+        let prompt = UserAuthoredText(literal: "Put the phone down, love.")
+        let config = KeyboardConfig.derive(from: [Fixture.rule()], prompt: prompt)
+        XCTAssertEqual(config.nudgePrompt, prompt)
+    }
+
+    func testConfigRoundTrips() throws {
+        let config = KeyboardConfig.derive(from: [Fixture.rule()])
+        let data = try AuraCoders.documentEncoder.encode(config)
+        XCTAssertEqual(try AuraCoders.documentDecoder.decode(KeyboardConfig.self, from: data), config)
+    }
+
+    func testSampleIntervalHasAFloor() {
+        let config = KeyboardConfig(
+            isContentAnalysisEnabled: true,
+            lowestThreshold: 0.5,
+            minimumMessageLength: 10,
+            sampleInterval: 0.01,
+            nudgePrompt: KeyboardConfig.defaultPrompt
+        )
+        XCTAssertGreaterThanOrEqual(config.sampleInterval, 0.5, "a runaway sample rate would drain the battery")
+    }
+}
+
+final class KeyboardStatusTests: XCTestCase {
+
+    func testASignalInTheBufferProvesTheKeyboardRanWithFullAccess() {
+        // Writing to the shared container requires `RequestsOpenAccess` plus the user
+        // granting Full Access, so a signal existing is itself the evidence.
+        let signals = InMemorySignalStore(signals: [Fixture.signal(at: Fixture.now.addingTimeInterval(-60))])
+        let bridge = KeyboardBridge(defaults: nil, files: InMemoryFileStore(), signals: signals)
+
+        guard case .activeWithFullAccess(let lastSeen) = bridge.status(now: Fixture.now) else {
+            return XCTFail("expected activeWithFullAccess")
+        }
+        XCTAssertEqual(lastSeen, Fixture.now.addingTimeInterval(-60))
+    }
+
+    /// "Unknown" is not "not installed". The UI must never accuse the user of not having
+    /// done something they may well have done.
+    func testNoEvidenceReportsUnknownRatherThanNotInstalled() {
+        let bridge = KeyboardBridge(defaults: nil, files: InMemoryFileStore(), signals: InMemorySignalStore())
+        let status = bridge.status(now: Fixture.now)
+        XCTAssertFalse(status.isConfirmedActive)
+        // Either `.unknown` or `.installedNotYetUsed` depending on the host's own
+        // `AppleKeyboards` default; neither is a claim that the keyboard is absent.
+        if case .activeWithFullAccess = status { XCTFail("no evidence should not imply full access") }
+        if case .activeWithoutFullAccess = status { XCTFail("no evidence should not imply the keyboard ran") }
+    }
+
+    func testConfigWritesGoThroughTheFileStore() throws {
+        let files = InMemoryFileStore()
+        let bridge = KeyboardBridge(defaults: nil, files: files, signals: InMemorySignalStore())
+
+        try bridge.writeConfig(KeyboardConfig.derive(from: [Fixture.rule()]))
+
+        XCTAssertTrue(files.exists(.keyboardConfig))
+    }
+
+    /// The config file is read by the keyboard extension, which runs while the device may
+    /// be locked. A `.complete` protection class would make it unreadable then.
+    func testExtensionReadableFilesAvoidTheStrictestProtectionClass() {
+        for file in [StoreFile.sharedState, StoreFile.keyboardConfig] {
+            XCTAssertTrue(
+                file.writingOptions.contains(.completeFileProtectionUntilFirstUserAuthentication),
+                "\(file.rawValue) is read by an extension and must survive a locked device"
+            )
+            XCTAssertFalse(file.writingOptions.contains(.completeFileProtection))
+        }
+    }
+
+    func testHostPrivateFilesUseAStricterProtectionClass() {
+        XCTAssertTrue(StoreFile.document.writingOptions.contains(.completeFileProtectionUnlessOpen))
+    }
+
+    func testEveryStoreFileIsWrittenAtomically() {
+        for file in StoreFile.allCases {
+            XCTAssertTrue(file.writingOptions.contains(.atomic), "\(file.rawValue) must not tear on crash")
+        }
+    }
+}
+
+final class OnboardingCopyTests: XCTestCase {
+
+    /// R5 is the biggest funnel risk in the product. The Full Access screen's ordering is
+    /// the mitigation, so it is pinned here rather than left to whoever edits the copy next.
+    func testFullAccessCopyNamesApplesWarningBeforeReassuring() {
+        XCTAssertTrue(OnboardingCopy.fullAccessAppleWarning.contains("credit card"),
+                      "quote the warning the user is about to see, before they see it")
+        XCTAssertTrue(OnboardingCopy.fullAccessConcession.contains("accurate"),
+                      "concede that the warning is true — denying it is both false and detectable")
+    }
+
+    func testFullAccessCopyMakesAStructuralClaimNotAPromise() {
+        let text = OnboardingCopy.fullAccessStructure
+        XCTAssertTrue(text.contains("no field for text"))
+        XCTAssertTrue(text.contains("reject"))
+        XCTAssertFalse(text.lowercased().contains("we promise"))
+        XCTAssertFalse(text.lowercased().contains("trust us"))
+    }
+
+    func testFullAccessCopyOffersARealWayOut() {
+        XCTAssertTrue(OnboardingCopy.fullAccessChoice.contains("don't have to"))
+        XCTAssertFalse(OnboardingCopy.fullAccessSkip.isEmpty)
+        XCTAssertFalse(OnboardingCopy.fullAccessSkip.lowercased().contains("miss out"),
+                       "the decline option must not be shame-framed")
+    }
+
+    func testAgeGateCopyPromisesNotToKeepTheBirthday() {
+        XCTAssertTrue(OnboardingCopy.ageGateFootnote.contains("never saved"))
+    }
+
+    /// The privacy inventory drives the App Store privacy label and the in-app page, so
+    /// it must state both halves — what is kept and what is not.
+    func testPrivacyInventoryCoversBothKeptAndNotKept() {
+        XCTAssertFalse(OnboardingCopy.privacyInventory.filter(\.kept).isEmpty)
+        XCTAssertFalse(OnboardingCopy.privacyInventory.filter { !$0.kept }.isEmpty)
+        XCTAssertTrue(OnboardingCopy.privacyInventory.contains {
+            !$0.kept && $0.item.lowercased().contains("type in other apps")
+        })
+    }
+
+    func testNoOnboardingCopyUsesRedListLanguage() {
+        let strings = [
+            OnboardingCopy.welcomeBody,
+            OnboardingCopy.ageGateBody,
+            OnboardingCopy.privacyBody,
+            OnboardingCopy.installBody,
+            OnboardingCopy.fullAccessAppleWarning,
+            OnboardingCopy.fullAccessConcession,
+            OnboardingCopy.fullAccessStructure,
+            OnboardingCopy.fullAccessChoice,
+            OnboardingCopy.screenTimeBody,
+            OnboardingCopy.screenTimeUnavailableBody,
+            OnboardingCopy.firstRuleBody,
+            OnboardingCopy.doneBody
+        ] + OnboardingCopy.privacyInventory.map(\.detail)
+
+        for text in strings {
+            let lowered = text.lowercased()
+            for forbidden in MLXReflectionEngine.OutputValidator.forbidden {
+                XCTAssertFalse(lowered.contains(forbidden),
+                               "onboarding copy contains red-list term “\(forbidden)”")
+            }
+        }
+    }
+
+    func testOnboardingStepsAreInTheOrderTheScopeDocSpecifies() {
+        XCTAssertEqual(
+            OnboardingStep.allCases,
+            [.welcome, .ageGate, .privacy, .installKeyboard, .fullAccess, .screenTime, .firstRule, .done]
+        )
+    }
+}
+
+final class ShieldAvailabilityTests: XCTestCase {
+
+    func testOnlyAuthorizationProblemsAreWorthAskingAgainAbout() {
+        XCTAssertTrue(ShieldUnavailableReason.authorizationNotDetermined.isRecoverableByUser)
+        XCTAssertTrue(ShieldUnavailableReason.authorizationDenied.isRecoverableByUser)
+        XCTAssertFalse(ShieldUnavailableReason.entitlementUnavailable.isRecoverableByUser)
+        XCTAssertFalse(ShieldUnavailableReason.frameworkUnavailable.isRecoverableByUser)
+        XCTAssertFalse(ShieldUnavailableReason.restricted.isRecoverableByUser)
+        XCTAssertFalse(ShieldUnavailableReason.simulatorUnsupported.isRecoverableByUser)
+    }
+
+    /// Aura ships without Screen Time. Every unavailable reason must therefore explain
+    /// what still works, not just what does not.
+    func testEveryUnavailableReasonExplainsWhatStillWorks() {
+        let reasons: [ShieldUnavailableReason] = [
+            .frameworkUnavailable, .entitlementUnavailable, .authorizationNotDetermined,
+            .authorizationDenied, .restricted, .simulatorUnsupported
+        ]
+        for reason in reasons {
+            XCTAssertFalse(reason.userFacingText.isEmpty)
+        }
+        for reason in [ShieldUnavailableReason.frameworkUnavailable, .entitlementUnavailable,
+                       .authorizationDenied, .restricted] {
+            let text = reason.userFacingText.lowercased()
+            XCTAssertTrue(
+                text.contains("nudge") || text.contains("remind"),
+                "\(reason.rawValue) should say what Aura still does: \(reason.userFacingText)"
+            )
+        }
+    }
+
+    func testTheDegradedControllerIsAWorkingImplementationNotACrash() async {
+        let controller = NudgeOnlyShieldController(reason: .entitlementUnavailable)
+
+        XCTAssertEqual(controller.availability, .unavailable(.entitlementUnavailable))
+        // Hoisted out of the assertion: XCTAssert's arguments are autoclosures and
+        // cannot contain `await`.
+        let outcome = await controller.requestAuthorization()
+        XCTAssertEqual(outcome, .denied(.entitlementUnavailable))
+
+        let plan = LockoutPlan(
+            ruleID: RuleID(),
+            ruleNameSnapshot: UserAuthoredText(literal: "r"),
+            selection: Fixture.selection(),
+            duration: LockoutDuration(minutes: 5),
+            shieldMessage: UserAuthoredText(literal: "m"),
+            startedAt: Fixture.now,
+            reflectionEntryID: UUID()
+        )
+        guard case .failure(let failure) = await controller.begin(plan) else {
+            return XCTFail("the degraded controller must report failure, not pretend to succeed")
+        }
+        XCTAssertEqual(failure, .unavailable(.entitlementUnavailable))
+
+        // And the escape hatch must never throw or hang, even here.
+        await controller.endAll(at: Fixture.now)
+        XCTAssertTrue(controller.activeLockouts.isEmpty)
+    }
+
+    func testTheConcurrentLockoutPoolIsBelowApplesLimits() {
+        // 50 named ManagedSettingsStores per process (WWDC22 110336), and an
+        // undocumented ~20-activity DeviceActivity limit that each lockout consumes.
+        XCTAssertLessThanOrEqual(AppGroup.StoreName.poolSize, 20)
+        XCTAssertLessThanOrEqual(AppGroup.StoreName.poolSize, 50)
+        XCTAssertEqual(AppGroup.StoreName.all.count, AppGroup.ActivityName.all.count)
+    }
+}

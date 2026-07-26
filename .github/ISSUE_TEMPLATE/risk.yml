@@ -1,0 +1,89 @@
+name: Risk
+description: Something that could go wrong, has not yet, and needs an owner.
+labels: [risk]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cross-reference `planning/04-risk-register.md`. If the risk is already
+        there, link it rather than duplicating — this template is for risks the
+        register does not yet carry, or for a register entry that needs a
+        concrete mitigation ticket.
+
+  - type: textarea
+    id: risk
+    attributes:
+      label: The risk
+      description: "In the form: if X, then Y. Be concrete about Y."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - "Privacy — typed text exposed, persisted, or transmitted"
+        - "Regulatory — medical-device / claims exposure"
+        - "App Store — rejection or removal"
+        - "Technical — memory, performance, crash"
+        - "Model — bias, accuracy, calibration"
+        - "Abuse — Aura used against someone rather than by them"
+        - "Business — cost, dependency, single point of failure"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: If it happens, how bad
+      options:
+        - "Company-ending"
+        - "Ship-blocking"
+        - "Degrades the product"
+        - "Annoying"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: likelihood
+    attributes:
+      label: Likelihood, unmitigated
+      options:
+        - "Near-certain"
+        - "Likely"
+        - "Possible"
+        - "Unlikely but not negligible"
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: |
+        Why do you believe this? File:line, an Apple doc, a benchmark, a
+        precedent. A risk with no evidence is a worry, and worries do not get
+        prioritised.
+    validations:
+      required: true
+
+  - type: textarea
+    id: mitigation
+    attributes:
+      label: Mitigation, and how we would know it worked
+      description: |
+        Prefer mechanical mitigations over process ones. "A CI rule that fails
+        the build" survives staff turnover; "we will remember to check" does not.
+    validations:
+      required: true
+
+  - type: textarea
+    id: detection
+    attributes:
+      label: How would we find out it happened?
+      description: |
+        If the answer is "a user tells us" or "we would not", that is itself
+        the highest-value thing to fix.
+    validations:
+      required: true

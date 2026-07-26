@@ -1,0 +1,106 @@
+# Privacy guard — mechanical enforcement of the product's central claim.
+#
+# Aura's whole pitch is "we never see, store or send what you type". That claim
+# survives exactly as long as someone checks it on every change, and humans do
+# not reliably check invariants in code review. This workflow is the check.
+#
+# It must be a REQUIRED status check on `main`. A privacy gate that can be
+# merged past is a comment.
+#
+# Everything here runs on ubuntu-latest with Python 3.13 stdlib only, because
+# the primary dev environment is Linux with no pip — the same checks a
+# contributor can run locally with `make privacy-guard`.
+
+name: privacy-guard
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: privacy-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: privacy guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+
+      # The guard's own tests run FIRST and are a hard gate. A guard whose
+      # tests are broken tells you nothing, and a green "privacy-guard" badge
+      # backed by a broken checker is worse than no badge at all.
+      - name: Test the guard itself
+        run: python3 -m unittest discover -s scripts/tests -t scripts/tests -v
+
+      - name: Prove the guard catches every fixture
+        run: python3 scripts/verify_guard_fixtures.py
+
+      - name: Scan the repository
+        run: python3 scripts/privacy_guard.py --format github
+
+      # Surfaces every suppression in the PR, per the audit's shared
+      # conventions (docs/audits/privacy-security-audit.md §4.1): an escape
+      # hatch nobody can see is just a way to delete a rule.
+      - name: Report suppressions in the job summary
+        if: always()
+        run: |
+          echo "## privacy-guard suppressions" >> "$GITHUB_STEP_SUMMARY"
+          if grep -rn --include='*.swift' --include='*.py' --include='*.md' \
+               -E '(privacy-guard: allow|aura:privacy-allow)' . \
+               --exclude-dir=.git --exclude-dir=scripts \
+               > /tmp/suppressions.txt 2>/dev/null && [ -s /tmp/suppressions.txt ]; then
+            echo "Each of these switches off a privacy check. Review them." \
+              >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            cat /tmp/suppressions.txt >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "None." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  secrets:
+    name: secret scan (full history on PR)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+
+      # A secret is compromised the moment it is pushed, so catching it in the
+      # working tree is necessary but late. This checks the diff introduced by
+      # the PR, which is the last point where rotation is still cheap.
+      - name: Scan files changed in this PR
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git diff --name-only --diff-filter=ACMR "$BASE_SHA" "$HEAD_SHA" > changed.txt
+          echo "changed files:"; cat changed.txt
+          if [ ! -s changed.txt ]; then
+            echo "no files changed"; exit 0
+          fi
+          # xargs -r so an empty list is not an error; the guard exits 2 on a
+          # bad path, which we must not confuse with "clean".
+          tr '\n' '\0' < changed.txt | xargs -0 -r \
+            python3 scripts/privacy_guard.py --format github

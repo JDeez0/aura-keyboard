@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Shared container: host app, keyboard, and all three Screen Time extensions.
+         Must be identical everywhere. -->
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.com.jasper.aura</string>
+    </array>
+
+    <!-- Screen Time. Granted automatically for DEVELOPMENT via the Apple Developer
+         Program; App Store / TestFlight distribution needs Apple's approval, requested
+         per App ID at:
+         https://developer.apple.com/contact/request/family-controls-distribution
+         Keep this key in the RELEASE configuration too — a Debug-only entitlement is a
+         common cause of "works in Xcode, fails in TestFlight". -->
+    <key>com.apple.developer.family-controls</key>
+    <true/>
+</dict>
+</plist>

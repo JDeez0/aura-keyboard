@@ -1,0 +1,65 @@
+name: Deferred work
+description: Known, agreed work that is deliberately not being done yet.
+labels: [deferred]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This template exists so that "we'll do it later" leaves a trace. The
+        failure mode it prevents is a planning doc quietly describing something
+        as done, or a reader assuming a gap was considered when it was simply
+        never noticed.
+
+        Deferring is the **default** answer for anything outside
+        `planning/00-v1-scope.md` §A. Filing this is not an admission of
+        anything.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What is not being done
+    validations:
+      required: true
+
+  - type: textarea
+    id: why_deferred
+    attributes:
+      label: Why it is being deferred
+      description: |
+        The honest reason. "Out of v1 scope per §B", "blocked on hardware we do
+        not have", "not worth it until we have users" are all fine.
+    validations:
+      required: true
+
+  - type: textarea
+    id: consequence
+    attributes:
+      label: What is untrue or unverified while this is deferred
+      description: |
+        The important field. If deferring this means a claim in a doc, a README,
+        or the marketing copy is currently unsupported, say so here and say
+        where. Example: "Until the Swift parity test exists, no reported
+        classifier metric describes what the keyboard actually computes."
+    validations:
+      required: true
+
+  - type: input
+    id: trigger
+    attributes:
+      label: What should un-defer it
+      description: A condition, not a date. "When an Xcode project exists", "at 100 beta users".
+    validations:
+      required: true
+
+  - type: dropdown
+    id: blocker
+    attributes:
+      label: Is anything external blocking it?
+      options:
+        - "No — capacity/priority only"
+        - "Yes — needs a Mac / Xcode / device"
+        - "Yes — needs an Apple entitlement or review"
+        - "Yes — needs a legal or clinical opinion"
+        - "Yes — needs a paid service or budget"
+    validations:
+      required: true

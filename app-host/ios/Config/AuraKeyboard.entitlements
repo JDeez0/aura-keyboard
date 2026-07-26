@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- The keyboard extension needs the App Group to write AuraSignals. This is only
+         effective when `RequestsOpenAccess` is YES in the keyboard's Info.plist AND the
+         user has turned on Allow Full Access; without both, the shared container is
+         simply not reachable from the keyboard process.
+
+         NOTE: the keyboard target's sources live in app-host/keyboards/ios/. This file is
+         here so all entitlements are in one place; point the keyboard target's
+         CODE_SIGN_ENTITLEMENTS at it. -->
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.com.jasper.aura</string>
+    </array>
+</dict>
+</plist>

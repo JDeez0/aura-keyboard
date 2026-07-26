@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Aura commit-message hook. NOT INSTALLED AUTOMATICALLY.
+#
+# Enforces the conventions in CONTRIBUTING.md. Deliberately minimal: it checks
+# shape, never content. A hook that rejects a commit for prose style is a hook
+# people disable.
+
+set -uo pipefail
+msg_file="$1"
+[ -f "$msg_file" ] || exit 0
+
+subject="$(head -n1 "$msg_file")"
+
+# Ignore merges, reverts, fixups and squashes.
+case "$subject" in
+  Merge*|Revert*|fixup!*|squash!*) exit 0 ;;
+esac
+
+fail=0
+
+if [ ${#subject} -gt 72 ]; then
+  echo "commit-msg: subject is ${#subject} chars; keep it under 72." >&2
+  fail=1
+fi
+
+if ! printf '%s' "$subject" \
+   | grep -qE '^(feat|fix|docs|test|ci|chore|refactor|perf|privacy|classifier|ios)(\([a-z0-9-]+\))?: .+'; then
+  cat >&2 <<'MSG'
+commit-msg: subject must be  <type>[(scope)]: <summary>
+
+  types: feat fix docs test ci chore refactor perf privacy classifier ios
+
+  Use `privacy:` for anything touching the ring buffer, the signal struct, the
+  App Group boundary, logging, or scripts/privacy_guard*. It makes the privacy
+  surface greppable in the history, which is the first thing an external
+  auditor will ask for.
+MSG
+  fail=1
+fi
+
+exit "$fail"

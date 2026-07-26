@@ -1,0 +1,47 @@
+# EditorConfig — https://editorconfig.org
+#
+# Editors honour this; CI does not. The enforcement half is
+# scripts/lint_text.py, which fails the build on the rules below that can be
+# checked without a formatter (line endings, trailing whitespace, final
+# newline, tab indentation). Keep the two in agreement.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{py,swift}]
+indent_size = 4
+# No max_line_length here on purpose. SwiftLint owns it for Swift
+# (.swiftlint.yml), and Python has no formatter in this project, so a number
+# here would be advisory-only and quietly ignored.
+
+[*.{yml,yaml,json}]
+indent_size = 2
+
+[*.md]
+indent_size = 2
+# Markdown uses two trailing spaces as a hard line break. Stripping them
+# silently reflows paragraphs, so leave them alone here — lint_text.py skips
+# the trailing-whitespace rule for nothing, but a reviewer should not "fix"
+# them by hand either.
+trim_trailing_whitespace = false
+
+[Makefile]
+# Tabs are part of make's syntax. This is not a style choice.
+indent_style = tab
+
+[*.{sh,bash}]
+indent_size = 2
+
+[*.pbxproj]
+# Xcode owns this file's formatting completely. Do not let an editor touch it:
+# a reformatted pbxproj is an unreviewable diff and a merge conflict generator.
+indent_style = tab
+trim_trailing_whitespace = false
+insert_final_newline = false

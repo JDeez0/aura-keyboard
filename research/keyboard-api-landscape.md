@@ -1,3 +1,22 @@
+> **VERIFICATION NOTE (2026-07-26):** two corrections.
+> (a) **Line 78 contradicts line 11.** Line 11 cites KeyboardKit for "60-70 MB"; line 78 states
+> "typically 50MB or less" with **no citation**. Apple publishes **no** keyboard-extension memory limit.
+> [KeyboardKit](https://docs.keyboardkit.com/documentation/keyboardkit/developer-memory-management/)
+> (retrieved 2026-07-26) hedges its own number: "Based on the device and iOS version…". The only other
+> evidence is Stack Overflow answers from 2014–2017 giving **30–40 MB**
+> ([Q25354192](https://stackoverflow.com/questions/25354192/), [Q44275990](https://stackoverflow.com/questions/44275990/)),
+> one of which states plainly: "There is no definite documentation." The documented method is Apple's
+> **`os_proc_available_memory()`**, called at runtime
+> ([Apple](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.kernel.increased-memory-limit)).
+> Spike-1 should measure rather than assume.
+> (b) The tok/s figures at line 252 (11.2 / 6.4 / **14.8**) do appear on the cited
+> [flutterstudio.dev](https://flutterstudio.dev/blog/flutter-ai-integration-local-llm.html) page
+> (2026-03-11), so the citation is honest — but it is one developer's n=1-per-device anecdote, and the
+> same paragraph claims **"280MB memory usage"** for a 3B Q4 model, which is impossible (weights alone
+> are ~1.9 GB). Its memory numbers are unusable. Note also the device: **iPhone 15 Pro** (A17 Pro, 8 GB),
+> not the iPhone 15 the project plans to test on.
+> Full analysis: [`../docs/audits/claims-verification.md`](../docs/audits/claims-verification.md).
+
 Research Findings (up to Round 3)
 
 This is an automated synthesis of 6 individual researcher report(s) gathered before the process was interrupted.

@@ -1,3 +1,21 @@
+> **VERIFICATION NOTE (2026-07-26):** three corrections.
+> (a) **GoEmotions F1≈0.46 and GuReT 90.4%/85.3% are both verified**
+> ([arXiv:2005.00547](https://arxiv.org/abs/2005.00547), [arXiv:2401.16541](https://arxiv.org/abs/2401.16541)) —
+> but the inference drawn from them is weaker than stated. 0.46 is macro-F1 over **27 fine-grained
+> multi-label** classes and is not comparable to a 3-class task; GuReT is **guilt vs regret** on curated
+> already-emotional text, which is not "will the sender regret this message". The reframing may still be
+> right; these numbers do not establish it.
+> (b) The **"AAVE misclassified as angry"** framing traces to fabricated source summaries in
+> `hurdles-raw-research.md:37,39`. The citable finding is Sap et al. 2019
+> ([ACL P19-1163](https://aclanthology.org/P19-1163/)): "**more than twice as likely**" to be labelled
+> *offensive/abusive* — not *angry*, and on hate-speech corpora, not GoEmotions.
+> (c) The memory figures in line 11 (BERT-tiny 32–35 MB, DistilBERT 165–180 MB, ResNet-50 2.8 ms) come
+> from [data-gate.ch](https://data-gate.ch/tflite-vs-onnx-runtime-edge-benchmark-2026), an
+> unattributed SEO content blog with no methodology, visible copy errors, and **no iPhone data at all** —
+> its transformer figures are Snapdragon 8 Gen 3 and Raspberry Pi 5. The two-tier architecture is
+> dimensioned on it.
+> Full analysis: [`../docs/audits/claims-verification.md`](../docs/audits/claims-verification.md).
+
 ## Task Reframing for Regret-Risk Detection
 
 Framing the detection task specifically as regret-risk or escalation classification, rather than generic emotion labeling, is essential for achieving viable performance. The GuReT project distinguishes guilt from regret, defining guilt as feeling responsible for a wrongdoing involving ethical or legal boundaries, and regret as feeling sorrow for actions or inactions that affect oneself or others [9]. By framing this as a specialized binary classification task rather than a broad multi-class emotion problem, models can learn discriminative features more effectively. Results from the GuReT project show that transformer-based models achieved a macro F1 score of 90.4% on the guilt versus regret task, significantly outperforming the best traditional machine learning classifiers, which scored 85.3% [9]. This indicates that a narrow, well-bounded target (e.g., escalation vs. neutral) yields higher accuracy than generic emotion taxonomies. The limitations of generic emotion datasets are evident in the GoEmotions corpus, which contains 58,009 Reddit comments across 27 emotion categories plus Neutral [10]. While the dataset provides a fine-grained resource, the repository explicitly acknowledges biases including Reddit user base skew, annotator homogeneity (native English speakers from India), and offensive content filtering biases [10]. These factors contribute to the weak performance (F1~0.46 in broader literature) and dialect-related biases (such as AAVE misclassification) often cited for generic models, reinforcing the need for a reframed task focused on regret-prone content.

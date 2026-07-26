@@ -1,3 +1,22 @@
+> **VERIFICATION NOTE (2026-07-26):** two statistics in **H2 (line 35) are unsupported by their
+> cited sources.**
+> (a) *"AAVE speakers are misclassified as 'angry' 2.5× more often"* — the cited
+> [UChicago News article](https://news.uchicago.edu/story/ai-biased-against-speakers-african-american-english-study-finds)
+> (2024-09-17) contains **no "2.5" and no "angry"/"anger"**; it reports covert dialect prejudice in
+> LLMs (job prestige, criminal sentencing). The other cited page,
+> [gaslightingcheck.com](https://www.gaslightingcheck.com/blog/bias-in-cross-cultural-emotion-recognition-models)
+> (2025-12-05), is SEO copy for a commercial product and contains **zero** occurrences of "AAVE",
+> "AAE", "2.5" or "15-25".
+> (b) *"15–25% accuracy drops"* — likewise absent from that page, which discusses **facial**
+> emotion recognition, not text.
+> **The underlying concern is real and should stay a ship-blocker.** The citable version is
+> Sap et al. 2019 ([ACL P19-1163](https://aclanthology.org/P19-1163/)): AAE tweets are
+> "**more than twice as likely** to be labelled as 'offensive' or 'abusive'" and "**1.5 times** more
+> likely to be labelled 'offensive'" — note the label is *offensive/abusive*, not *angry*, and the
+> corpora are DWMW17/FDCL18, not GoEmotions. Please swap the citation before this figure is quoted again.
+> H1 is **correct** but should cite **Guideline 4.4.1** by number.
+> Full analysis: [`../docs/audits/claims-verification.md`](../docs/audits/claims-verification.md).
+
 # Aura — Hurdles Deep-Dive (the real unknowns, researched)
 
 **Purpose:** Beyond the already-settled hurdles (iOS sandbox, memory cap, Screen Time limits, model stack, medical-device risk), this doc covers the **genuine unknowns** that could bite during build/review. Each is ranked, with concrete 2025–2026 evidence and a mitigation.

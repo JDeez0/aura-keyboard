@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Aura pre-commit hook.
+#
+# NOT INSTALLED AUTOMATICALLY. See .github/hooks/README.md.
+# Git hooks live in .git/hooks/, which is not version-controlled, so this file
+# is the reviewable source and installing it is an explicit act by you.
+#
+# Delegates to scripts/preflight.sh so the logic is testable and runnable
+# outside a commit:  bash scripts/preflight.sh
+
+set -uo pipefail
+
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+[ -n "$repo_root" ] || exit 0
+
+if [ ! -f "$repo_root/scripts/preflight.sh" ]; then
+  echo "pre-commit: scripts/preflight.sh missing; skipping checks." >&2
+  exit 0
+fi
+
+exec bash "$repo_root/scripts/preflight.sh"

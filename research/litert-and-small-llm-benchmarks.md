@@ -1,3 +1,18 @@
+> **VERIFICATION NOTE (2026-07-26):** the tok/s table in §2 is **not supported by its citation**.
+> Lines 41–42 attribute "iPhone 15 Pro · SmolLM2-360M Q8 · 50–80 tok/s" and "Llama 3.2 3B Q4 ·
+> 15–25 tok/s" to `classic.yarnpkg.com/en/package/@runanywhere/llamacpp`. That package's README,
+> pulled directly from the npm registry on 2026-07-26
+> ([registry.npmjs.org/@runanywhere/llamacpp](https://registry.npmjs.org/@runanywhere/llamacpp)),
+> contains **no occurrence of "tok", "iPhone", or "benchmark"**, and none of those digits.
+> `SmolLM2 360M Q8_0` appears only as a placeholder model id in a usage snippet whose download URL
+> is `https://example.invalid/model.gguf`. The 369 MB and 219 MB size figures share the same
+> non-containing source. Line 45 also contradicts line 42 (iPhone 15 Pro 3B Q4 given as both
+> "14.8" and "15–25 tok/s"). Verified separately: Phi-4-mini 4-bit is **2.16 GB**
+> ([mlx-community](https://huggingface.co/mlx-community/Phi-4-mini-instruct-4bit)) and is MIT-licensed.
+> Treat every throughput number in this file as unmeasured until ticket B1 runs on a device — and note
+> that the founder's device is an iPhone 15, **not** an iPhone 15 Pro.
+> Full analysis: [`../docs/audits/claims-verification.md`](../docs/audits/claims-verification.md).
+
 # LiteRT cross-platform + small-LLM on-device benchmarks
 
 **Date:** July 2026. Compiled to answer two questions: (1) does LiteRT truly work cross-platform, (2) what's the speed of a ~400M Q8 LLM on a phone. Informed the model/runtime choices in [`planning/05-stack.md`](../planning/05-stack.md).

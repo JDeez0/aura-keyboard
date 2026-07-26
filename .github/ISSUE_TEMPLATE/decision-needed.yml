@@ -1,0 +1,68 @@
+name: Decision needed
+description: A choice a human has to make. Not a bug, not work — a fork in the road.
+labels: [decision-needed]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A good decision issue is one someone can resolve **without doing new
+        research**. That means: the options are already enumerated, the
+        trade-offs are already stated, and there is a recommendation to argue
+        with. If you cannot write those three things yet, what you have is a
+        `research` issue.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: The decision, as a question
+      description: One sentence, answerable. "Should we X or Y?" not "thoughts on X?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: why_now
+    attributes:
+      label: Why this needs deciding now
+      description: What is blocked, and what happens if it is deferred another month.
+    validations:
+      required: true
+
+  - type: textarea
+    id: options
+    attributes:
+      label: Options
+      description: |
+        One block per option: what it means, what it costs, what it forecloses.
+        Include "do nothing" if it is genuinely viable.
+      value: |
+        **Option A —**
+        - Cost:
+        - Forecloses:
+
+        **Option B —**
+        - Cost:
+        - Forecloses:
+    validations:
+      required: true
+
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Recommendation, and what would change your mind
+      description: |
+        State a preference. An issue that lists options without a recommendation
+        transfers the whole problem to the reader.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope_check
+    attributes:
+      label: Scope check against planning/00-v1-scope.md §F
+      value: |
+        1. Serves the one-line v1 (§D)?
+        2. In §A?
+        3. Violates an anti-goal (§C)?
+        4. Adds a new model signal, permission, or platform API?
+    validations:
+      required: true

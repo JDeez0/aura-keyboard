@@ -1,76 +1,96 @@
-# Phase 1 — Task Backlog (the MVP build)
+# Phase 1 — Task Backlog (v3, current)
 
-**Scope source:** [`00-v1-scope.md`](00-v1-scope.md) — exactly five capabilities. **Gates:** Pre-flight (`pre-flight/README.md`) must pass before starting.
-**Duration target:** 8–10 weeks. iOS-only. Solo founder + AI assist (see `03-build-plan.md` reality check).
+**Status:** CURRENT. Written 2026-07-26. Supersedes `archive/07-phase1-tasks-v0-original.md`, `-v1-flutter-iotone.md`, `-v2.md`.
+**Scope source:** [`00-v1-scope.md`](00-v1-scope.md) — six capabilities (§A.0–A.5). **Plan:** [`03-build-plan.md`](03-build-plan.md). **Gate:** [`10-phase-gates.md`](10-phase-gates.md) §P1.
+**Estimate:** 20–28 weeks solo + AI. See `03-build-plan.md` §2 for why, and why the archived "12–14 weeks" is not believable.
 
-> This is a ticket-able backlog, ordered by dependency. Each ticket has acceptance criteria. Anything not here is out of v1 (check against `00-v1-scope.md` §F before adding).
-
----
-
-## Epic 1 — Keyboard foundation (native Swift)
-*Proven feasible by spike-1.*
-
-- **K1 · Two-mode keyboard shell.** `KeyboardViewController` + KeyboardKit. Functional offline baseline (keys, bundled autocorrect lexicon, globe button, static reflection prompt) when `hasFullAccess == false`. **AC:** types correctly without Full Access; never hard-blocks; globe switches away. *(Hurdle H1 — App Store requirement.)*
-- **K2 · Full-Access text read.** Read `textDocumentProxy.documentContextBeforeInput/AfterInput` into an in-RAM ring buffer when `hasFullAccess == true`. **AC:** buffer holds last N chars; never written to disk; unit test asserts no persistence path.
-- **K3 · Reflect-card UI.** Collapsible SwiftUI card region: breath timer + "This is getting intense — pause for a breath?" + dismiss/snooze. **AC:** shows/hides on signal; non-blocking; a11y-correct (VoiceOver labels).
-- **K4 · App Group + Keychain Sharing.** Configure `group.com.<domain>.aura` across host + keyboard targets; `flutter_secure_storage` with `accessibility: first_unlock`. **AC:** keyboard reads host-app config; secrets shared; no silent-write failures.
-- **K5 · Memory hygiene.** Weak/unowned refs to `UIInputViewController`; profile on iPhone 15; **budget <50 MB sustained.** **AC:** no Jetsam kills across 30-min typing session; no growing footprint on keyboard-switch. *(Hurdle H4.)*
-
-## Epic 2 — Content classifier (the core IP)
-*Design: [`06-classifier-design.md`](06-classifier-design.md). Primary signal = semantic content; length is contextual.*
-
-- **C1 · Task definition + dataset.** Frame as **escalation / regret-risk** (2–3 class), NOT 27-way emotion. Assemble training data (curated, demographically balanced — esp. AAVE). **AC:** documented dataset with licenses; ≥5k labeled examples per class; bias-audit harness defined.
-- **C2 · Train small classifier.** DistilBERT/TinyBERT/MobileBERT (INT8, <30 MB, <5 ms). **AC:** precision ≥0.7 at chosen recall on held-out; subgroup F1 variance within threshold (bias gate).
-- **C3 · Bias audit (ship-blocker).** Evaluate across demographics; if AAVE/specific groups trigger disproportionately, debias (counterfactual augmentation, reweighting) and re-eval. **AC:** no group triggers >X% more than baseline; results in `notes/bias-audit.md`. *(Hurdle H2.)*
-- **C4 · Convert + deploy.** Export to ONNX/LiteRT; load in keyboard process; run on event-trigger (timer/length-threshold, not per-keystroke). **AC:** inference <5 ms on iPhone 15; battery impact within budget (H5).
-- **C5 · Escalation score + debounce.** Combine content score with length context → single escalation score; debounce so a sustained pattern (not a single word) triggers. **AC:** user-calibratable sensitivity; one false-nudge per session max in dogfooding.
-
-## Epic 3 — Signal emission + IPC
-- **S1 · Derived-signal struct.** Output `{score, rule_id, ts, app_bundle_id}` only — **no text fields**, enforced by struct/type. **AC:** compiler-level guarantee no text can leak. *(Privacy posture `pre-flight/03`.)*
-- **S2 · IPC to host app.** Write signals to shared App Group container (iOS). **AC:** host app reads signals; keyboard never blocks on it.
-
-## Epic 4 — Host app (Flutter) — minimal
-- **H1 · Onboarding flow.** Install keyboard → (opt) Full Access → (opt) Screen Time Access → pick ≤5 danger apps → set sensitivity. Lead with TLE origin story + privacy posture. Respect HIG Privacy (no alert-mirroring). **AC:** completes in <2 min; Full Access enable-rate instrumented.
-- **H2 · Settings + sensitivity.** Adjust classifier threshold; add/remove danger apps; enable/disable features. **AC:** changes reflected in keyboard via App Group on next keystroke.
-- **H3 · Insights (minimal).** Weekly view of derived signals only ("N escalation events, mostly late-night"). **AC:** no raw text anywhere; export/delete-all works.
-
-## Epic 5 — Restriction layer (Screen Time) — gated on entitlement
-*Proven feasible by spike-2.*
-
-- **R1 · FamilyControls auth + picker.** `requestAuthorization(for: .individual)`; `FamilyActivityPicker` for pre-selected apps. **AC:** user picks own apps; tokens stored in App Group.
-- **R2 · User-customizable shield apply/lift.** `DeviceActivityMonitor` extension applies `ManagedSettingsStore` shield on a trigger, for the **per-rule user-chosen duration** (minutes → capped max; critical apps exempt by default), then auto-lifts. **AC:** shield applies within ~2 s; lifts reliably from background even for long (multi-hour) windows (the spike-2 critical test); user can override via Settings.
-- **R3 · Custom shield UI.** `ShieldConfiguration` + `ShieldAction` — calm copy, "Open Aura" button. **AC:** matches `docs/claims-language.md` 🟢; non-alarming.
-
-## Epic 5 — Conversational bot (the heart of v1 — CRITICAL PATH)
-*Why critical path: the bot that explains its intervention IS the v1 experience (scope §A-3). The MLX/lib_mlx integration (hurdle H3) is therefore on the front of the schedule, not deferred.*
-
-- **B1 · MLX runtime integration.** Get Phi-4-mini (Q4) running on-device in the host app via MLX. Start with `lib_mlx`; if it's not production-ready (H3), fall back to (a) native SwiftUI reflection screen using `mlx-swift` directly, or (b) llama.cpp FFI. **AC:** model loads, generates text, runs in a long-lived isolate; benchmarked tokens/sec on iPhone 15. *Decision point: pick the binding by end of this ticket.*
-- **B2 · Conversation surface.** SwiftUI chat UI in the host app: user can converse back-and-forth with the bot during a pause/lockout. **AC:** streaming responses; works offline; no typed-message text fed to the LLM (only the derived signal + user's own goal/rule text).
-- **B3 · "Explain why" grounding.** The bot's opening message explains *why* it intervened: references the trigger that fired + the user's own pre-configured rule (apps, duration, custom message). **AC:** explanation is accurate to the rule, uses the user's own words where set; copy is 🟢 per claims guide.
-- **B4 · Learns over time.** The conversation references past reflections and the user's stated goals (stored as derived signals + user goal text, never raw messages). **AC:** bot recalls a prior reflection in a follow-up; storage honors privacy posture.
-- **B5 · Bot-message customization.** User can edit the bot's tone/opening message per rule. **AC:** changes reflected next trigger; no medical/clinical phrasing allowed (claims gate).
-
-## Epic 6 — Notifications + comms
-- **N1 · Local + Time Sensitive notifications.** Escalation → notification that links into the bot conversation. **AC:** respects Focus where appropriate; copy is 🟢 per claims guide.
-- **N2 · (Optional) Twilio SMS.** Signal-only payload to user's own number (accountability partner is v2). **AC:** unit test rejects free-text payloads; consent flow; Twilio templates approved.
-
-## Epic 7 — Hardening + submission readiness
-- **Q1 · Privacy enforcement audit.** Grep/code-audit: ring buffer is the only text holder; classifier output struct is text-free; LLM input is derived-signal + user-goal-text only (never buffer contents); crash reporter scrubbed; network egress audit. **AC:** checklist in `pre-flight/03` all green.
-- **Q2 · Battery pass.** Event-triggered classifier inference; LLM only on explicit user action (pause); Low Power mode respected; measure daily drain (target <5%). **AC:** `notes/battery-results.md`.
-- **Q3 · a11y pass.** VoiceOver; keyboard + host app + bot conversation. **AC:** fully navigable with VoiceOver. *(2026 store mandate.)*
-- **Q4 · Internal mock App Review.** Walk the submission: Full Access copy, Screen Time justification, privacy label, claims language (post-lawyer), bot copy review. **AC:** no 🟴/🔴 claims; label matches reality.
-- **Q5 · TestFlight beta.** 5–10 users incl. founder, 2 weeks. **AC:** Phase-1 gate criteria met (`03-build-plan.md`).
+> One ticket per branch (`<epic>/<id>-<slug>`). A ticket is done when every acceptance criterion is demonstrably met — see `docs/DEVELOPMENT.md` §"Definition of done". Anything not on this list is out of Phase 1; check `00-v1-scope.md` §F before adding.
 
 ---
 
-## Phase 1 gate (definition of done)
-- [ ] Epics 1–4 complete (keyboard + content classifier + signals + Screen Time shielding all work)
-- [ ] Epic 5 complete (conversational bot explains interventions, runs on-device) — **no longer deferrable**
-- [ ] Epic 5 entitlement granted (Screen Time) — or explicitly cut to "nudge+notification+bot only" if delayed
-- [ ] Bias audit passed (C3)
-- [ ] Privacy audit passed (Q1) — incl. LLM-input audit
-- [ ] 2-week TestFlight beta with acceptable precision in real use
-- [ ] Mock review clean
+## ID namespaces (read this once — the repo has three colliding sets)
 
-## Explicitly NOT in Phase 1 (per `00-v1-scope.md` §B)
-Android (Phase 3) · accountability partner (v2) · any deferred use case · cloud text inference (never) · games/emoji · second brand.
+| Prefix | Means | Defined in |
+|---|---|---|
+| `K, C, S, A, B, SH, N, Q` + number | **Phase-1 tickets** (this file) | this file |
+| `R` + number | **Risks** | [`04-risk-register.md`](04-risk-register.md) |
+| `H` + number | **Hurdles** | `research/hurdles-deep-dive.md` |
+| `CON` + number | **Platform constraints** | [`02-architecture.md`](02-architecture.md) §1 |
+| `KNOWN-` + number | **Live bugs** | `docs/KNOWN-ISSUES.md` |
+
+Changed in v3 to remove collisions: host-app tickets were `H1–H6` (collided with hurdles) → now **`A1–A6`**. Screen Time tickets were `R1–R3` (collided with risks R1–R3) → now **`SH1–SH3`**. Architecture constraints were `C1–C8` (collided with classifier tickets) → now **`CON1–CON8`**. Classifier `C1–C5`, keyboard `K1–K5`, bot `B1–B5`, signal `S1–S2`, notification `N1–N2` and hardening `Q…` are unchanged, because they are referenced from code-adjacent docs.
+
+---
+
+## Epic K — Keyboard foundation (native Swift)
+
+- **K1 · Two-mode keyboard shell.** `UIInputViewController` (+ KeyboardKit if adopted). **A real key layout** — the current skeleton has none. Functional offline baseline with `hasFullAccess == false`: keys, bundled autocorrect lexicon, globe/next-keyboard button, static reflection prompt. **AC:** types correctly and completely with Full Access OFF; never hard-blocks input; globe switches away; verified on a physical iPhone. *(Hurdle H1 — App Store requirement, non-negotiable.)*
+- **K2 · Full-Access text read.** Read `textDocumentProxy` context into an in-RAM ring buffer only when `hasFullAccess == true`. Fix KNOWN-3 (delta tracking currently appends only the last character). **AC:** correct delta on paste, autocorrect, cursor moves and multi-char input; buffer capped; cleared on `viewDidDisappear`; **a test asserts no file/UserDefaults/log write path exists for buffer contents.**
+- **K3 · Reflect-card UI.** Collapsible card region: breath timer, the user's own prompt text, dismiss/snooze. **AC:** shows/hides on signal; never blocks typing; full VoiceOver labels and hints.
+- **K4 · App Group configuration.** `group.com.jasper.aura` on both targets; startup validation that a write→read round-trips (App Group misconfiguration fails *silently*). **AC:** keyboard reads host config; validation logs and degrades gracefully on failure.
+- **K5 · Memory hygiene.** Weak/unowned refs to the input VC; profile a 30-minute typing session on a physical iPhone 15. **AC:** `phys_footprint` stays **<50 MB** sustained (the cap is ~60–70 MB and frameworks eat it fast); no growth across keyboard switches; no Jetsam kills. Simulator results do not count. *(Hurdle H4.)*
+
+## Epic C — Content classifier (the core IP, and the critical path)
+
+*Design: [`06-classifier-design.md`](06-classifier-design.md). Primary signal is semantic content; message length is a contextual modulator, never the basis.*
+
+- **C1 · Dataset.** Resolve **OD-5 first** — decide how the data gets built before building it. Frame the task as escalation / regret-risk (3-class), not emotion labelling. **AC:** a written dataset card covering source, licence, consent basis, dialect composition and generation procedure; deterministic, re-runnable generation (fixed seeds, manifest with a content hash); train/test split **by seed**, never by augmented row; the volume target and the recall ceiling that follows from it are stated explicitly rather than assumed.
+- **C2 · Train the classifier.** Whatever architecture the memory budget and OD-5 allow. **AC:** precision ≥0.7 at the chosen operating point on a held-out set of *authored* examples; **neutral false-nudge rate <10%**; metrics emitted as a machine-readable artefact by the training run, not transcribed by hand.
+- **C3 · Bias audit — SHIP-BLOCKER.** Dialect-stratified trigger rate and precision. Requires real per-example dialect labels; today every row is tagged `mixed`, which makes the current harness decorative. **AC:** no dialect group triggers >1.3× the baseline rate; result committed as `notes/bias-audit.md` with the exact model hash it was run against. *(Hurdle H2.)* **A lexicon fallback model does not exempt this ticket.**
+- **C4 · Convert + deploy on device.** Load in the keyboard process; run on an event trigger (timer / length threshold), never per keystroke. **AC:** inference well inside the frame budget on a physical iPhone 15; measured, not assumed; memory delta recorded against K5's budget.
+- **C5 · Escalation score + debounce.** Content score modulated by length context → one 0–1 score; debounce so a sustained pattern fires, not one word. **AC:** user-calibratable sensitivity; ≤1 false nudge per session in founder dogfooding.
+- **C6 · Python↔Swift parity harness. (NEW — closes KNOWN-1.)** One shared fixture set scored by both implementations. **AC:** identical featurisation and identical scores within a stated tolerance on every fixture; the check runs in CI; a mismatch fails the build. *Rationale: until this exists, the model that was audited is not provably the model that ships.*
+
+## Epic S — Signal emission + IPC
+
+- **S1 · Derived-signal struct.** `{score, ruleID, ts, appBundleID, len}` — **no text fields**, enforced by the type. **AC:** a test asserts the encoded signal contains no substring of the input; adding a text field is a review rejection.
+- **S2 · IPC to host app.** Write signals to the shared App Group container. **AC:** host app reads them; the keyboard never blocks on the write; behaviour is defined when the container is unavailable.
+
+## Epic A — Host app
+
+*Framework is **open decision OD-2** (SwiftUI vs Flutter). Tickets are written framework-neutrally; a SwiftUI model layer is already being scaffolded under `app-host/ios/AuraHost/`.*
+
+- **A1 · App shell + navigation.** Tabs: Insights · Rules · (Chat, if OD-1 keeps the bot in v1) · Settings. **AC:** navigation works; state survives restart.
+- **A2 · Onboarding.** Install keyboard → Full Access (with the privacy explanation, not a wall of text) → Screen Time access → pick apps → first rule → sensitivity → done. Lead with the privacy posture. **AC:** completes in <2 min; Full Access enable rate is instrumented; deep link to Settings works; respects HIG privacy (no alert-mirroring).
+- **A3 · Rules builder.** CRUD over rules: trigger config, apps, duration, bot message, enabled flag. **AC:** changes reach the keyboard via App Group by the next sampling window; duration is validated against the cap; critical-app exemptions are enforced.
+- **A4 · Settings.** Threshold, feature toggles, permission status, data export, delete-all, privacy policy. **AC:** delete-all actually removes every stored signal and reflection; permission status is accurate, not cached.
+- **A5 · Insights (minimal).** Weekly derived-signal counts, time-of-day pattern. **AC:** no raw text anywhere on the screen or in the store; export produces exactly what the user is shown.
+- **A6 · App Group + secure storage integration.** Startup validation both directions. **AC:** round-trip verified; failure surfaces to the user rather than silently disabling detection.
+
+## Epic B — Conversational bot (`00-v1-scope.md` §A.3)
+
+*In v1 by default — see **OD-1**. If OD-1 moves it to Phase 2, this whole epic moves and the Phase-1 estimate drops ~8–12 weeks.*
+
+- **B1 · On-device LLM runtime + device spike.** Get a Q4 small model generating on a physical iPhone 15. Binding choice is open: `mlx-swift` (mature, Swift-only), `lib_mlx` (v0.1.1, Flutter), llama.cpp FFI. **AC:** model loads; tokens/sec, time-to-first-token, peak memory and thermal behaviour measured on device and written up; **binding decided and recorded at the end of this ticket.** *(Hurdle H3, risk R6.)*
+- **B2 · Conversation surface.** Back-and-forth chat during a pause/lockout. **AC:** streaming responses; works fully offline; **no typed-message text is ever an input** — only the derived signal plus the user's own goal/rule text.
+- **B3 · "Explain why" grounding.** The opening message references the trigger that fired and the user's own configured rule (apps, duration, their wording). **AC:** the explanation is factually accurate to the rule that fired; copy passes `docs/claims-language.md` 🟢.
+- **B4 · Memory across sessions.** References past reflections and stated goals, stored as derived signals + user-authored text only. **AC:** recalls a prior reflection; retention is bounded and user-clearable; storage honours `pre-flight/03-privacy-posture.md`.
+- **B5 · Bot-message customisation + model delivery.** User edits tone/opening per rule; model downloads on first launch (resumable, progress, storage pre-check, Wi-Fi-only default) rather than shipping in the IPA. **AC:** customisation applies on the next trigger; no clinical phrasing survives the claims gate; a failed download degrades to a non-LLM reflection rather than a broken app.
+
+## Epic SH — Screen Time shielding (`00-v1-scope.md` §A.4)
+
+*Gated on the Family Controls entitlement (P0-1). If it has not landed by the gate, see **OD-3**.*
+
+- **SH1 · FamilyControls auth + picker.** `requestAuthorization(for: .individual)`; `FamilyActivityPicker`. **AC:** user picks their own apps; tokens stored in the App Group; authorisation loss is handled.
+- **SH2 · Shield apply / lift.** `DeviceActivityMonitor` applies a `ManagedSettingsStore` shield for the per-rule user-chosen duration (minutes → a capped maximum), then auto-lifts. **AC:** applies within ~2 s; **lifts reliably from the background across a long multi-hour window** — this is the test that actually matters; user can override from Settings at any time; critical apps (Phone, Messages, Maps, emergency) exempt by default.
+- **SH3 · Shield UI.** `ShieldConfiguration` + `ShieldAction`, calm copy, "Open Aura". **AC:** 🟢 per `docs/claims-language.md`; non-alarming; VoiceOver-correct.
+
+## Epic N — Notifications
+
+- **N1 · Local + Time Sensitive notification.** Escalation → notification that opens the relevant surface. **AC:** respects Focus; copy is 🟢. **Not** Critical Alert — Apple will not grant it for wellness.
+- **N2 · (Optional) Twilio SMS.** Signal-only payload to the user's own number. **AC:** a test rejects any free-text payload; explicit consent flow. *Defer unless a beta user asks for it.*
+
+## Epic Q — Hardening + submission readiness
+
+- **Q1 · Privacy enforcement audit.** Automated where possible: ring buffer is the only text holder; the signal struct is text-free; LLM input is derived-signal + user-authored text only; crash reporter scrubbed; network egress enumerated. **AC:** every item in `pre-flight/03-privacy-posture.md` green, with the evidence (test name or grep) named next to it.
+- **Q2 · Battery + thermal pass.** Event-triggered inference; LLM only on explicit user action; Low Power mode respected. **AC:** measured daily drain <5% on a real device, written up in `notes/battery-results.md`.
+- **Q3 · Accessibility pass.** VoiceOver across keyboard, host app and bot surface; Dynamic Type; reduce-motion. **AC:** fully navigable with VoiceOver, verified by walking each flow.
+- **Q4 · Internal mock App Review.** Full Access copy, Screen Time justification, privacy label vs actual behaviour, claims language post-lawyer, bot copy. **AC:** no 🟡/🔴 claims survive; the privacy label matches what the code does.
+- **Q5 · Test + CI baseline. (NEW.)** There are currently zero tests and no CI in this repo. **AC:** `.github/workflows/` runs the classifier training with a metric floor, the parity harness (C6), and the privacy assertions on every push; a Swift test target exists and runs on the Mac. *This is a Phase-1 ticket, not a nice-to-have — every other AC on this page is unenforceable without it.*
+- **Q6 · TestFlight beta.** 5–10 real users including the founder, ≥2 weeks, recruited per [`11-beta-recruitment.md`](11-beta-recruitment.md). **AC:** the P1 gate in `10-phase-gates.md` is met with real usage data, not projections.
+
+---
+
+## Explicitly NOT in Phase 1
+
+Android (OD-4) · accountability partner (Phase 5+) · rich insights dashboard (Phase 2) · scheduled and multi-condition rules (Phase 2) · 3D/orb onboarding visuals (Phase 4) · cross-device sync (post-v1) · teen access (Phase 5+, own legal gate) · suicide/self-harm detection (FDA-counsel-gated project, and nothing less) · any cloud inference of text (never).

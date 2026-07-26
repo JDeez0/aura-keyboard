@@ -85,7 +85,7 @@ If a proposed feature doesn't serve *that sentence*, it's not v1.
 
 ## E. v1 success criteria (how we know we're done)
 
-- A user can install Aura, grant Full Access + Screen Time Access, pick their danger apps, set a sensitivity, and **the four IN-capabilities all work** on an iPhone 15.
+- A user can install Aura, grant Full Access + Screen Time Access, pick their danger apps, set a sensitivity, and **all six IN-capabilities (§A.0–A.5) work** on an iPhone 15. *(Corrected 2026-07-26: this line said "the four IN-capabilities", left over from before §A.3 and §A.5 were added. §A has always been the authority; it lists six.)*
 - Memory stable under Jetsam on the lowest supported device (<50 MB keyboard footprint).
 - Detection false-positive rate is tolerable in 2 weeks of real beta use (the feature is a nudge, so FPs are cheap — but chronic misfires erode trust).
 - Privacy posture verified: no code path persists or uploads raw text (audited before launch).

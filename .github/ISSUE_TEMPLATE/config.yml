@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Scope question — is this even in v1?
+    url: https://github.com/JDeez0/aura-keyboard/blob/main/planning/00-v1-scope.md
+    about: "Before filing a feature request, run it through §F. The default answer to 'can we also add X in v1?' is no — log it in §B and revisit post-launch."
+  - name: Privacy rules for contributors
+    url: https://github.com/JDeez0/aura-keyboard/blob/main/pre-flight/03-privacy-posture.md
+    about: "What Aura may and may not do with typed text. These rules get PRs rejected."

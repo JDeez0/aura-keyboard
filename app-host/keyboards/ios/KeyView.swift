@@ -1,0 +1,345 @@
+//
+//  KeyView.swift
+//  AuraKeyboard
+//
+//  One key. Owns its hit target, its touch-down highlight, and (for backspace)
+//  repeat-on-hold.
+//
+//  ------------------------------------------------------------------------
+//  HIT TARGETS
+//  ------------------------------------------------------------------------
+//  The view's frame is the whole layout *slot*. The visible cap is drawn inset
+//  inside it (`capInset`). So the tappable area is larger than the thing the
+//  user sees, exactly as the system keyboard does — that gap is most of why
+//  Apple's keyboard feels accurate. Additionally `point(inside:with:)` extends
+//  the target upward by `verticalTouchSlop`, because thumbs land low.
+//
+//  ------------------------------------------------------------------------
+//  TIMERS AND RETAIN CYCLES
+//  ------------------------------------------------------------------------
+//  `Timer.scheduledTimer(target:selector:...)` retains its target and is the
+//  classic keyboard-extension leak: the run loop holds the timer, the timer
+//  holds the key, the key holds the controller, and nothing is ever released
+//  when the keyboard is dismissed. This file uses only the *block* form with
+//  `[weak self]`, so the ownership chain is run loop → timer → block → (weak)
+//  self and there is no cycle. Timers are additionally invalidated in
+//  `endTracking`, `cancelTracking`, `willMove(toWindow:)` and `deinit` — a live
+//  timer in a dismissed keyboard is a battery bug even without a cycle.
+//
+//  ------------------------------------------------------------------------
+//  MEMORY
+//  ------------------------------------------------------------------------
+//  Per key: 1 UIControl + 1 CALayer (the cap) + 1 UILabel, and a UIImageView
+//  only for the six symbol keys. ~36 keys → ~80 objects, well under 100 KB.
+//  The cap is a CALayer rather than a UIView specifically to avoid 36 extra
+//  view objects and their gesture/accessibility machinery.
+//
+
+#if canImport(UIKit)
+import UIKit
+
+protocol KeyViewDelegate: AnyObject {
+    /// Finger went down. Use for feedback; do not mutate the document here
+    /// unless `spec.action.firesOnTouchDown`.
+    func keyView(_ keyView: KeyView, didTouchDown spec: KeySpec)
+    /// The key's action should be performed.
+    func keyView(_ keyView: KeyView, didActivate spec: KeySpec, isRepeat: Bool)
+}
+
+final class KeyView: UIControl {
+
+    // MARK: Tunables
+
+    /// Delay before auto-repeat starts. iOS uses ~0.4–0.5 s.
+    static let repeatInitialDelay: TimeInterval = 0.45
+    /// Repeat period once started.
+    static let repeatInterval: TimeInterval = 0.10
+    /// Faster period after the user has clearly committed to holding.
+    static let repeatAcceleratedInterval: TimeInterval = 0.05
+    /// How long at the normal rate before accelerating.
+    static let repeatAccelerateAfter: TimeInterval = 1.5
+    /// Hard stop. Nobody means to delete 600 characters.
+    static let repeatMaximumEvents = 250
+
+    /// Extra touch area above the cap, in points.
+    static let verticalTouchSlop: CGFloat = 6
+
+    // MARK: State
+
+    weak var delegate: KeyViewDelegate?
+    private(set) var spec: KeySpec
+    private var theme: KeyboardTheme
+
+    private let capLayer = CALayer()
+    private let titleLabel = UILabel()
+    private var symbolView: UIImageView?
+
+    private var repeatTimer: Timer?
+    private var repeatCount = 0
+    private var repeatStartedAt: Date?
+    private var didFireOnTouchDown = false
+
+    private var capInset: UIEdgeInsets = UIEdgeInsets(top: 4, left: 3, bottom: 4, right: 3)
+    private var cornerRadius: CGFloat = 5
+
+    // MARK: Init
+
+    init(spec: KeySpec, theme: KeyboardTheme) {
+        self.spec = spec
+        self.theme = theme
+        super.init(frame: .zero)
+
+        isMultipleTouchEnabled = false
+        backgroundColor = .clear
+        // The cap is a plain layer: no view, no gesture recognisers, no
+        // accessibility element of its own.
+        capLayer.cornerCurve = .continuous
+        capLayer.shadowOpacity = 1
+        capLayer.shadowRadius = 0
+        capLayer.shadowOffset = CGSize(width: 0, height: 1)
+        layer.addSublayer(capLayer)
+
+        titleLabel.textAlignment = .center
+        titleLabel.isUserInteractionEnabled = false
+        titleLabel.adjustsFontSizeToFitWidth = true
+        titleLabel.minimumScaleFactor = 0.55
+        titleLabel.baselineAdjustment = .alignCenters
+        titleLabel.lineBreakMode = .byClipping
+        addSubview(titleLabel)
+
+        isAccessibilityElement = true
+        accessibilityTraits = [.keyboardKey]
+
+        apply(spec: spec, theme: theme)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("KeyView is code-only")
+    }
+
+    deinit {
+        stopRepeat()
+    }
+
+    // MARK: Configuration
+
+    /// Re-point an existing key at a new spec. Called on every shift toggle;
+    /// must not allocate views when the label kind is unchanged.
+    func apply(spec: KeySpec, theme: KeyboardTheme) {
+        self.spec = spec
+        self.theme = theme
+
+        switch spec.label {
+        case let .text(text):
+            symbolView?.isHidden = true
+            titleLabel.isHidden = false
+            titleLabel.text = text
+        case let .symbol(symbol):
+            titleLabel.isHidden = true
+            let view = ensureSymbolView()
+            view.isHidden = false
+            view.image = UIImage(systemName: symbol.rawValue)
+        }
+
+        accessibilityLabel = spec.accessibilityLabel
+        accessibilityHint = spec.accessibilityHint
+
+        refreshFonts()
+        refreshColors()
+        setNeedsLayout()
+    }
+
+    func apply(theme: KeyboardTheme) {
+        self.theme = theme
+        refreshColors()
+    }
+
+    private func ensureSymbolView() -> UIImageView {
+        if let existing = symbolView { return existing }
+        let view = UIImageView()
+        view.contentMode = .center
+        view.isUserInteractionEnabled = false
+        addSubview(view)
+        symbolView = view
+        return view
+    }
+
+    // MARK: Appearance
+
+    /// Key labels scale with Dynamic Type but are clamped: an unclamped
+    /// accessibility size would push "return" off the key and break the grid.
+    /// The reflect card and the suggestion bar scale without a clamp.
+    func refreshFonts() {
+        let base: CGFloat = spec.usesCompactLabel ? 15 : 22
+        let cap: CGFloat = spec.usesCompactLabel ? 20 : 28
+        let font = UIFont.systemFont(ofSize: base, weight: .regular)
+        titleLabel.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: font, maximumPointSize: cap)
+
+        let symbolSize = UIFontMetrics(forTextStyle: .body)
+            .scaledValue(for: spec.usesCompactLabel ? 16 : 19)
+        symbolView?.preferredSymbolConfiguration =
+            UIImage.SymbolConfiguration(pointSize: min(symbolSize, 24), weight: .regular)
+    }
+
+    private func refreshColors() {
+        capLayer.backgroundColor = theme.background(for: spec.style, highlighted: isHighlighted).cgColor
+        capLayer.shadowColor = theme.keyShadow.cgColor
+        let foreground = theme.foreground(for: spec.style)
+        titleLabel.textColor = foreground
+        symbolView?.tintColor = foreground
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            guard isHighlighted != oldValue else { return }
+            // No implicit CALayer animation — a 0.25 s fade on a key press
+            // reads as lag.
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            refreshColors()
+            CATransaction.commit()
+        }
+    }
+
+    // MARK: Layout
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let cap = bounds.inset(by: capInset)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        capLayer.frame = cap
+        capLayer.cornerRadius = cornerRadius
+        // An explicit shadowPath keeps the shadow off the offscreen-render path.
+        capLayer.shadowPath = UIBezierPath(roundedRect: capLayer.bounds,
+                                           cornerRadius: cornerRadius).cgPath
+        CATransaction.commit()
+        titleLabel.frame = cap
+        symbolView?.frame = cap
+    }
+
+    /// Tune the cap inset and corner radius for the current metrics. Called by
+    /// `KeyboardView` so every key agrees.
+    func applyMetrics(capInset: UIEdgeInsets, cornerRadius: CGFloat) {
+        self.capInset = capInset
+        self.cornerRadius = cornerRadius
+        setNeedsLayout()
+    }
+
+    /// Extend the hit area upward. Horizontal slop is unnecessary because
+    /// adjacent slots already abut.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.insetBy(dx: 0, dy: -Self.verticalTouchSlop).contains(point)
+    }
+
+    // MARK: Touch tracking
+
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        // super is called so UIControl still dispatches its own .touchDown /
+        // .touchUpInside actions — the globe key relies on them to reach
+        // `handleInputModeList(from:with:)`.
+        _ = super.beginTracking(touch, with: event)
+        isHighlighted = true
+        didFireOnTouchDown = false
+        delegate?.keyView(self, didTouchDown: spec)
+
+        if spec.action.firesOnTouchDown {
+            didFireOnTouchDown = true
+            delegate?.keyView(self, didActivate: spec, isRepeat: false)
+        }
+        if spec.action.repeatsWhenHeld {
+            startRepeat()
+        }
+        return true
+    }
+
+    override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        _ = super.continueTracking(touch, with: event)
+        let inside = point(inside: touch.location(in: self), with: event)
+        if inside != isHighlighted {
+            isHighlighted = inside
+            if !inside { stopRepeat() }
+        }
+        return true
+    }
+
+    override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+        stopRepeat()
+        let wasInside = touch.map { point(inside: $0.location(in: self), with: event) } ?? false
+        isHighlighted = false
+        if wasInside, !didFireOnTouchDown {
+            delegate?.keyView(self, didActivate: spec, isRepeat: false)
+        }
+        didFireOnTouchDown = false
+        super.endTracking(touch, with: event)
+    }
+
+    override func cancelTracking(with event: UIEvent?) {
+        stopRepeat()
+        isHighlighted = false
+        didFireOnTouchDown = false
+        super.cancelTracking(with: event)
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil {
+            stopRepeat()
+            isHighlighted = false
+        }
+    }
+
+    // MARK: Repeat
+
+    private func startRepeat() {
+        stopRepeat()
+        repeatCount = 0
+        repeatStartedAt = Date()
+        // Block form + [weak self]: no retain cycle. See the file header.
+        let timer = Timer(timeInterval: Self.repeatInitialDelay, repeats: false) { [weak self] _ in
+            self?.beginSustainedRepeat()
+        }
+        // .common so the timer still fires while UIKit is tracking the touch.
+        RunLoop.main.add(timer, forMode: .common)
+        repeatTimer = timer
+    }
+
+    private func beginSustainedRepeat() {
+        repeatTimer?.invalidate()
+        let timer = Timer(timeInterval: Self.repeatInterval, repeats: true) { [weak self] _ in
+            self?.fireRepeat()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        repeatTimer = timer
+    }
+
+    private func fireRepeat() {
+        guard isHighlighted, isTracking else { stopRepeat(); return }
+        repeatCount += 1
+        guard repeatCount <= Self.repeatMaximumEvents else { stopRepeat(); return }
+
+        delegate?.keyView(self, didActivate: spec, isRepeat: true)
+
+        // Accelerate once the hold is unambiguous.
+        if let started = repeatStartedAt,
+           Date().timeIntervalSince(started) > Self.repeatAccelerateAfter,
+           let current = repeatTimer,
+           current.timeInterval > Self.repeatAcceleratedInterval {
+            current.invalidate()
+            let faster = Timer(timeInterval: Self.repeatAcceleratedInterval, repeats: true) { [weak self] _ in
+                self?.fireRepeat()
+            }
+            RunLoop.main.add(faster, forMode: .common)
+            repeatTimer = faster
+        }
+    }
+
+    private func stopRepeat() {
+        repeatTimer?.invalidate()
+        repeatTimer = nil
+        repeatCount = 0
+        repeatStartedAt = nil
+    }
+}
+#endif
