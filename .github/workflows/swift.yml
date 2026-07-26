@@ -1,39 +1,32 @@
 # Swift / iOS CI.
 #
 # ---------------------------------------------------------------------------
-# WHY THIS IS GATED ON DETECTION AND NOT `continue-on-error`
+# UPDATE (2026-07-26): Aura.xcodeproj now exists (generated on Linux via
+# XcodeGen — see docs/ios-xcodeproj-generation.md). The Xcode build+test job
+# that used to live in this file, gated on `detect`, has moved to
+# .github/workflows/ios-build.yml instead of being left here to activate —
+# see that job's own comment for why. This file now covers swiftlint and the
+# Linux-buildable SPM subset only; ios-build.yml owns the real Xcode build.
 # ---------------------------------------------------------------------------
-# There is no Xcode project in this repository yet. The Swift sources under
-# app-host/ are real, reviewed, and unbuildable — nothing has ever compiled
-# them, on any machine. (The primary dev environment is Linux: no Xcode, no
-# Swift toolchain, no simulator.)
 #
-# The obvious options were:
+# ---------------------------------------------------------------------------
+# WHY `detect` IS STILL HERE, EVEN THOUGH `build` MOVED OUT
+# ---------------------------------------------------------------------------
+# The original problem this solved: `continue-on-error: true` on a job with
+# no Xcode project to build produces a green tick next to a job that built
+# nothing, and that tick stays green and untrusted-but-trusted forever. The
+# `detect`-then-`if:`-gate pattern instead reads as "not run" in the UI, not
+# "passed", whenever what a job needs is absent. `spm` still uses exactly
+# that gate, on `has_package`, so `detect` stays.
 #
-#   continue-on-error: true
-#       Rejected. It produces a green tick next to a job that did not build
-#       anything. Six months from now, when the project DOES exist and the
-#       build breaks, the tick stays green and nobody notices. A check that
-#       cannot fail is worse than no check, because it is trusted.
+# Consequence to be explicit about, while it was still true: until the
+# project landed, this workflow proved nothing about the Swift code. That
+# consequence has now been discharged for the Xcode half by ios-build.yml.
 #
-#   Don't write the workflow until the project exists
-#       Rejected. Then the first person to add the .xcodeproj also has to
-#       invent CI for it, under time pressure, on the day.
-#
-#   Detect, then run  <- chosen
-#       A cheap `detect` job looks for a project/workspace/Package.swift. If
-#       none exists the build jobs are SKIPPED, which reads as "not run" in the
-#       UI and not as "passed". The moment someone commits an Xcode project,
-#       these jobs start running with no edit to this file, and a broken build
-#       is red from the first commit.
-#
-# Consequence to be explicit about: until the project lands, THIS WORKFLOW
-# PROVES NOTHING ABOUT THE SWIFT CODE. Do not treat a green `swift` check as
-# evidence that anything compiles. See the ISSUES filed with this workflow.
-#
-# Runner: macos-15 (Xcode 16.x). macos-26 / xcode-27 images exist and should be
-# adopted when a deployment target is actually chosen — right now nothing in
-# planning/ pins one, so pinning the runner would be a guess dressed as a
+# Runner: macos-15 (Xcode 16.x), used only for `lint` below now. macos-26 /
+# xcode-27 images exist and should be adopted here too when a deployment
+# target is actually chosen — right now nothing in planning/ pins one, so
+# pinning the runner would be a guess dressed as a
 # decision.
 
 name: swift
@@ -110,62 +103,16 @@ jobs:
       - name: Lint
         run: swiftlint lint --strict --reporter github-actions-logging
 
-  build:
-    name: build and test
-    runs-on: macos-15
-    needs: detect
-    if: needs.detect.outputs.has_xcodeproj == 'true'
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Show toolchain
-        run: |
-          xcodebuild -version
-          xcrun simctl list devicetypes | head -n 20
-
-      # Scheme names are a guess until the project exists. When it lands,
-      # replace this discovery step with explicit -scheme arguments.
-      - name: Discover schemes
-        id: schemes
-        run: |
-          set -euo pipefail
-          proj=$(find . -name '*.xcworkspace' | grep -v '/\.git/' | head -n1 || true)
-          flag="-workspace"
-          if [ -z "$proj" ]; then
-            proj=$(find . -name '*.xcodeproj' | grep -v '/\.git/' | head -n1)
-            flag="-project"
-          fi
-          echo "container=$proj" >> "$GITHUB_OUTPUT"
-          echo "flag=$flag" >> "$GITHUB_OUTPUT"
-          xcodebuild "$flag" "$proj" -list
-
-      - name: Build and run XCTest suites
-        env:
-          CONTAINER: ${{ steps.schemes.outputs.container }}
-          FLAG: ${{ steps.schemes.outputs.flag }}
-        run: |
-          set -euo pipefail
-          scheme=$(xcodebuild "$FLAG" "$CONTAINER" -list -json \
-                   | python3 -c 'import json,sys; d=json.load(sys.stdin); \
-                       c=d.get("workspace") or d.get("project"); \
-                       print(c["schemes"][0])')
-          echo "Using scheme: $scheme"
-          xcodebuild test \
-            "$FLAG" "$CONTAINER" \
-            -scheme "$scheme" \
-            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
-            -resultBundlePath TestResults.xcresult \
-            CODE_SIGNING_ALLOWED=NO \
-            | xcpretty || exit "${PIPESTATUS[0]}"
-
-      - name: Upload xcresult
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: xcresult
-          path: TestResults.xcresult
-          if-no-files-found: ignore
+  # The `build` job that used to live here (xcodebuild test against a guessed scheme and a
+  # hardcoded 'iPhone 16' simulator name, on macos-15/Xcode 16.x) is gone as of the commit
+  # that added .github/workflows/ios-build.yml. Once Aura.xcodeproj existed, this job's own
+  # `if: needs.detect.outputs.has_xcodeproj == 'true'` guard would have started firing it on
+  # every push — duplicating ios-build.yml's build+test step, on an older Xcode, with a
+  # scheme name discovered at runtime instead of pinned, against a simulator device name
+  # that may not exist on that runner image. ios-build.yml runs on macos-26 (Xcode 26),
+  # which is the version Apple has required for App Store Connect uploads since April 2026,
+  # so it is also the more correct place for this check to live, not just the newer one.
+  # See the ISSUES filed with this workflow.
 
   spm:
     name: swift build (SPM)

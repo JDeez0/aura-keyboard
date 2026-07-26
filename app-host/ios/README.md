@@ -306,15 +306,20 @@ entitlement arrives. So the degraded path is a **product mode**, not an error pa
 
 ---
 
-## 7. Creating the Xcode project
+## 7. The Xcode project
 
-There is no `.xcodeproj` here — one cannot be generated on this machine, and a
-hand-written `project.pbxproj` would be a liability. Create it on a Mac:
+**`Aura.xcodeproj` exists and is generated, not hand-written** — on Linux, via XcodeGen,
+from `app-host/ios/project.yml`. Full account of how, what's verified about it, and what
+still absolutely requires a Mac: `docs/ios-xcodeproj-generation.md`. This section is now a
+reference to what `project.yml` already does, not a walkthrough — **do not hand-edit
+`Aura.xcodeproj/`; edit `project.yml` and run `tools/xcodeproj/generate.sh`.**
 
 ### 7.1 Targets
 
 | Target | Type | Bundle ID |
 |---|---|---|
+| `AuraSignalKit` | Framework | — |
+| `AuraSafetyKit` | Framework | — |
 | `AuraHost` | App (SwiftUI, iOS 17+) | `com.jasper.aura` |
 | `AuraHostTests` | Unit Test Bundle | — |
 | `AuraKeyboard` | Custom Keyboard Extension | `com.jasper.aura.keyboard` |
@@ -322,28 +327,34 @@ hand-written `project.pbxproj` would be a liability. Create it on a Mac:
 | `AuraShieldConfiguration` | Shield Configuration Extension | `com.jasper.aura.shieldconfig` |
 | `AuraShieldAction` | Shield Action Extension | `com.jasper.aura.shieldaction` |
 
-Add `AuraHost/` to the app target and `AuraHostTests/` to the test bundle. The keyboard
-target's sources live in `app-host/keyboards/ios/`.
+### 7.2 Extension target membership (why it's framework targets, not file membership)
 
-### 7.2 Extension target membership (easy to get wrong)
+An earlier version of this section said to add seven loose files to each Screen Time
+extension via Xcode's file-membership UI. **That could never have worked**: 42+ source
+files across the tree already say `import AuraSignalKit` or `import AuraSafetyKit`
+(`grep -rn "^import Aura" app-host/ Shared/`), and an `import` needs a real module, not
+file membership. `project.yml` makes both frameworks real targets instead — which also
+means the Xcode graph matches `Package.swift`'s module boundaries exactly, rather than
+being a second, silently-divergent description of the same code.
 
-The three Screen Time extensions cannot see the app's module. Add **these seven files**
-to each of `AuraDeviceActivityMonitor`, `AuraShieldConfiguration`, `AuraShieldAction`:
+The three Screen Time extensions still can't see `AuraHost`'s own module (they're
+separate targets, not framework consumers of it), so the subset of `AuraHost/Core/` they
+need is still handled by file membership — that part of the old instructions was right.
+`project.yml`'s `ScreenTimeExtension` template lists the current set:
 
 ```
-Shared/AuraSignalKit/Identifiers.swift
 AuraHost/Core/Models/ShieldConfig.swift
 AuraHost/Core/Bridge/AppGroup.swift
 AuraHost/Core/Persistence/FileStore.swift
 AuraHost/Core/Persistence/AuraCoders.swift
 AuraHost/Core/Shield/Lockout.swift
 AuraHost/Core/Shield/SharedState.swift
+AuraHost/Core/Shield/LockoutScheduler.swift
 ```
 
-(`Identifiers.swift` moved out of `AuraHost/Core/Models/` into `Shared/AuraSignalKit/`
-when the keyboard extension started needing the same constrained identifier types. On
-Linux/SwiftPM it is a module you link; in Xcode it is still file membership, because these
-extensions are not set up as framework consumers.)
+(`Identifiers.swift`, previously in this list, now lives in `Shared/AuraSignalKit/` and
+is pulled in by `import AuraSignalKit` instead — it's a framework, not file membership,
+per §7.2 above.)
 
 That set is closed under its own dependencies and deliberately excludes the reflection
 journal — an extension has no business being able to read the user's written notes. Least

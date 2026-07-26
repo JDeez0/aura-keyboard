@@ -115,6 +115,14 @@ jobs:
             exit 1
           fi
 
+      # KNOWN-1's root cause: app-host/keyboards/ios/nb_v0.json is a bundled COPY of
+      # classifier/models/nb_v0.json, previously updated by hand. It drifted to a stale
+      # schema, AuraClassifier.swift's load() failed to validate it, and the keyboard
+      # silently fell back to the keyword-based StubClassifier -- with no build failure
+      # anywhere to say so. This step is that build failure.
+      - name: Fail if the keyboard's bundled model copy is stale
+        run: python3 scripts/sync_classifier_model.py --check
+
       - name: Upload metrics
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
