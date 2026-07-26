@@ -136,6 +136,58 @@ public struct FieldTraits: Equatable, Sendable {
         case url
         case emailAddress
         case search
+
+        // --- Structured personal data. -------------------------------------
+        // `docs/audits/privacy-security-audit.md` D1 named the hole these close:
+        // before they existed, a name / postal address / date of birth /
+        // username / card number / CVC field had no `Purpose` case, fell through
+        // to `.unspecified`, and was **scored**. Aura was reading credit card
+        // numbers. Android named and refused all of these first — see
+        // `FieldRejection.STRUCTURED_PERSONAL_DATA` in
+        // `android/app/core/src/main/kotlin/com/jasper/aura/core/safety/FieldTraits.kt`;
+        // this is the iOS half of the same allow-list decision.
+        //
+        // None of them is ever prose, so refusing them costs the product
+        // nothing and cannot produce a false negative on a message.
+
+        /// `UITextContentType.name` and the given/middle/family/nickname
+        /// variants. A name field holds a name.
+        case personName
+
+        /// `UITextContentType.fullStreetAddress`, `.streetAddressLine1/2`,
+        /// `.addressCity`, `.addressState`, `.addressCityAndState`,
+        /// `.postalCode`, `.sublocality`, `.countryName`.
+        case postalAddress
+
+        /// `UITextContentType.dateTime` and, on iOS 17+, the `.birthdate*`
+        /// family. Note `.dateTime` is a *general* date field, not
+        /// specifically a DOB — but no date field is prose either, so the
+        /// coarser mapping is safe in the same direction.
+        case dateOfBirth
+
+        /// `UITextContentType.username`. Distinct from `.emailAddress` because
+        /// a username is often neither an address nor a password, and before
+        /// this case a login form's first field was scored.
+        case username
+
+        /// `UITextContentType.creditCardNumber` (iOS 10+) and, on iOS 17+, the
+        /// `.creditCard{Expiration,ExpirationMonth,ExpirationYear,Type}` family.
+        case paymentCardNumber
+
+        /// Card security code (CVC/CVV/CID).
+        ///
+        /// **Partly a heuristic, and worth being explicit about.** iOS 17
+        /// added `UITextContentType.creditCardSecurityCode`, which is a clean
+        /// first-class signal — but only on iOS 17+, and only when the host app
+        /// actually sets it, which many payment sheets that draw their own
+        /// fields do not. Below iOS 17 there is *no* dedicated content type at
+        /// all. The fallback signal is a `.numberPad` keyboard, which already
+        /// maps to `.numeric` and is already refused — so the fallback loses no
+        /// safety, it only loses the more specific *reason*. This case therefore
+        /// never converts a permit into a suppress that `.numeric` would not
+        /// have made anyway; it exists so the refusal is legible and so a future
+        /// alphanumeric CVC field (some non-US schemes) is still covered.
+        case paymentCardSecurityCode
     }
 
     /// `UITextInputTraits.isSecureTextEntry`. iOS already withdraws third-party
@@ -159,6 +211,9 @@ public struct FieldTraits: Equatable, Sendable {
         case .unspecified:
             return true
         case .phoneNumber, .numeric, .oneTimeCode, .url, .emailAddress, .search:
+            return false
+        case .personName, .postalAddress, .dateOfBirth, .username,
+             .paymentCardNumber, .paymentCardSecurityCode:
             return false
         }
     }
@@ -700,10 +755,116 @@ public extension FieldTraits {
                 purpose = .url
             } else if content == UITextContentType.emailAddress.rawValue {
                 purpose = .emailAddress
+            } else if let structured = structuredPersonalDataPurpose(for: content) {
+                purpose = structured
             }
         }
 
         return FieldTraits(isSecureTextEntry: secure, purpose: purpose)
+    }
+
+    /// The six categories added to close `privacy-security-audit.md` D1.
+    ///
+    /// Kept as a separate function because the newer additions need
+    /// `#available` checks and inlining those into the `else if` chain above
+    /// would make it unreadable. Returns `nil` when the content type is not
+    /// one of these, so the caller leaves `purpose` alone.
+    ///
+    /// **Availability, checked against Apple's own documentation JSON on
+    /// 2026-07-26** (this file has never been compiled — see
+    /// `docs/swift-on-linux.md` — so every symbol below was verified by
+    /// reading `developer.apple.com/tutorials/data/documentation/uikit/
+    /// uitextcontenttype/<symbol>.json` rather than by a build):
+    ///
+    /// - iOS 10.0 — `name`, `namePrefix`, `givenName`, `middleName`,
+    ///   `familyName`, `nameSuffix`, `nickname`; `fullStreetAddress`,
+    ///   `streetAddressLine1/2`, `addressCity`, `addressState`,
+    ///   `addressCityAndState`, `postalCode`, `sublocality`, `countryName`;
+    ///   `creditCardNumber`.
+    /// - iOS 11.0 — `username`.
+    /// - **iOS 15.0** — `dateTime`.
+    /// - **iOS 17.0** — `birthdate`, `birthdateDay/Month/Year`;
+    ///   `creditCardSecurityCode`; `creditCardName`, `creditCardGivenName`,
+    ///   `creditCardMiddleName`, `creditCardFamilyName`;
+    ///   `creditCardExpiration`, `creditCardExpirationMonth`,
+    ///   `creditCardExpirationYear`, `creditCardType`.
+    ///
+    /// The repo declares no deployment target anywhere, and `CrisisCard.swift`
+    /// already guards at iOS 16, so the two post-10 groups are guarded rather
+    /// than assumed. Note the pre-existing `UITextContentType.oneTimeCode` use
+    /// in `snapshot(of:)` is iOS 12.0 and is *not* guarded — flagged, not fixed
+    /// here, because changing it is outside this change's remit.
+    private static func structuredPersonalDataPurpose(
+        for content: String
+    ) -> Purpose? {
+        // iOS 10.0 — no availability guard needed on any plausible target.
+        let names: Set<String> = [
+            UITextContentType.name.rawValue,
+            UITextContentType.namePrefix.rawValue,
+            UITextContentType.givenName.rawValue,
+            UITextContentType.middleName.rawValue,
+            UITextContentType.familyName.rawValue,
+            UITextContentType.nameSuffix.rawValue,
+            UITextContentType.nickname.rawValue,
+        ]
+        if names.contains(content) { return .personName }
+
+        let addresses: Set<String> = [
+            UITextContentType.fullStreetAddress.rawValue,
+            UITextContentType.streetAddressLine1.rawValue,
+            UITextContentType.streetAddressLine2.rawValue,
+            UITextContentType.addressCity.rawValue,
+            UITextContentType.addressState.rawValue,
+            UITextContentType.addressCityAndState.rawValue,
+            UITextContentType.postalCode.rawValue,
+            UITextContentType.sublocality.rawValue,
+            UITextContentType.countryName.rawValue,
+        ]
+        if addresses.contains(content) { return .postalAddress }
+
+        if content == UITextContentType.username.rawValue { return .username }
+        if content == UITextContentType.creditCardNumber.rawValue { return .paymentCardNumber }
+
+        // `dateTime` is iOS 15.0, not iOS 10 as its neighbours are.
+        if #available(iOS 15.0, *) {
+            if content == UITextContentType.dateTime.rawValue { return .dateOfBirth }
+        }
+
+        // iOS 17 added first-class birthdate, CVC and card-expiry content types.
+        // Below 17 there is no dedicated signal for any of them; see the note on
+        // `Purpose.paymentCardSecurityCode` for why that is safe rather than
+        // merely tolerable.
+        if #available(iOS 17.0, *) {
+            let birthdates: Set<String> = [
+                UITextContentType.birthdate.rawValue,
+                UITextContentType.birthdateDay.rawValue,
+                UITextContentType.birthdateMonth.rawValue,
+                UITextContentType.birthdateYear.rawValue,
+            ]
+            if birthdates.contains(content) { return .dateOfBirth }
+
+            if content == UITextContentType.creditCardSecurityCode.rawValue {
+                return .paymentCardSecurityCode
+            }
+
+            let cardNames: Set<String> = [
+                UITextContentType.creditCardName.rawValue,
+                UITextContentType.creditCardGivenName.rawValue,
+                UITextContentType.creditCardMiddleName.rawValue,
+                UITextContentType.creditCardFamilyName.rawValue,
+            ]
+            if cardNames.contains(content) { return .personName }
+
+            let cardFields: Set<String> = [
+                UITextContentType.creditCardExpiration.rawValue,
+                UITextContentType.creditCardExpirationMonth.rawValue,
+                UITextContentType.creditCardExpirationYear.rawValue,
+                UITextContentType.creditCardType.rawValue,
+            ]
+            if cardFields.contains(content) { return .paymentCardNumber }
+        }
+
+        return nil
     }
 
     private static func integerTrait(named name: String, of proxy: UITextDocumentProxy) -> Int? {

@@ -159,6 +159,10 @@ class CrisisLexicon(terms: List<String>) {
         /** The list every consumer uses unless a test injects another. */
         val shared: CrisisLexicon by lazy { CrisisLexicon(authoredTerms) }
 
+        // GENERATED-TERMS-START
+        // Everything between this marker and GENERATED-TERMS-END is emitted by
+        // `scripts/generate_crisis_lexicons.py` from `classifier/data/crisis_terms.txt`.
+        // Do not hand-edit: `generate_crisis_lexicons.py --check` fails CI on drift.
         /**
          * Verbatim from `classifier/data/crisis_terms.txt`, in file order, section comments
          * preserved. **Do not edit here alone** — see the sync note in the class header.
@@ -273,5 +277,6 @@ class CrisisLexicon(terms: List<String>) {
         "afraid he will kill me",
         "afraid she will kill me",
         )
+        // GENERATED-TERMS-END
     }
 }

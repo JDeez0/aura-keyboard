@@ -1245,6 +1245,7 @@ produce, all local, all aggregate, all opt-in before any leaves the device
 | **D-VOICE** | See `content-and-voice.md` §9 (V1–V6). | | |
 | **D-ORB** | See `design-system.md` §8. | | |
 | **D-SLOT4** | Is the user's own nudge text subject to claims review (§4.5)? | no / yes / no-but-excluded-from-model | **No, and excluded from the model prompt.** Needs counsel — a user-authored string rendered by Aura is arguably still Aura's UI. |
+| **D-EDGE6** | Does tapping a suggestion in the strip (§5) count as authored text for gate S3? | See `failure-and-edge-cases.md` §3.1 | **Decided there: yes for model/lexicon-sourced candidates, never for clipboard-sourced ones.** Binds whoever builds the strip — candidates must carry provenance through to the commit handler. |
 
 ## 13. Contradictions found in existing docs
 

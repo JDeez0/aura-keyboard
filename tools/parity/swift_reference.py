@@ -180,6 +180,26 @@ def aura_apply_platt(raw: float, a: float, b: float) -> float:
     return aura_sigmoid(a * aura_logit(raw) + b)
 
 
+def aura_python_sum(values) -> float:
+    """Transliteration of `auraPythonSum` in AuraClassifier.swift.
+
+    Deliberately spelled out rather than delegating to the builtin `sum()`: the point of
+    this function is to prove the *Swift* arithmetic reproduces CPython >= 3.12's Neumaier
+    (improved Kahan-Babuska) compensation, so writing `return sum(values)` here would make
+    the parity check assume exactly what it is supposed to verify.
+
+    Only `nb._softmax`'s `z = sum(e.values())` uses this. `log_scores` and `raw_score`
+    accumulate with a naive `s += ...` loop on both sides and must stay naive.
+    """
+    s = 0.0
+    c = 0.0
+    for x in values:
+        t = s + x
+        c += (s - t) + x if abs(s) >= abs(x) else (x - t) + s
+        s = t
+    return s + c
+
+
 class SwiftReferenceError(Exception):
     """Stands in for AuraModelLoadError."""
 
@@ -292,9 +312,8 @@ class SwiftReferenceClassifier:
             if log_scores[i] > max_log:
                 max_log = log_scores[i]
         expv = [math.exp(log_scores[i] - max_log) for i in range(n)]
-        z = 0.0
-        for i in range(n):
-            z += expv[i]
+        # `z = sum(e.values())` in nb._softmax — Neumaier-compensated on CPython >= 3.12.
+        z = aura_python_sum(expv)
         probs = [expv[i] / z for i in range(n)]
 
         ascending = sorted(range(n), key=lambda i: self.class_names[i])

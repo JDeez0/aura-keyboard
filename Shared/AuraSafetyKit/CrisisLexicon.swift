@@ -134,6 +134,10 @@ public struct CrisisLexicon: Sendable {
     /// The list every consumer uses unless a test injects another.
     public static let shared = CrisisLexicon(terms: CrisisLexicon.authoredTerms)
 
+    // GENERATED-TERMS-START
+    // Everything between this marker and GENERATED-TERMS-END is emitted by
+    // `scripts/generate_crisis_lexicons.py` from `classifier/data/crisis_terms.txt`.
+    // Do not hand-edit: `generate_crisis_lexicons.py --check` fails CI on drift.
     /// Verbatim from `classifier/data/crisis_terms.txt`, in file order.
     /// **Do not edit here alone** — see the sync note in the file header.
     public static let authoredTerms: [String] = [
@@ -247,6 +251,7 @@ public struct CrisisLexicon: Sendable {
         "afraid he will kill me",
         "afraid she will kill me",
     ]
+    // GENERATED-TERMS-END
 
     /// First token → every term (as a token sequence) that starts with it.
     ///

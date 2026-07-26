@@ -415,6 +415,64 @@ final class SuppressionGatesTests: XCTestCase {
         }
     }
 
+    /// `docs/audits/privacy-security-audit.md` D1. Before these six `Purpose`
+    /// cases existed they all fell through to `.unspecified` and were **scored**
+    /// — meaning Aura read (and could nudge on) the contents of a credit-card
+    /// number field. Android refused them first; this is the iOS half.
+    func testStructuredPersonalDataFieldsNeverScore() {
+        let text = "you are being completely unreasonable and i am done with this"
+        let structured: [FieldTraits.Purpose] = [
+            .personName,
+            .postalAddress,
+            .dateOfBirth,
+            .username,
+            .paymentCardNumber,
+            .paymentCardSecurityCode,
+        ]
+        for purpose in structured {
+            let field = FieldTraits(purpose: purpose)
+            XCTAssertFalse(field.permitsScoring, "\(purpose) permits scoring")
+            XCTAssertEqual(gates.evaluate(typedByUser(text, field: field)).suppressionReason,
+                           .excludedFieldType,
+                           "scored in \(purpose)")
+        }
+    }
+
+    /// A card-number field holding something that looks like ordinary prose is
+    /// still refused. The gate keys off the field, never off the text — so a
+    /// mislabelled field cannot talk its way back into being scored.
+    func testACardNumberFieldIsRefusedRegardlessOfItsContents() {
+        for purpose in [FieldTraits.Purpose.paymentCardNumber,
+                        .paymentCardSecurityCode] {
+            let decision = gates.evaluate(
+                typedByUser("i cannot believe you would say something like that to me",
+                            field: FieldTraits(purpose: purpose)))
+            XCTAssertFalse(decision.allowsScoring)
+            XCTAssertEqual(decision.suppressionReason, .excludedFieldType)
+        }
+    }
+
+    /// The iOS refused set must cover everything Android's `FieldRejection`
+    /// covers for a *text* field, or the two platforms disagree about what is
+    /// private. Android's `STRUCTURED_PERSONAL_DATA` covers person name and
+    /// postal address; card number, CVC, DOB and username land in Android's
+    /// numeric/username branches. All six are refused here.
+    func testIOSRefusesEverythingAndroidRefusesAsStructuredPersonalData() {
+        let mustRefuse: [FieldTraits.Purpose] = [
+            .personName, .postalAddress, .dateOfBirth,
+            .username, .paymentCardNumber, .paymentCardSecurityCode,
+        ]
+        let permitted = FieldTraits.Purpose.allCases.filter {
+            FieldTraits(purpose: $0).permitsScoring
+        }
+        for purpose in mustRefuse {
+            XCTAssertFalse(permitted.contains(purpose),
+                           "\(purpose) is scored on iOS but refused on Android")
+        }
+        // And the permitted set is still exactly one case wide.
+        XCTAssertEqual(permitted, [.unspecified])
+    }
+
     func testAnOrdinaryFieldScores() {
         XCTAssertTrue(FieldTraits().permitsScoring)
         XCTAssertTrue(FieldTraits(purpose: .unspecified).permitsScoring)

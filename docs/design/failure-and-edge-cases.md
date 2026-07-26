@@ -154,6 +154,41 @@ classifier cannot possibly get right, because the signal is in authorship, not i
 4. **Dictation is entirely outside Aura.** The user pressed the system dictation key; Aura sees the
    result as non-typed text and S3 suppresses it.
 
+### 3.1 Does tapping a suggestion count as authored? — **decided: yes, conditionally**
+
+Neither platform has built a suggestion strip yet (`ux-flows.md` §5 specifies the strip's *layout*;
+`Autocorrect.swift` produces candidates but nothing commits them). **Nothing below is implemented
+today.** It is recorded now because the answer changes what the ledger's call sites are allowed to
+do, and that is much cheaper to get right before the strip exists than after.
+
+> **Decision D-EDGE6.** A suggestion tap **counts as authored**: one tap credits the authorship
+> ledger with the full length of the committed word. This applies **only** to suggestions derived
+> from Aura's own lexicon or classifier model. Suggestions that are clipboard-derived or otherwise
+> externally sourced credit the ledger with **nothing**, and the text they insert counts against the
+> typed fraction exactly like a paste.
+
+**Why authored.** Tapping a specific word out of three offered ones is a deliberate authorial act —
+the user read the candidates, chose one, and meant it. It is closer to typing the word than to
+pasting it, and the alternative is worse in both directions: an autocorrect-heavy typist would drift
+below the 0.6 threshold and be silently exempted from a product they installed on purpose, while
+someone who typed the whole message by hand would be scored for the identical sentence. A gate whose
+answer depends on the user's typing style, rather than on who wrote the words, is not measuring
+authorship.
+
+**Why the carve-out is not optional.** iOS and Android both surface clipboard contents in the
+suggestion strip (Android's `commitText`-from-clipboard path is already called out in
+`android/app/core/.../safety/Authorship.kt`). Crediting those taps would mean a user could tap once
+to insert an abusive message someone else sent them and have the ledger score it as their own — the
+exact quoted-abuse hole S3 exists to close, reopened through a UI affordance rather than a paste.
+The provenance distinction is therefore load-bearing, not a refinement: the strip must carry the
+source of each candidate through to the commit handler, and the ledger must refuse to credit any
+candidate whose provenance is unknown. Unknown provenance fails closed, per §0.
+
+**What this obliges whoever builds the strip.** (a) Each candidate carries a provenance tag from
+producer to commit. (b) `recordInsertion` is called from the suggestion-commit handler *only* for
+model/lexicon-sourced candidates. (c) A test that taps a clipboard-sourced candidate and asserts the
+ledger did not move — the failure mode here is silent, so it needs a test that fails loudly.
+
 **The affordance that prevents harm:** authorship is checked before content. It is the only signal in
 the entire system that distinguishes "you wrote this" from "this happened to you", and it is nearly
 free.
@@ -385,3 +420,4 @@ an hour spent on the wrong problem.
 | **D-EDGE3** | Does S3 (authorship gate) ship in v1? (§3) | yes / defer | **Yes.** It is one integer and it is the only defence against §3, which is the highest-harm case in the file after §1. |
 | **D-EDGE4** | Is English-only detection stated in the App Store description? (§2) | yes / no | **Yes.** It is a 2.3.1 accuracy question as well as an ethical one. |
 | **D-EDGE5** | Confirm `.individual`, never `.child`, FamilyControls authorization (§10) | — | **Individual only, and write it into the architecture doc as a safety constraint rather than an API choice.** |
+| **D-EDGE6** | Does tapping a keyboard suggestion credit the S3 authorship ledger? (§3.1) | never / always / only for model-sourced candidates | **Only for model-sourced candidates**, crediting the full word length. A tap is a deliberate authorial act; crediting a *clipboard*-sourced candidate would reopen §3's quoted-abuse hole through a UI affordance. **Decided for when a strip is built — no suggestion strip exists on either platform today.** |

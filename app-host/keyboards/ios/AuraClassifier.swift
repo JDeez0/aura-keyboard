@@ -118,6 +118,45 @@ func auraApplyPlatt(_ raw: Double, a: Double, b: Double) -> Double {
     return auraSigmoid(a * auraLogit(raw) + b)
 }
 
+/// Python's built-in `sum()` over floats — **which is not a naive accumulation loop.**
+///
+/// Since CPython 3.12 (gh-100425) `sum()` applies Neumaier (improved Kahan–Babuška)
+/// compensated summation to float inputs. `nb._softmax` computes its denominator as
+/// `z = sum(e.values())`, so a port that writes the obvious `for v in e { z += v }` gets a
+/// *different* `z` — by one ulp — and therefore probabilities that differ in the last bit.
+///
+/// Measured on this repo's model, fixture case `two_chars` ("ok"):
+///
+///     naive      z = 1.2370900908296718
+///     sum()      z = 1.237090090829672
+///     probs[escalating]  naive 0.8083485652442144  vs Python 0.8083485652442142
+///
+/// That is 2.22e-16, comfortably inside the fixture's 1e-9 tolerance for `probs`, so it is
+/// invisible to a pass/fail check — and it stays invisible right up until someone tightens
+/// the tolerance or compares serialized output byte-for-byte. Reproducing the compensation
+/// costs three extra flops per class and makes the port bit-identical instead of merely
+/// within tolerance.
+///
+/// NOTE: this applies **only** where Python uses `sum()` over floats.
+/// `InferenceModel.log_scores` and `raw_score` accumulate with an explicit `s += …` loop,
+/// which is naive on both sides, so those must NOT use this function. `raw_score`'s
+/// `n = sum(feats.values())` is a sum over *ints*, where CPython uses exact integer
+/// arithmetic and no compensation applies. See the call sites.
+///
+/// Mirrors `auraPythonSum` in the Kotlin port
+/// (`android/classifier/src/main/kotlin/com/jasper/aura/classifier/AuraClassifier.kt`).
+@inline(__always)
+func auraPythonSum(_ values: [Double]) -> Double {
+    var s = 0.0
+    var c = 0.0
+    for x in values {
+        let t = s + x
+        c += abs(s) >= abs(x) ? (s - t) + x : (x - t) + s
+        s = t
+    }
+    return s + c
+}
+
 // MARK: - Feature keys
 
 /// Features are keyed by their **exact UTF-8 bytes**, not by `String`.
@@ -764,8 +803,10 @@ final class AuraClassifier: EscalationDetecting {
         for i in 1..<n where logScores[i] > maxLog { maxLog = logScores[i] }
         var expv = [Double](repeating: 0, count: n)
         for i in 0..<n { expv[i] = exp(logScores[i] - maxLog) }
-        var z = 0.0
-        for i in 0..<n { z += expv[i] }
+        // `z = sum(e.values())` in nb._softmax. Python's `sum()` is Neumaier-compensated
+        // over floats, so a naive `z += expv[i]` loop lands one ulp away. See auraPythonSum.
+        // Iteration order is class order, matching the dict's insertion order.
+        let z = auraPythonSum(expv)
         var probs = [Double](repeating: 0, count: n)
         for i in 0..<n { probs[i] = expv[i] / z }
 
