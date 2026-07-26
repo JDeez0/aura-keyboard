@@ -270,7 +270,45 @@ installed profile and builds the bundle-ID→UUID mapping from each profile's ow
 `Entitlements.application-identifier`. It fails with an explicit list if any of the five is
 missing.
 
-### Setup checklist (founder — none of this is done)
+### Signing identity: fresh for Aura, not reused from `goal-isle`
+
+`goal-isle` and Aura share an Apple Developer **account** (Team ID, per
+`notes/apple-account.md`), but that does not mean they should share a **certificate**. An
+Apple Distribution certificate signs everything under a team, so reusing `goal-isle`'s would
+work mechanically — and would also mean a completely unrelated app's key material sits in
+Aura's CI secrets, and revoking or rotating either project's certificate for a reason that
+has nothing to do with the other one breaks both. Aura gets its own.
+
+**Step 1 (done, 2026-07-26) — key pair + CSR generated.** Apple accepts any
+standards-compliant PKCS#10 CSR; it does not need to come from Keychain Access:
+
+```sh
+openssl genrsa -out aura_distribution.key 2048
+openssl req -new -key aura_distribution.key -out aura_distribution.certSigningRequest \
+  -subj "/emailAddress=jasperhdeen@gmail.com/CN=Jasper Deen/C=US"
+```
+
+Verified well-formed (`openssl req -verify` — self-signature OK). **The private key and CSR
+live at `~/.aura-signing/` on this machine — deliberately outside the git repository** (`git
+check-ignore` confirms it's not even visible to git from inside `aura/`), because a Claude
+Code session's scratchpad does not persist and the repo must never hold this in cleartext.
+`aura_distribution.key` is `chmod 600`; back it up somewhere durable (a password manager,
+not another git repo) before this machine's `~/.aura-signing/` is the only copy.
+
+**Step 2 (founder) — get it signed.** Apple Developer portal → Certificates, Identities &
+Profiles → Certificates → **+** → **Apple Distribution** → upload
+`~/.aura-signing/aura_distribution.certSigningRequest` → download the resulting `.cer`.
+Takes minutes; not the multi-week Family Controls queue.
+
+**Step 3 (founder) — register the five App IDs**, if not already done, with the entitlements
+each needs (`com.jasper.aura` gets Family Controls directly; the three Screen Time
+extensions need it requested per `pre-flight/01-family-controls-entitlement-request.md`;
+`com.jasper.aura.keyboard` needs none). **Step 4 — create five Distribution provisioning
+profiles**, one per bundle ID, each using the certificate from Step 2. **Step 5 — build the
+`.p12` and encrypt everything** per the commands below, using `~/.aura-signing/aura_distribution.key`
+as `distribution.key`.
+
+### Setup checklist (founder)
 
 Secrets to create:
 
