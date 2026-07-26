@@ -257,9 +257,31 @@ class RuleEvaluatorTest {
     }
 
     @Test
-    fun duplicateFingerprintsAreCollapsed() {
+    fun aBurstOfSamplesSharingOneFingerprintCountsEveryOccurrence() {
+        // Was `duplicateFingerprintsAreCollapsed`, asserting sampleCount == 1 for this exact
+        // input. That was RuleEvaluator.evaluate's own bug, not a real invariant: fingerprint is
+        // now a 15-minute-rounded timestamp plus two small enums (AuraSignal.fingerprint), so
+        // three genuinely separate samples inside one quarter-hour legitimately share one
+        // fingerprint -- and a burst like that is exactly what a sustained escalation looks like.
+        // The old associateBy-based pool treated the burst as a single sample, so
+        // SustainCondition (which every shipping rule uses, minimum 2 samples) could never be
+        // satisfied by real traffic. See RuleEvaluator.mergedPool's doc comment for the fix and
+        // aRecentSignalRepeatedAsNewIsNotDoubleCounted below for the collapse case that is
+        // supposed to happen.
         val s = signal()
         val decisions = evaluator.evaluate(listOf(rule()), listOf(s, s, s), context(recent = listOf(s)))
+        assertEquals(3, decisions.single().firingOrNull?.digest?.sampleCount)
+    }
+
+    @Test
+    fun aRecentSignalRepeatedAsNewIsNotDoubleCounted() {
+        // The overlap RuleEvaluator.mergedPool exists to still collapse: a signal already in
+        // `recent` (ingested on an earlier pass) that reappears verbatim in `newSignals` (e.g. the
+        // host re-ingests before advancing its watermark) must count once, not twice -- unlike a
+        // genuine burst, which is two or more DISTINCT samples that happen to round to the same
+        // fingerprint.
+        val s = signal()
+        val decisions = evaluator.evaluate(listOf(rule()), listOf(s), context(recent = listOf(s)))
         assertEquals(1, decisions.single().firingOrNull?.digest?.sampleCount)
     }
 

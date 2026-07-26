@@ -140,10 +140,7 @@ class RuleEvaluator : RuleEvaluating {
         if (newSignals.isEmpty()) return emptyList()
 
         val freshFingerprints = newSignals.mapTo(HashSet()) { it.fingerprint }
-        val pool = (context.recentSignals + newSignals)
-            .associateBy { it.fingerprint }
-            .values
-            .sortedBy { it.timestamp }
+        val pool = mergedPool(recent = context.recentSignals, new = newSignals)
 
         // Anchor the sustain window on the newest *new* signal rather than on `now`, so a delayed
         // pass (the IME was killed and the host re-evaluates ten minutes later) evaluates the
@@ -244,6 +241,56 @@ class RuleEvaluator : RuleEvaluating {
                 firedAt = context.now,
             ),
         )
+    }
+
+    internal companion object {
+
+        /**
+         * Merge `recent` and `new` by [AuraSignal.fingerprint] — but as a *multiset* union, not a
+         * set union.
+         *
+         * Under the pre-quantisation signal shape a fingerprint was a 64-bit score plus a
+         * millisecond timestamp, so a collision was vanishingly rare and `associateBy` — which
+         * keeps exactly one signal per key — was harmless. `AuraSignal.fingerprint` is now
+         * `"$epochSecond|$level|$lengthBucket|$source"`: an epoch second rounded to a 15-minute
+         * bucket plus two small enums. A burst of identical `HIGH`/`LONG` samples inside one
+         * quarter-hour — which is exactly what a sustained escalation looks like — now shares one
+         * fingerprint, and a plain set union would collapse that burst to a single sample. Every
+         * shipping [SustainCondition] requires at least 2 qualifying samples, so a collapsed burst
+         * means the rule can never fire, silently, for exactly the input it exists to catch.
+         *
+         * The fix: track how many times each fingerprint occurs on each side, keep the *larger*
+         * of the two counts per fingerprint (removing the recent/new overlap exactly as
+         * `associateBy` did, since a signal ingested twice — once as "recent", once as "new" on
+         * the pass that first saw it — must not be double-counted), and re-expand to that count.
+         * A burst of N identical samples stays N; the recent/new overlap still collapses to 1.
+         *
+         * Ported from `app-host/ios/AuraHost/Core/Rules/RuleEvaluator.swift`'s `mergedPool` after
+         * the same defect was found and fixed there first — this file's fixtures went through the
+         * raw constructor rather than `AuraSignal.quantise(...)`, so their timestamps were never
+         * rounded and the collision never showed up in `RuleEvaluatorTest`.
+         */
+        internal fun mergedPool(recent: List<AuraSignal>, new: List<AuraSignal>): List<AuraSignal> {
+            fun multiplicities(signals: List<AuraSignal>): Map<String, Pair<AuraSignal, Int>> {
+                val tally = LinkedHashMap<String, Pair<AuraSignal, Int>>()
+                for (signal in signals) {
+                    val (existingSignal, existingCount) = tally[signal.fingerprint] ?: (signal to 0)
+                    tally[signal.fingerprint] = existingSignal to (existingCount + 1)
+                }
+                return tally
+            }
+
+            val merged = LinkedHashMap<String, Pair<AuraSignal, Int>>(multiplicities(recent))
+            for ((fingerprint, entry) in multiplicities(new)) {
+                val (signal, count) = entry
+                val existingCount = merged[fingerprint]?.second ?: 0
+                merged[fingerprint] = signal to maxOf(existingCount, count)
+            }
+
+            return merged.values
+                .flatMap { (signal, count) -> List(count) { signal } }
+                .sortedBy { it.timestamp }
+        }
     }
 }
 
