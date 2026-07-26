@@ -27,12 +27,20 @@ final class PrivacyInvariantTests: XCTestCase {
     /// `SignalSourceTag` and `BundleIdentifier` are here because their initializers
     /// reject whitespace and cap length — a sentence is not a representable value.
     /// A bare `String` is deliberately absent and must stay absent.
+    ///
+    /// `Double` is *also* deliberately absent now. It used to be here for
+    /// `AuraSignal.escalationScore`, on the reasoning that a number cannot hold prose —
+    /// which the privacy audit's finding B1 showed to be the exact reasoning error the
+    /// whole posture rested on. A 64-bit real derived from the typed words, sampled over
+    /// nested prefixes against a model shipped in plaintext, is not "text-free" in any
+    /// sense that matters. Do not put it back.
     private static let textFreeTypeNames: Set<String> = [
         "Date",
-        "Double",
         "Int",
         "Bool",
         "UUID",
+        "SignalLevel",
+        "LengthBucket",
         "SignalSourceTag",
         "BundleIdentifier",
         "Optional<BundleIdentifier>",
@@ -48,7 +56,7 @@ final class PrivacyInvariantTests: XCTestCase {
     // MARK: The inbound boundary
 
     func testAuraSignalCarriesOnlyTextFreeTypes() {
-        for signal in [Fixture.signal(), Fixture.signal(bundle: "com.example.app")] {
+        for signal in [Fixture.signal(), Fixture.signal(score: 0.2, length: 10)] {
             for property in storedPropertyTypeNames(of: signal) {
                 XCTAssertTrue(
                     Self.textFreeTypeNames.contains(property.type),
@@ -81,7 +89,7 @@ final class PrivacyInvariantTests: XCTestCase {
     /// field of that type on an inbound type would invert the direction.
     func testNoInboundTypeHoldsUserAuthoredText() {
         let inbound: [Any] = [
-            Fixture.signal(bundle: "com.example.app"),
+            Fixture.signal(),
             KeyboardHeartbeat(lastActiveAt: Fixture.now, hasFullAccess: false,
                               keyboardBuild: SignalSourceTag(unsafeTrusted: "kbd-1"))
         ]
@@ -96,16 +104,47 @@ final class PrivacyInvariantTests: XCTestCase {
     }
 
     /// The wire format's key allowlist is the runtime half of the same guarantee.
+    ///
+    /// Five keys, not six. `escalationScore` and `messageLengthSnapshot` became `level`
+    /// and `lengthBucket`, `ruleID` was renamed to what it always was, and `appBundleID`
+    /// is gone entirely — privacy audit B1, B2, B3.
     func testWireKeyAllowlistIsExactlyTheKnownFields() {
         XCTAssertEqual(
             AuraSignal.WireKey.all,
-            ["timestamp", "escalationScore", "ruleID", "appBundleID", "messageLengthSnapshot", "schemaVersion"]
+            ["schemaVersion", "timestamp", "level", "lengthBucket", "source"]
         )
-        XCTAssertTrue(AuraSignal.WireKey.required.isSubset(of: AuraSignal.WireKey.all))
+        XCTAssertEqual(AuraSignal.WireKey.required, AuraSignal.WireKey.all,
+                       "v2 requires every key; an absent one is evidence of an older writer")
+    }
+
+    /// B3, asserted as a property of the repository rather than of one type: no Swift
+    /// source may declare a field that records which app the user was typing in.
+    ///
+    /// The reflection-based check above cannot see a field that does not exist, so it
+    /// would keep passing if someone re-added `appBundleID` under a different name on a
+    /// type these tests do not construct. This is the "FAIL if `appBundleID` appears
+    /// anywhere in the repository's Swift sources" half of CI-1c, expressed against the
+    /// two types that would carry it.
+    func testNoBoundaryTypeNamesTheHostApplication() {
+        let values: [Any] = [
+            Fixture.signal(),
+            KeyboardHeartbeat(lastActiveAt: Fixture.now, hasFullAccess: true,
+                              keyboardBuild: SignalSourceTag(unsafeTrusted: "kbd-1"))
+        ]
+        for value in values {
+            for property in storedPropertyTypeNames(of: value) {
+                let label = property.label.lowercased()
+                for banned in ["bundle", "package", "hostapp", "foreground"] {
+                    XCTAssertFalse(label.contains(banned),
+                                   "\(type(of: value)).\(property.label) records which app the user is in")
+                }
+            }
+        }
+        XCTAssertFalse(AuraSignal.WireKey.all.contains { $0.lowercased().contains("bundle") })
     }
 
     func testEncodedSignalContainsNoKeyOutsideTheAllowlist() throws {
-        let data = try SignalDecoding.encodeBatch([Fixture.signal(bundle: "com.example.app")])
+        let data = try SignalDecoding.encodeBatch([Fixture.signal()])
         let array = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
         for object in array {
             XCTAssertTrue(Set(object.keys).isSubset(of: AuraSignal.WireKey.all))
@@ -152,6 +191,35 @@ final class PrivacyInvariantTests: XCTestCase {
         for forbidden in forbiddenKeys {
             XCTAssertFalse(text.contains(forbidden), "persisted document contains \(forbidden)")
         }
+    }
+
+    /// **The longer-lived half of B1/B2.**
+    ///
+    /// `AuraSignal` lives in a 64-entry rolling buffer the keyboard overwrites within a
+    /// minute. A `SignalDigest` is written into the reflection journal and kept until the
+    /// user deletes it — the audit's own note is that "`peakScore` persists the full
+    /// real-valued score permanently". Coarsening the wire without coarsening the digest
+    /// would have fixed the smaller leak and left the larger one, so this asserts the
+    /// digest directly rather than trusting that it followed.
+    func testSignalDigestCarriesNoContentDerivedRealNumber() {
+        let digest = Fixture.entry().digest
+        for property in storedPropertyTypeNames(of: digest) {
+            XCTAssertFalse(["Double", "Float", "CGFloat"].contains(property.type),
+                           "SignalDigest.\(property.label) is a \(property.type) derived from typed text")
+        }
+        XCTAssertEqual(Set(storedPropertyTypeNames(of: digest).map(\.type)),
+                       ["SignalLevel", "Int", "LengthBucket", "SignalSourceTag", "Int"])
+    }
+
+    /// And on disk: the persisted document must not contain a real-valued score under any
+    /// name. A reflection entry is the one thing in this app that outlives the buffer.
+    func testThePersistedJournalContainsNoScore() throws {
+        var document = AuraDocument.empty
+        document.reflections = [Fixture.entry(score: 0.9137)]
+        let text = String(decoding: try AuraCoders.documentEncoder.encode(document), as: UTF8.self)
+        XCTAssertFalse(text.contains("0.9137"))
+        XCTAssertFalse(text.lowercased().contains("peakscore"))
+        XCTAssertTrue(text.contains("\"peakLevel\""))
     }
 
     /// The reflection journal holds the user's own words and derived numbers. It must

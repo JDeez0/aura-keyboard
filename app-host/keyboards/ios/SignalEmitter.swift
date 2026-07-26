@@ -17,21 +17,22 @@
 //  drift apart silently and then encode/decode mismatched formats.
 //
 //  There is now one declaration, in `Shared/AuraSignalKit/AuraSignal.swift`, and both
-//  targets link it. The version that survived is the host app's, because it was strictly
-//  stronger: it validates the score range and the length, validates `ruleID` as a
-//  charset-capped slug and `appBundleID` as reverse-DNS, rejects unknown wire keys, and
-//  refuses unknown schema versions. The copy that used to live here did none of that.
+//  targets link it.
 //
-//  The wire format is unchanged — same App Group, same `aura.recentSignals` key, same
-//  plain-`JSONEncoder` date strategy, same six keys. See the header of
-//  `Shared/AuraSignalKit/AuraSignal.swift` for the field-by-field comparison.
+//  ------------------------------------------------------------------------
+//  WIRE FORMAT v2 (privacy audit B1/B2/B3)
+//  ------------------------------------------------------------------------
+//  Same App Group, same `aura.recentSignals` key, same plain-`JSONEncoder` date strategy.
+//  The *keys* changed: `escalationScore` → `level`, `messageLengthSnapshot` →
+//  `lengthBucket`, `ruleID` → `source`, and `appBundleID` is gone. There is no v1
+//  compatibility path and that is deliberate — see the header of
+//  `Shared/AuraSignalKit/AuraSignal.swift`.
 //
-//  Two consequences for call sites in this target:
-//    • `AuraSignal.init` now **throws**. Constructing one with a NaN score or a
-//      malformed rule id used to sail through and land in the host's insights.
-//    • `ruleID: String` is now `source: SignalSourceTag`, and `messageLengthSnapshot`
-//      is now `messageLength`. The *wire keys* keep their old names, so nothing on
-//      disk or in the shared container changes.
+//  Consequences for call sites in this target:
+//    • `AuraSignal.init` no longer throws — every field is a closed enum or a constrained
+//      slug, so there is nothing left to reject at construction.
+//    • Signals must be built with `AuraSignal.create(at:...)`, which rounds the timestamp
+//      to 15 minutes. `isValid` below refuses anything else.
 //
 
 import Foundation
@@ -238,17 +239,26 @@ public final class SignalEmitter: SignalSink {
         return out
     }
 
-    /// Reject anything that would poison the host app's insights.
+    /// Reject anything that would poison the host app's insights, **and anything whose
+    /// timestamp has not been rounded**.
     ///
-    /// `AuraSignal.init` already enforces most of this — it throws on a non-finite or
-    /// out-of-range score and on a negative length, and `SignalSourceTag` cannot be
-    /// empty. This stays as a second gate because signals also arrive by *decoding*
-    /// (`decodeBatch` above re-reads the existing ring before appending), and because a
-    /// sink that silently drops is cheaper than a throw on the keyboard's main thread.
+    /// Schema v2 removed the score and length checks that used to live here: `level` and
+    /// `lengthBucket` are closed enums, so there is no out-of-range value left to reject.
+    /// What replaced them is the stronger check.
+    ///
+    /// `AuraSignal.create(at:...)` rounds the timestamp to 15 minutes and is the
+    /// constructor the controller uses. The memberwise `init` does not round, because
+    /// tests and the decoder need to build a signal from a timestamp they already have.
+    /// That leaves one hole: a future call site that reaches for `init` out of habit would
+    /// put a precise typing time on the wire, and nothing would notice. This closes it —
+    /// **the write site is the last place the check can be made, and it is made here**, so
+    /// no unrounded timestamp can reach the App Group regardless of how the value was
+    /// built. (`docs/audits/privacy-security-audit.md` CI-1d, finding B3.)
+    ///
+    /// A rejected signal is dropped silently rather than thrown: this runs on the
+    /// keyboard's main thread and a dropped sample costs a nudge, not correctness.
     public static func isValid(_ signal: AuraSignal) -> Bool {
-        guard signal.escalationScore.isFinite,
-              signal.escalationScore >= 0, signal.escalationScore <= 1,
-              signal.messageLength >= 0,
+        guard AuraSignal.isRounded(signal.timestamp),
               !signal.source.rawValue.isEmpty
         else { return false }
         return true

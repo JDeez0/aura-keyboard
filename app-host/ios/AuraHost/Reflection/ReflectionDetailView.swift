@@ -83,10 +83,10 @@ struct ReflectionDetailView: View {
             // is no hidden layer, which is the claim the privacy posture makes.
             DisclosureGroup("What Aura actually has") {
                 VStack(alignment: .leading, spacing: 4) {
-                    LabeledContent("Score", value: String(format: "%.2f", entry.digest.peakScore))
+                    LabeledContent("Escalation", value: entry.digest.peakLevel.reflectionDescription)
                     LabeledContent("Your threshold", value: String(format: "%.2f", thresholdText(entry)))
                     LabeledContent("Elevated checks", value: "\(entry.digest.sampleCount)")
-                    LabeledContent("Message length", value: "\(entry.digest.messageLengthAtPeak) characters")
+                    LabeledContent("Message length", value: entry.digest.lengthBucketAtPeak.reflectionDescription)
                     LabeledContent("Model", value: entry.digest.source.rawValue)
                     Text("Not stored: the message, who it was to, or which app you were in.")
                         .font(.footnote)

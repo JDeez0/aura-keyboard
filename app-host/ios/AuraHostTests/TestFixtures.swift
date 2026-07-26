@@ -30,22 +30,29 @@ enum Fixture {
 
     // MARK: Signals
 
+    /// A signal, described in the units a *rule* is written in.
+    ///
+    /// `score` and `length` are quantised here rather than passed through, because
+    /// `AuraSignal` has carried neither since schema v2 (privacy audit B1, B2). The
+    /// arguments are kept in those units on purpose: a test that says `score: 0.69` against
+    /// a rule at `sensitivity: .balanced` states the case it is testing far better than
+    /// `level: .watchful` does, and the quantisation it goes through is the same one the
+    /// keyboard performs.
+    ///
+    /// The timestamp is **not** rounded — this is the memberwise initialiser, matching
+    /// Android's own fixtures. `SignalSchemaTests` covers the rounding contract directly,
+    /// on `AuraSignal.create`, which is what production uses.
     static func signal(
         at: Date = Fixture.now,
         score: Double = 0.9,
         source: String = "nb-v0",
-        bundle: String? = nil,
         length: Int = 200
     ) -> AuraSignal {
-        // `try!` is correct here: a fixture that cannot be built is a broken test, and
-        // failing loudly at construction beats an optional threaded through every case.
-        let bundleID = bundle.map { BundleIdentifier(unsafeTrusted: $0) }
-        return try! AuraSignal(
+        AuraSignal(
             timestamp: at,
-            escalationScore: score,
-            source: SignalSourceTag(unsafeTrusted: source),
-            appBundleID: bundleID,
-            messageLength: length
+            level: SignalLevel(quantising: score),
+            lengthBucket: LengthBucket(containing: length),
+            source: SignalSourceTag(unsafeTrusted: source)
         )
     }
 
@@ -164,9 +171,9 @@ enum Fixture {
             ruleNameSnapshot: UserAuthoredText(literal: ruleName),
             triggerDescriptionSnapshot: UserAuthoredText(literal: "Long angry messages"),
             digest: SignalDigest(
-                peakScore: score,
+                peakLevel: SignalLevel(quantising: score),
                 sampleCount: 2,
-                messageLengthAtPeak: 240,
+                lengthBucketAtPeak: LengthBucket(containing: 240),
                 source: SignalSourceTag(unsafeTrusted: "nb-v0"),
                 hourOfDay: Fixture.calendar.component(.hour, from: at)
             ),

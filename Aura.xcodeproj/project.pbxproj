@@ -52,6 +52,7 @@
 		62A3C8886F60B405C8100523 /* RuleEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9126A3726B6FC265BA94B8AF /* RuleEditorView.swift */; };
 		65E4077235E1B0FC77AB4F49 /* AuraKeyboardController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69EC058C25E9068EB8DDB56C /* AuraKeyboardController.swift */; };
 		66F4D01D22E2728850B2DE51 /* RuleListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD7A0297F541146B54A038E /* RuleListView.swift */; };
+		67622F20B6C7CAE3AA969952 /* SignalLevel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51771F250F03E75D34DBE4B2 /* SignalLevel.swift */; };
 		68CE587AD3D212876E8394CF /* SuggestionBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16E773051824F008E49C049 /* SuggestionBarView.swift */; };
 		6B1A3643EF5EB6C04E1AB18F /* ShieldConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EBD609C5BABCD8A5FD4A694 /* ShieldConfig.swift */; };
 		71C7111F25FB8E41E2EDD7B5 /* PersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29BEA31E1FC8A980990EAFE0 /* PersistenceTests.swift */; };
@@ -288,6 +289,7 @@
 		4BA16E035F88F7CC7D376CF4 /* LockoutScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockoutScheduler.swift; sourceTree = "<group>"; };
 		4EFAEFF185BDE8EDC7A66FE9 /* KeyboardConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardConfig.swift; sourceTree = "<group>"; };
 		512E91929EF1DB690B1D76B6 /* Rule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rule.swift; sourceTree = "<group>"; };
+		51771F250F03E75D34DBE4B2 /* SignalLevel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalLevel.swift; sourceTree = "<group>"; };
 		5361A087233335241BE6FA17 /* SignalIngestionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalIngestionTests.swift; sourceTree = "<group>"; };
 		54D37AB935A5568876E90C4F /* InterventionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterventionCoordinator.swift; sourceTree = "<group>"; };
 		5686DF938A3E4F155F51EE11 /* InsightsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsTests.swift; sourceTree = "<group>"; };
@@ -442,6 +444,7 @@
 				BDCFC9131A2A46ABD90B1DA4 /* AuraSignal.swift */,
 				8FAEB01087535AEEDDEF8183 /* Identifiers.swift */,
 				B1F513C5BD11B9699C8DD581 /* KeyboardBridgeTypes.swift */,
+				51771F250F03E75D34DBE4B2 /* SignalLevel.swift */,
 			);
 			path = AuraSignalKit;
 			sourceTree = "<group>";
@@ -1029,6 +1032,7 @@
 				76F6D14D1F2786BC1855BA06 /* AuraSignal.swift in Sources */,
 				A0C20E481FCBE9D4C2FA55B9 /* Identifiers.swift in Sources */,
 				07DF689EF488FA69BF937EB6 /* KeyboardBridgeTypes.swift in Sources */,
+				67622F20B6C7CAE3AA969952 /* SignalLevel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

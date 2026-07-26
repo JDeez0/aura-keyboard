@@ -140,8 +140,8 @@ final class InterventionCoordinator {
         }
 
         let firings = decisions.compactMap(\.firing).sorted { lhs, rhs in
-            if lhs.digest.peakScore != rhs.digest.peakScore {
-                return lhs.digest.peakScore > rhs.digest.peakScore
+            if lhs.digest.peakLevel != rhs.digest.peakLevel {
+                return lhs.digest.peakLevel > rhs.digest.peakLevel
             }
             if lhs.rule.trigger.effectiveThreshold != rhs.rule.trigger.effectiveThreshold {
                 return lhs.rule.trigger.effectiveThreshold > rhs.rule.trigger.effectiveThreshold

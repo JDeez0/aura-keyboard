@@ -19,7 +19,8 @@ final class SignalWireFormatTests: XCTestCase {
     func testDecodesTheKeyboardsExactOutput() throws {
         let referenceSeconds = Fixture.now.timeIntervalSinceReferenceDate
         let json = """
-        [{"timestamp":\(referenceSeconds),"escalationScore":0.82,"ruleID":"nb-v0","messageLengthSnapshot":214}]
+        [{"schemaVersion":2,"timestamp":\(referenceSeconds),"level":"elevated",\
+        "lengthBucket":"long","source":"nb-v0"}]
         """
 
         let result = SignalDecoding.decodeBatch(Data(json.utf8), now: Fixture.now)
@@ -27,16 +28,15 @@ final class SignalWireFormatTests: XCTestCase {
         XCTAssertTrue(result.rejections.isEmpty, "unexpected rejections: \(result.rejections)")
         XCTAssertEqual(result.signals.count, 1)
         let signal = try XCTUnwrap(result.signals.first)
-        XCTAssertEqual(signal.escalationScore, 0.82, accuracy: 0.0001)
+        XCTAssertEqual(signal.level, .elevated)
         XCTAssertEqual(signal.source.rawValue, "nb-v0")
-        XCTAssertEqual(signal.messageLength, 214)
-        XCTAssertNil(signal.appBundleID)
+        XCTAssertEqual(signal.lengthBucket, .long)
         XCTAssertEqual(signal.timestamp.timeIntervalSinceReferenceDate, referenceSeconds, accuracy: 0.001)
     }
 
     func testRoundTripsThroughTheWireCoders() throws {
         let original = [
-            Fixture.signal(score: 0.4, bundle: "com.example.app", length: 88),
+            Fixture.signal(score: 0.4, length: 88),
             Fixture.signal(at: Fixture.now.addingTimeInterval(3), score: 0.91)
         ]
         let data = try SignalDecoding.encodeBatch(original)
@@ -57,7 +57,7 @@ final class SignalWireFormatTests: XCTestCase {
     /// sending typed text must be refused, not silently stored.
     func testASignalCarryingATextFieldIsRejected() {
         let json = """
-        [{"timestamp":0,"escalationScore":0.9,"ruleID":"nb-v0","messageLengthSnapshot":10,
+        [{"schemaVersion":2,"timestamp":0,"level":"high","lengthBucket":"short","source":"nb-v0",
           "text":"i cannot believe you would say that to me"}]
         """
 
@@ -74,7 +74,7 @@ final class SignalWireFormatTests: XCTestCase {
     func testRejectionsNeverCarryTheOffendingValue() throws {
         let secret = "the message they must never see"
         let json = """
-        [{"timestamp":0,"escalationScore":0.9,"ruleID":"nb-v0","messageLengthSnapshot":10,
+        [{"schemaVersion":2,"timestamp":0,"level":"high","lengthBucket":"short","source":"nb-v0",
           "\(secret)":"\(secret)"}]
         """
 
@@ -96,8 +96,8 @@ final class SignalWireFormatTests: XCTestCase {
     // MARK: Malformed input
 
     func testOneBadSignalDoesNotDestroyTheBatch() {
-        let good = "{\"timestamp\":0,\"escalationScore\":0.5,\"ruleID\":\"nb-v0\",\"messageLengthSnapshot\":10}"
-        let bad = "{\"timestamp\":0,\"escalationScore\":5.0,\"ruleID\":\"nb-v0\",\"messageLengthSnapshot\":10}"
+        let good = #"{"schemaVersion":2,"timestamp":0,"level":"calm","lengthBucket":"short","source":"nb-v0"}"#
+        let bad = #"{"schemaVersion":2,"timestamp":0,"level":"furious","lengthBucket":"short","source":"nb-v0"}"#
         let json = "[\(good),\(bad),\(good)]"
 
         let result = SignalDecoding.decodeBatch(Data(json.utf8), now: Fixture.now)
@@ -107,42 +107,56 @@ final class SignalWireFormatTests: XCTestCase {
         XCTAssertEqual(result.rejections.first?.reason, .malformedValue)
     }
 
-    func testScoresOutsideZeroToOneAreRejected() {
-        for score in ["-0.1", "1.1", "1e9"] {
-            let json = "[{\"timestamp\":0,\"escalationScore\":\(score),\"ruleID\":\"nb-v0\",\"messageLengthSnapshot\":10}]"
+    /// Replaces `testScoresOutsideZeroToOneAreRejected` and
+    /// `testNegativeMessageLengthIsRejected`. Both tested range checks on an
+    /// `escalationScore: Double` and a `messageLengthSnapshot: Int` — fields schema v2
+    /// deleted (privacy audit B1, B2), so there is no range left to violate. The
+    /// equivalent hostile input against the new schema is a value outside the closed
+    /// enum, which is what this asserts.
+    func testAValueOutsideTheClosedEnumsIsRejected() {
+        for (key, value) in [("level", "critical"), ("lengthBucket", "enormous"), ("level", "0.82")] {
+            var object = ["schemaVersion": "2", "timestamp": "0",
+                          "level": "\"high\"", "lengthBucket": "\"long\"", "source": "\"nb-v0\""]
+            object[key] = "\"\(value)\""
+            let json = "[{" + object.map { "\"\($0.key)\":\($0.value)" }.joined(separator: ",") + "}]"
             let result = SignalDecoding.decodeBatch(Data(json.utf8), now: Fixture.now)
-            XCTAssertTrue(result.signals.isEmpty, "score \(score) should be rejected")
+            XCTAssertTrue(result.signals.isEmpty, "\(key)=\(value) should be rejected")
+            XCTAssertEqual(result.rejections.first?.reason, .malformedValue)
         }
     }
 
-    func testNegativeMessageLengthIsRejected() {
-        let json = "[{\"timestamp\":0,\"escalationScore\":0.5,\"ruleID\":\"nb-v0\",\"messageLengthSnapshot\":-1}]"
-        XCTAssertTrue(SignalDecoding.decodeBatch(Data(json.utf8), now: Fixture.now).signals.isEmpty)
-    }
-
     func testMissingRequiredFieldIsReportedAsMissingNotMalformed() {
-        let json = "[{\"timestamp\":0,\"escalationScore\":0.5,\"ruleID\":\"nb-v0\"}]"
+        let json = #"[{"schemaVersion":2,"timestamp":0,"level":"high","source":"nb-v0"}]"#
         let result = SignalDecoding.decodeBatch(Data(json.utf8), now: Fixture.now)
         XCTAssertEqual(result.rejections.first?.reason, .missingField)
-        XCTAssertEqual(result.rejections.first?.field, "messagelengthsnapshot")
+        XCTAssertEqual(result.rejections.first?.field, "lengthbucket")
     }
 
-    /// A `ruleID` that is not a constrained slug is refused — which is what makes a
+    /// A `source` that is not a constrained slug is refused — which is what makes a
     /// `String` tolerable on the inbound wire at all.
     func testProseInTheSourceTagIsRejected() {
         let json = """
-        [{"timestamp":0,"escalationScore":0.5,"ruleID":"i hate you so much right now","messageLengthSnapshot":10}]
+        [{"schemaVersion":2,"timestamp":0,"level":"high","lengthBucket":"long",\
+        "source":"i hate you so much right now"}]
         """
         let result = SignalDecoding.decodeBatch(Data(json.utf8), now: Fixture.now)
         XCTAssertTrue(result.signals.isEmpty)
         XCTAssertEqual(result.rejections.first?.reason, .malformedValue)
     }
 
-    func testProseInTheBundleIdentifierIsRejected() {
+    /// B3. `appBundleID` is not "accepted and ignored" — it is outside the allowlist, so a
+    /// keyboard build that started sending it is refused and the rejection is surfaced.
+    /// Replaces `testProseInTheBundleIdentifierIsRejected`, which asserted that a *valid*
+    /// bundle id would have been accepted.
+    func testAnAppBundleIDIsRejectedAsAnUnexpectedField() {
         let json = """
-        [{"timestamp":0,"escalationScore":0.5,"ruleID":"nb-v0","appBundleID":"why did you say that","messageLengthSnapshot":10}]
+        [{"schemaVersion":2,"timestamp":0,"level":"high","lengthBucket":"long",\
+        "source":"nb-v0","appBundleID":"com.apple.MobileSMS"}]
         """
-        XCTAssertTrue(SignalDecoding.decodeBatch(Data(json.utf8), now: Fixture.now).signals.isEmpty)
+        let result = SignalDecoding.decodeBatch(Data(json.utf8), now: Fixture.now)
+        XCTAssertTrue(result.signals.isEmpty)
+        XCTAssertEqual(result.rejections.first?.reason, .unexpectedField)
+        XCTAssertEqual(result.rejections.first?.field, "appbundleid")
     }
 
     func testNonArrayPayloadIsRejectedWholesale() {
@@ -153,18 +167,148 @@ final class SignalWireFormatTests: XCTestCase {
 
     func testFutureSchemaVersionIsRefusedRatherThanGuessedAt() {
         let json = """
-        [{"schemaVersion":2,"timestamp":0,"escalationScore":0.5,"ruleID":"nb-v0","messageLengthSnapshot":10}]
+        [{"schemaVersion":3,"timestamp":0,"level":"high","lengthBucket":"long","source":"nb-v0"}]
         """
         let result = SignalDecoding.decodeBatch(Data(json.utf8), now: Fixture.now)
         XCTAssertTrue(result.signals.isEmpty)
         XCTAssertEqual(result.rejections.first?.reason, .unsupportedSchemaVersion)
     }
 
-    func testAnExplicitVersionOneIsAccepted() {
+    /// Was `testAnExplicitVersionOneIsAccepted`. v1 is now refused, on purpose: a v1
+    /// payload carries the full-precision score and timestamp that B1/B3 exist to stop
+    /// storing, so "migrate it" would mean reading exactly what must not be read. Nothing
+    /// has shipped, so there is no user data to lose — see the header of `AuraSignal.swift`.
+    func testAVersionOnePayloadIsRefusedRatherThanMigrated() {
         let json = """
         [{"schemaVersion":1,"timestamp":0,"escalationScore":0.5,"ruleID":"nb-v0","messageLengthSnapshot":10}]
         """
-        XCTAssertEqual(SignalDecoding.decodeBatch(Data(json.utf8), now: Fixture.now).signals.count, 1)
+        let result = SignalDecoding.decodeBatch(Data(json.utf8), now: Fixture.now)
+        XCTAssertTrue(result.signals.isEmpty)
+        // Caught by the field allowlist before the version is even read: `escalationScore`
+        // is not a v2 key. Either rejection reason is fail-closed; this pins which.
+        XCTAssertEqual(result.rejections.first?.reason, .unexpectedField)
+    }
+
+    /// v2 requires `schemaVersion` on the wire, where v1 treated its absence as "1". An
+    /// unversioned payload is now evidence of an old writer, not of a fixture helper.
+    func testAnAbsentSchemaVersionIsRefused() {
+        let json = #"[{"timestamp":0,"level":"high","lengthBucket":"long","source":"nb-v0"}]"#
+        let result = SignalDecoding.decodeBatch(Data(json.utf8), now: Fixture.now)
+        XCTAssertTrue(result.signals.isEmpty)
+        XCTAssertEqual(result.rejections.first?.reason, .missingField)
+        XCTAssertEqual(result.rejections.first?.field, "schemaversion")
+    }
+}
+
+// MARK: - The v2 schema itself
+
+/// The Swift half of Android's `SignalSchemaTest`. The rounding contract, the band edges
+/// and the bucket boundaries are the parts of the design the two platforms must agree on.
+final class SignalSchemaTests: XCTestCase {
+
+    // MARK: Timestamp rounding (CI-1d, finding B3)
+
+    /// Android: `SignalSchemaTest.createRoundsTheTimestampDown`.
+    func testCreateRoundsTheTimestampDown() {
+        let precise = ISO8601DateFormatter().date(from: "2026-07-26T22:37:41Z")!
+            .addingTimeInterval(0.812)
+        let signal = AuraSignal.create(at: precise, level: .high, lengthBucket: .long, source: .unknown)
+        XCTAssertEqual(signal.timestamp,
+                       ISO8601DateFormatter().date(from: "2026-07-26T22:30:00Z")!)
+    }
+
+    /// Android: `SignalSchemaTest.roundingIsCorrectAcrossTheHourAndTheEpoch`.
+    ///
+    /// The pre-epoch case is the one that catches a truncating implementation: C-style
+    /// integer division rounds toward zero, so `-600 / 900` is `0` and 1969-12-31T23:50
+    /// would round *up* to 1970-01-01T00:00. `Date`'s own zero is 2001, which makes it
+    /// easy to write this bug and never notice.
+    func testRoundingIsCorrectAcrossTheHourAndTheEpoch() {
+        func iso(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
+
+        XCTAssertEqual(AuraSignal.roundDown(iso("2026-07-26T23:59:59Z")), iso("2026-07-26T23:45:00Z"))
+        XCTAssertEqual(AuraSignal.roundDown(iso("2026-07-27T00:00:00Z")), iso("2026-07-27T00:00:00Z"))
+        XCTAssertEqual(AuraSignal.roundDown(iso("1969-12-31T23:50:00Z")), iso("1969-12-31T23:45:00Z"))
+        XCTAssertEqual(AuraSignal.roundDown(iso("1969-12-31T23:45:00Z")), iso("1969-12-31T23:45:00Z"))
+    }
+
+    func testRoundingIsIdempotentAndDetectable() {
+        let rounded = AuraSignal.roundDown(Fixture.now.addingTimeInterval(431))
+        XCTAssertEqual(AuraSignal.roundDown(rounded), rounded)
+        XCTAssertTrue(AuraSignal.isRounded(rounded))
+        XCTAssertFalse(AuraSignal.isRounded(rounded.addingTimeInterval(1)))
+    }
+
+    func testGranularityIsFifteenMinutes() {
+        XCTAssertEqual(AuraSignal.timestampGranularity, 900)
+    }
+
+    // MARK: Quantisation boundaries
+
+    func testEveryBandBoundaryIsInclusiveBelow() {
+        XCTAssertEqual(SignalLevel(quantising: 0.85), .high)
+        XCTAssertEqual(SignalLevel(quantising: 0.8499), .elevated)
+        XCTAssertEqual(SignalLevel(quantising: 0.70), .elevated)
+        XCTAssertEqual(SignalLevel(quantising: 0.6999), .watchful)
+        XCTAssertEqual(SignalLevel(quantising: 0.55), .watchful)
+        XCTAssertEqual(SignalLevel(quantising: 0.5499), .calm)
+        XCTAssertEqual(SignalLevel(quantising: 0.0), .calm)
+        XCTAssertEqual(SignalLevel(quantising: 1.0), .high)
+    }
+
+    /// A malfunctioning classifier must produce silence, never a firing. `.calm` cannot
+    /// clear any rule's bar.
+    func testANonFiniteScoreQuantisesToCalm() {
+        XCTAssertEqual(SignalLevel(quantising: .nan), .calm)
+        XCTAssertEqual(SignalLevel(quantising: .infinity), .calm)
+        XCTAssertEqual(SignalLevel(quantising: -.infinity), .calm)
+    }
+
+    /// Android: `SignalSchemaTest.lengthBucketsAreOrdered`.
+    func testLengthBucketBoundaries() {
+        XCTAssertEqual(LengthBucket(containing: 59), .short)
+        XCTAssertEqual(LengthBucket(containing: 60), .medium)
+        XCTAssertEqual(LengthBucket(containing: 199), .medium)
+        XCTAssertEqual(LengthBucket(containing: 200), .long)
+        XCTAssertEqual(LengthBucket(containing: 0), .short)
+
+        XCTAssertTrue(LengthBucket.long >= .medium)
+        XCTAssertTrue(LengthBucket.medium >= .medium)
+        XCTAssertFalse(LengthBucket.short >= .medium)
+    }
+
+    func testLevelsAreOrdered() {
+        XCTAssertEqual(SignalLevel.allCases, [.calm, .watchful, .elevated, .high])
+        XCTAssertEqual(SignalLevel.allCases.sorted(), SignalLevel.allCases)
+        XCTAssertTrue(SignalLevel.high > .elevated)
+        XCTAssertTrue(SignalLevel.calm < .watchful)
+    }
+
+    // MARK: Fingerprints
+
+    /// Android: `SignalSchemaTest.fingerprintsCollideForSamplesInTheSameBucket`.
+    ///
+    /// The collision is the design, not a defect: a fingerprint built from a `Double`
+    /// would be a near-unique per-sample identifier. `RuleEvaluator.mergedPool` is what
+    /// keeps the collision from costing the sustain count.
+    func testFingerprintsCollideForSamplesInTheSameBucket() {
+        func iso(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
+        let a = AuraSignal.create(at: iso("2026-07-26T22:31:00Z"), level: .high,
+                                  lengthBucket: .long, source: .unknown)
+        let b = AuraSignal.create(at: iso("2026-07-26T22:44:59Z"), level: .high,
+                                  lengthBucket: .long, source: .unknown)
+        XCTAssertEqual(a.fingerprint, b.fingerprint)
+        XCTAssertEqual(a, b)
+    }
+
+    func testFingerprintsDifferAcrossBuckets() {
+        let base = AuraSignal.create(at: Fixture.now, level: .high, lengthBucket: .long, source: .unknown)
+        let later = AuraSignal.create(at: Fixture.now.addingTimeInterval(900),
+                                      level: .high, lengthBucket: .long, source: .unknown)
+        let calmer = AuraSignal.create(at: Fixture.now, level: .elevated,
+                                       lengthBucket: .long, source: .unknown)
+        XCTAssertNotEqual(base.fingerprint, later.fingerprint)
+        XCTAssertNotEqual(base.fingerprint, calmer.fingerprint)
     }
 }
 
@@ -272,7 +416,8 @@ final class SignalIngestionTests: XCTestCase {
 
     func testStoreSurfacesHostilePayloadsAsRejections() {
         let store = InMemorySignalStore(rawJSON: """
-        [{"timestamp":0,"escalationScore":0.9,"ruleID":"nb-v0","messageLengthSnapshot":9,"draft":"hello"}]
+        [{"schemaVersion":2,"timestamp":0,"level":"high","lengthBucket":"short",\
+        "source":"nb-v0","draft":"hello"}]
         """)
         let read = store.readAll(now: Fixture.now)
         XCTAssertTrue(read.signals.isEmpty)

@@ -151,15 +151,21 @@ final class ScriptedReflectionEngine: ReflectionEngine {
         }
     }
 
+    /// The honesty here is load-bearing, which is why the wording changed with the schema.
+    ///
+    /// This used to say "what you were typing scored 91 … Aura doesn't keep what you
+    /// typed — only that number." The claim was true and the number was the problem: a
+    /// two-decimal score against a model shipped in the bundle is close to invertible
+    /// (privacy audit B1). Now there is no number to quote, so the answer names the band
+    /// and the setting instead — which is all the host has ever actually needed.
     private func whyResponse(_ context: ReflectionContext) -> String {
-        let threshold = Int((context.rule.trigger.effectiveThreshold * 100).rounded())
-        let score = Int((context.digest.peakScore * 100).rounded())
+        let setting = context.rule.trigger.sensitivity.title
         let samples = context.digest.sampleCount
-        return "Because of the rule you wrote. You set “\(context.rule.name.value)” to step in " +
-               "at \(threshold), and what you were typing scored \(score) across \(samples) " +
-               "check\(samples == 1 ? "" : "s") in a row. " +
-               "Aura doesn't keep what you typed — only that number. " +
-               "If \(threshold) is the wrong bar for you, change it in Rules."
+        return "Because of the rule you wrote. You set “\(context.rule.name.value)” to “\(setting)”, " +
+               "and what you were typing came in \(context.digest.peakLevel.reflectionDescription) " +
+               "on \(samples) check\(samples == 1 ? "" : "s") in a row. " +
+               "Aura doesn't keep what you typed, or how heated it was — only which band it landed in. " +
+               "If “\(setting)” is the wrong bar for you, change it in Rules."
     }
 
     private let agreementResponses = [

@@ -225,8 +225,8 @@ final class InterventionCoordinatorTests: XCTestCase {
 
     func testRejectedSignalsAreReportedAndCountedWithoutBlockingGoodOnes() async {
         signals.replace(rawJSON: """
-        [{"timestamp":0,"escalationScore":0.95,"ruleID":"nb-v0","messageLengthSnapshot":200,"text":"leaked"},
-         {"timestamp":1,"escalationScore":0.95,"ruleID":"nb-v0","messageLengthSnapshot":200}]
+        [{"schemaVersion":2,"timestamp":0,"level":"high","lengthBucket":"long","source":"nb-v0","text":"leaked"},
+         {"schemaVersion":2,"timestamp":1,"level":"high","lengthBucket":"long","source":"nb-v0"}]
         """)
         var document = documentWith([Fixture.rule(trigger: Fixture.trigger(sustain: .immediate))])
 

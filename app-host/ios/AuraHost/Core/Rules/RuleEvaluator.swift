@@ -33,10 +33,7 @@ struct RuleEvaluator: RuleEvaluating {
         guard !newSignals.isEmpty else { return [] }
 
         let freshFingerprints = Set(newSignals.map(\.fingerprint))
-        let pool = (context.recentSignals + newSignals)
-            .reduce(into: [String: AuraSignal]()) { $0[$1.fingerprint] = $1 }
-            .values
-            .sorted { $0.timestamp < $1.timestamp }
+        let pool = RuleEvaluator.mergedPool(recent: context.recentSignals, new: newSignals)
 
         // Anchor the sustain window on the newest *new* signal rather than on `now`, so
         // a delayed ingestion pass (app foregrounded ten minutes later) evaluates the
@@ -90,10 +87,26 @@ struct RuleEvaluator: RuleEvaluating {
         let candidates = pool.filter { $0.timestamp > windowStart && $0.timestamp <= anchor }
         guard !candidates.isEmpty else { return suppress(.belowThreshold) }
 
-        let longEnough = candidates.filter { $0.messageLength >= rule.trigger.minimumMessageLength }
+        // Both evidence gates compare against the *signal's* resolution, not the rule's.
+        //
+        // A rule is authored in exact units — "at least 120 characters", "score 0.70" —
+        // because that is the vocabulary the user's own settings are written in. A signal
+        // no longer carries either number (privacy audit B1, B2), so the rule's bar is
+        // quantised to the nearest representable one at comparison time. Both helpers
+        // round *up*: where the signal cannot honour the user's bar exactly, the evaluator
+        // errs strict, which is the bias this file's `Sensitivity` doc comment already
+        // states ("a missed nudge costs nothing, a false lockout costs trust").
+        //
+        // For every configuration the product actually ships this is exact and lossless —
+        // 0.85/0.70/0.55 are the band edges, and 60/120 are the bucket boundaries. See
+        // `SignalLevel.atLeast(forThreshold:)` and
+        // `LengthBucket.atLeast(forMinimumCharacters:)`.
+        let minimumBucket = LengthBucket.atLeast(forMinimumCharacters: rule.trigger.minimumMessageLength)
+        let longEnough = candidates.filter { $0.lengthBucket >= minimumBucket }
         guard !longEnough.isEmpty else { return suppress(.messageTooShort) }
 
-        let qualifying = longEnough.filter { $0.escalationScore >= rule.trigger.effectiveThreshold }
+        let minimumLevel = SignalLevel.atLeast(forThreshold: rule.trigger.effectiveThreshold)
+        let qualifying = longEnough.filter { $0.level >= minimumLevel }
         guard !qualifying.isEmpty else { return suppress(.belowThreshold) }
 
         guard qualifying.count >= rule.trigger.sustain.requiredSamples else {
@@ -107,9 +120,9 @@ struct RuleEvaluator: RuleEvaluating {
         }
 
         let peak = qualifying.max { lhs, rhs in
-            lhs.escalationScore == rhs.escalationScore
+            lhs.level == rhs.level
                 ? lhs.timestamp < rhs.timestamp
-                : lhs.escalationScore < rhs.escalationScore
+                : lhs.level < rhs.level
         }!
 
         let hour = context.calendar.component(.hour, from: peak.timestamp)
@@ -117,14 +130,57 @@ struct RuleEvaluator: RuleEvaluating {
         return .fires(RuleFiring(
             rule: rule,
             digest: SignalDigest(
-                peakScore: peak.escalationScore,
+                peakLevel: peak.level,
                 sampleCount: qualifying.count,
-                messageLengthAtPeak: peak.messageLength,
+                lengthBucketAtPeak: peak.lengthBucket,
                 source: peak.source,
                 hourOfDay: hour
             ),
             firedAt: context.now
         ))
+    }
+
+    // MARK: - Pooling
+
+    /// Merge the previously-read window with this pass's new signals, **preserving how
+    /// many samples there were**.
+    ///
+    /// This used to be a `Dictionary(fingerprint → signal)`, i.e. a set union. Under
+    /// schema v1 that was harmless: a fingerprint contained a full-precision `Double`
+    /// score and a full-precision `Date`, so two distinct samples practically never
+    /// collided and the set union only ever removed the genuine overlap between
+    /// `recentSignals` and `newSignals` (the coordinator reads the whole shared buffer for
+    /// the former and a subset of it for the latter).
+    ///
+    /// Under v2 that is no longer true, and the set union would have been a silent,
+    /// product-breaking regression. A fingerprint is now a 15-minute timestamp plus two
+    /// small enums, so five consecutive `high`/`long` samples inside one quarter-hour —
+    /// which is exactly what a sustained escalation looks like — share one fingerprint and
+    /// would collapse to a single element. `SustainCondition.default` requires two
+    /// samples and the starter rule uses it, so **no rule would ever have fired again**.
+    /// Fingerprint collisions are intended (see `AuraSignal.fingerprint`); losing the
+    /// count is not.
+    ///
+    /// The fix is to make the union a *multiset* union: for each fingerprint, keep the
+    /// larger of the two multiplicities. That removes the overlap exactly as before —
+    /// `newSignals ⊆ recentSignals` contributes nothing extra — while a burst of N
+    /// identical samples stays N.
+    static func mergedPool(recent: [AuraSignal], new: [AuraSignal]) -> [AuraSignal] {
+        func multiplicities(_ signals: [AuraSignal]) -> [String: (signal: AuraSignal, count: Int)] {
+            signals.reduce(into: [:]) { tally, signal in
+                tally[signal.fingerprint, default: (signal, 0)].count += 1
+            }
+        }
+
+        var merged = multiplicities(recent)
+        for (fingerprint, entry) in multiplicities(new) {
+            let existing = merged[fingerprint]?.count ?? 0
+            merged[fingerprint] = (entry.signal, max(existing, entry.count))
+        }
+
+        return merged.values
+            .flatMap { Array(repeating: $0.signal, count: $0.count) }
+            .sorted { $0.timestamp < $1.timestamp }
     }
 }
 

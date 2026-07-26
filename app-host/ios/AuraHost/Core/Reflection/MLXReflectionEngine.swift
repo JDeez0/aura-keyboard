@@ -140,10 +140,14 @@ final class MLXReflectionEngine: ReflectionEngine {
             lines.append("What they asked Aura to say: \(context.rule.botMessage.value)")
             lines.append("")
             lines.append("Derived numbers (this is ALL you know about the message):")
-            lines.append("- escalation score: \(String(format: "%.2f", context.digest.peakScore)) "
-                         + "(their threshold: \(String(format: "%.2f", context.rule.trigger.effectiveThreshold)))")
+            // Bands and buckets, not numbers. The keyboard no longer sends a score or a
+            // character count (privacy audit B1, B2), so there is nothing finer to say —
+            // and a model asked to reason about "0.91" would confabulate a precision the
+            // input never had.
+            lines.append("- escalation band: \(context.digest.peakLevel.reflectionDescription) "
+                         + "(their setting: \(context.rule.trigger.sensitivity.title))")
             lines.append("- consecutive elevated samples: \(context.digest.sampleCount)")
-            lines.append("- message length in characters: \(context.digest.messageLengthAtPeak)")
+            lines.append("- message length: \(context.digest.lengthBucketAtPeak.reflectionDescription)")
             lines.append("- local hour: \(context.digest.hourOfDay)")
             lines.append("")
             lines.append("What Aura did: \(outcomeDescription(context.outcome))")

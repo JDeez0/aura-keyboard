@@ -401,9 +401,9 @@ final class SafetyTests: XCTestCase {
     private static func reflectionContext() -> ReflectionContext {
         ReflectionContext(
             rule: Fixture.rule(),
-            digest: SignalDigest(peakScore: 0.8,
+            digest: SignalDigest(peakLevel: .elevated,
                                  sampleCount: 3,
-                                 messageLengthAtPeak: 240,
+                                 lengthBucketAtPeak: .long,
                                  source: .unknown,
                                  hourOfDay: 23),
             outcome: .nudgeOnly(reason: .noAppsSelected),

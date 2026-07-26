@@ -9,9 +9,14 @@
 //    App Group   group.com.jasper.aura        == AppGroup.identifier
 //    key         aura.recentSignals           == AppGroup.Key.recentSignals
 //    encoder     plain JSONEncoder()          == AuraCoders.wireEncoder
-//    keys        schemaVersion, timestamp, escalationScore,
-//                ruleID, messageLengthSnapshot, appBundleID
+//    keys        schemaVersion, timestamp, level, lengthBucket, source
 //                                             == AuraSignal.WireKey.all
+//
+//  Schema v2. `escalationScore` and `messageLengthSnapshot` are gone (privacy audit B1,
+//  B2), `ruleID` was renamed `source`, `appBundleID` was deleted (B3), and the timestamp
+//  arrives rounded to 15 minutes. There is no v1 path: a v1 payload is refused by the
+//  field allowlist and counted as a rejection, which is this layer's normal fail-closed
+//  behaviour rather than a special case. See the header of `AuraSignalKit/AuraSignal.swift`.
 //  The emitter buffers 8 signals before flushing and keeps a 64-entry ring, so the host
 //  sees bursts with up to ~24 s of latency and a shallower history than the old 200-entry
 //  buffer. Neither matters to correctness here: ingestion is watermarked, and the

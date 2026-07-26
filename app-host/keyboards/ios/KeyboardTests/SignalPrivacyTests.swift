@@ -21,21 +21,25 @@ import AuraSignalKit
 
 final class SignalPrivacyTests: XCTestCase {
 
+    /// A fixed sample time, rounded. `1_700_000_000` is *not* a multiple of 900
+    /// (1_700_000_000 / 900 = 1_888_888.88…), so it is put through `roundDown` rather
+    /// than used raw — `SignalEmitter.isValid` refuses an unrounded timestamp, which the
+    /// emitter tests below depend on.
+    private static let sampledAt = AuraSignal.roundDown(Date(timeIntervalSince1970: 1_700_000_000))
+
     private func makeSignal(score: Double = 0.5,
                             rule: String = "nb-v0",
-                            length: Int = 120,
-                            bundle: String? = nil) throws -> AuraSignal {
-        try AuraSignal(timestamp: Date(timeIntervalSince1970: 1_700_000_000),
-                       escalationScore: score,
-                       source: SignalSourceTag(unsafeTrusted: rule),
-                       appBundleID: bundle.map { BundleIdentifier(unsafeTrusted: $0) },
-                       messageLength: length)
+                            length: Int = 120) -> AuraSignal {
+        AuraSignal.create(at: Self.sampledAt,
+                          level: SignalLevel(quantising: score),
+                          lengthBucket: LengthBucket(containing: length),
+                          source: SignalSourceTag(unsafeTrusted: rule))
     }
 
     // MARK: The allowlist
 
     func testEncodedSignalContainsOnlyAllowedKeys() throws {
-        let keys = try SignalEmitter.encodedKeys(of: makeSignal(bundle: "com.example.app"))
+        let keys = try SignalEmitter.encodedKeys(of: makeSignal())
         XCTAssertFalse(keys.isEmpty)
         XCTAssertTrue(keys.isSubset(of: SignalEmitter.allowedSignalKeys),
                       "AuraSignal encoded unexpected keys: \(keys.subtracting(SignalEmitter.allowedSignalKeys))")
@@ -44,20 +48,17 @@ final class SignalPrivacyTests: XCTestCase {
     /// A name check, not a type check: if someone adds a wire key called `messageBody`,
     /// this fails before anyone has to notice what it holds.
     ///
-    /// The `length`/`count` exemption is load-bearing rather than a fudge, and it is the
-    /// same distinction `scripts/privacy_guard.py` draws with its `NON_TAINT_SUFFIXES`:
-    /// a *measurement of* text is not text. `messageLengthSnapshot` is an `Int` and has
-    /// been on this wire since the first build; without the exemption the assertion trips
-    /// on the substrings "message" and "snapshot" and this test can never pass — which is
-    /// exactly what it did before, silently, because nothing ran it.
+    /// v1 needed a `length`/`count` exemption here, because `messageLengthSnapshot`
+    /// tripped on the substrings "message" and "snapshot". Schema v2 deleted that key
+    /// (finding B2), so the exemption is gone and the check is unconditional — which is
+    /// strictly stronger, and one fewer carve-out that could be widened later.
     func testAllowlistItselfContainsNoTextFieldNames() {
         let forbidden = ["text", "message", "content", "body", "buffer", "snapshot",
-                         "words", "typed", "input", "excerpt", "sample", "payload"]
-        let measurementWords = ["length", "count", "size"]
+                         "words", "typed", "input", "excerpt", "sample", "payload",
+                         "score", "bundle", "package"]
 
         for key in SignalEmitter.allowedSignalKeys {
             let lowered = key.lowercased()
-            if measurementWords.contains(where: lowered.contains) { continue }
             for banned in forbidden {
                 XCTAssertFalse(lowered.contains(banned),
                                "allowlisted key '\(key)' looks like it could carry text")
@@ -65,14 +66,21 @@ final class SignalPrivacyTests: XCTestCase {
         }
     }
 
-    /// The exemption above is only safe while the exempted keys really are numbers.
-    /// Assert that directly against encoded bytes rather than trusting the name.
-    func testEveryMeasurementKeyEncodesAsANumber() throws {
-        let data = try JSONEncoder().encode(makeSignal(length: 411))
+    /// B1/B2 as a property of the bytes: nothing on this wire may be a real number
+    /// derived from the typed text. `schemaVersion` is the only number left, and it is a
+    /// build-time constant.
+    func testNoValueOnTheWireIsAContentDerivedNumber() throws {
+        let data = try JSONEncoder().encode(makeSignal(score: 0.8237, length: 411))
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        for (key, value) in object where key.lowercased().contains("length") {
-            XCTAssertTrue(value is NSNumber, "\(key) must encode as a number, got \(type(of: value))")
+        for (key, value) in object where key != AuraSignal.WireKey.timestamp {
+            guard let number = value as? NSNumber else { continue }
+            XCTAssertEqual(key, AuraSignal.WireKey.schemaVersion,
+                           "\(key) encodes as the number \(number); the only permitted number is the schema version")
         }
+        // And specifically: the score that produced this signal must not be recoverable.
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertFalse(text.contains("0.82"))
+        XCTAssertFalse(text.contains("411"))
     }
 
     /// The emitter's allowlist used to be a hand-maintained second copy of the wire
@@ -83,31 +91,31 @@ final class SignalPrivacyTests: XCTestCase {
     }
 
     func testEncodedSignalPayloadDoesNotContainArbitraryStrings() throws {
-        // Only two string-valued fields exist (ruleID, appBundleID) and both are
-        // charset-constrained identifiers that cannot represent a sentence. Prove the
-        // encoded form carries nothing else.
-        let data = try JSONEncoder().encode(makeSignal(rule: "nb-v0", bundle: "com.example.app"))
+        // Three string-valued fields exist and every one of them is drawn from a closed
+        // set: two enum raw values and a charset-constrained slug. Prove the encoded form
+        // carries nothing else.
+        let data = try JSONEncoder().encode(makeSignal(score: 0.9, rule: "nb-v0", length: 300))
         let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         let stringValues = (object ?? [:]).compactMapValues { $0 as? String }
-        XCTAssertEqual(Set(stringValues.values), ["nb-v0", "com.example.app"])
+        XCTAssertEqual(Set(stringValues.values), ["high", "long", "nb-v0"])
     }
 
     // MARK: Wire compatibility (the move must not have changed the bytes)
 
-    func testWireKeysAreExactlyTheSixTheHostExpects() {
+    /// Was `testWireKeysAreExactlyTheSixTheHostExpects`. Five keys now: `escalationScore`
+    /// → `level`, `messageLengthSnapshot` → `lengthBucket`, `ruleID` → `source` (it never
+    /// held a rule id), and `appBundleID` deleted. B1, B2, B3.
+    func testWireKeysAreExactlyTheFiveTheHostExpects() {
         XCTAssertEqual(
             AuraSignal.WireKey.all,
-            ["schemaVersion", "timestamp", "escalationScore",
-             "ruleID", "messageLengthSnapshot", "appBundleID"]
+            ["schemaVersion", "timestamp", "level", "lengthBucket", "source"]
         )
     }
 
-    func testEncodedKeyNamesAreUnchangedFromThePreviousEmitter() throws {
-        // `source` and `messageLength` are the Swift property names; the wire must still
-        // say `ruleID` and `messageLengthSnapshot`, which is what the host reads.
+    func testEveryAllowedKeyIsActuallyEmitted() throws {
         let keys = try SignalEmitter.encodedKeys(of: makeSignal())
-        XCTAssertEqual(keys, ["schemaVersion", "timestamp", "escalationScore",
-                              "ruleID", "messageLengthSnapshot"])
+        XCTAssertEqual(keys, AuraSignal.WireKey.all,
+                       "an optional key would make a host fixture distinguishable from a keyboard signal")
     }
 
     func testSchemaVersionIsEncoded() throws {
@@ -126,32 +134,44 @@ final class SignalPrivacyTests: XCTestCase {
     /// of this; if either side ever "improves" it, every timestamp decodes to nonsense
     /// and the watermark silently drops every signal.
     func testDateIsEncodedAsAReferenceDateDouble() throws {
-        let signal = try makeSignal()
+        let signal = makeSignal()
         let data = try JSONEncoder().encode(signal)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let raw = try XCTUnwrap(object["timestamp"] as? Double)
         XCTAssertEqual(raw, signal.timestamp.timeIntervalSinceReferenceDate, accuracy: 1e-9)
     }
 
-    /// Bytes in the shape the previous emitter wrote. Decoding them must still work.
-    func testDecodesPayloadWrittenByThePreviousBuild() throws {
+    func testDecodesAPayloadInTheCurrentShape() throws {
+        let wire = """
+        [{"schemaVersion":2,"timestamp":0,"level":"watchful",\
+        "lengthBucket":"medium","source":"nb-v0"}]
+        """
+        let signals = SignalEmitter.decodeBatch(Data(wire.utf8))
+        XCTAssertEqual(signals.count, 1)
+        XCTAssertEqual(signals.first?.source.rawValue, "nb-v0")
+        XCTAssertEqual(signals.first?.level, .watchful)
+        XCTAssertEqual(signals.first?.lengthBucket, .medium)
+    }
+
+    /// Was `testDecodesPayloadWrittenByThePreviousBuild` / `testAbsentSchemaVersionDecodesAsVersionOne`.
+    ///
+    /// Both asserted that a v1 payload still decodes. It deliberately no longer does. A v1
+    /// payload *is* the defect — it carries the full-precision score and timestamp that
+    /// B1 and B3 exist to stop storing — so reading one to migrate it would mean reading
+    /// exactly what must not be read. Nothing has shipped, and the keyboard refills the
+    /// 64-entry buffer within a minute of use, so there is nothing to lose by dropping it.
+    func testAVersionOnePayloadIsRefusedRatherThanMigrated() {
         let legacy = """
         [{"schemaVersion":1,"timestamp":0,"escalationScore":0.5,\
         "ruleID":"nb-v0","messageLengthSnapshot":10}]
         """
-        let signals = SignalEmitter.decodeBatch(Data(legacy.utf8))
-        XCTAssertEqual(signals.count, 1)
-        XCTAssertEqual(signals.first?.source.rawValue, "nb-v0")
-        XCTAssertEqual(signals.first?.messageLength, 10)
-    }
+        XCTAssertTrue(SignalEmitter.decodeBatch(Data(legacy.utf8)).isEmpty)
 
-    /// A payload with no `schemaVersion` at all — what the host app's own fixture helper
-    /// used to produce — must still decode as v1.
-    func testAbsentSchemaVersionDecodesAsVersionOne() {
-        let noVersion = """
-        [{"timestamp":0,"escalationScore":0.5,"ruleID":"nb-v0","messageLengthSnapshot":10}]
+        let unversioned = """
+        [{"timestamp":0,"level":"watchful","lengthBucket":"medium","source":"nb-v0"}]
         """
-        XCTAssertEqual(SignalEmitter.decodeBatch(Data(noVersion.utf8)).count, 1)
+        XCTAssertTrue(SignalEmitter.decodeBatch(Data(unversioned.utf8)).isEmpty,
+                      "v2 requires an explicit schemaVersion")
     }
 
     // MARK: The tripwire
@@ -160,8 +180,8 @@ final class SignalPrivacyTests: XCTestCase {
     /// started emitting a text field would be *refused*, not silently ingested.
     func testUnknownFieldIsRejected() {
         let hostile = """
-        [{"schemaVersion":1,"timestamp":0,"escalationScore":0.5,"ruleID":"nb-v0",\
-        "messageLengthSnapshot":10,"text":"i hate you"}]
+        [{"schemaVersion":2,"timestamp":0,"level":"high","lengthBucket":"long",\
+        "source":"nb-v0","text":"i hate you"}]
         """
         XCTAssertTrue(SignalEmitter.decodeBatch(Data(hostile.utf8)).isEmpty)
     }
@@ -170,36 +190,48 @@ final class SignalPrivacyTests: XCTestCase {
     /// rejected signal made the entire ring look empty.
     func testOneRejectedSignalDoesNotDestroyTheBatch() {
         let mixed = """
-        [{"schemaVersion":1,"timestamp":0,"escalationScore":0.5,"ruleID":"nb-v0",\
-        "messageLengthSnapshot":10,"text":"leak"},\
-        {"schemaVersion":1,"timestamp":1,"escalationScore":0.5,"ruleID":"nb-v0",\
-        "messageLengthSnapshot":10}]
+        [{"schemaVersion":2,"timestamp":0,"level":"high","lengthBucket":"long",\
+        "source":"nb-v0","text":"leak"},\
+        {"schemaVersion":2,"timestamp":1,"level":"high","lengthBucket":"long",\
+        "source":"nb-v0"}]
         """
         XCTAssertEqual(SignalEmitter.decodeBatch(Data(mixed.utf8)).count, 1)
     }
 
     func testUnsupportedSchemaVersionIsRejected() {
         let future = """
-        [{"schemaVersion":2,"timestamp":0,"escalationScore":0.5,"ruleID":"nb-v0",\
-        "messageLengthSnapshot":10}]
+        [{"schemaVersion":3,"timestamp":0,"level":"high","lengthBucket":"long",\
+        "source":"nb-v0"}]
         """
         XCTAssertTrue(SignalEmitter.decodeBatch(Data(future.utf8)).isEmpty)
     }
 
-    /// `ruleID` is the one free-ish string on the inbound wire, and the reason it is
+    /// `source` is the one free-ish string on the inbound wire, and the reason it is
     /// tolerable is that its charset cannot represent a sentence.
-    func testRuleIDCannotCarryProse() {
+    func testSourceTagCannotCarryProse() {
         let prose = """
-        [{"schemaVersion":1,"timestamp":0,"escalationScore":0.5,\
-        "ruleID":"i never want to see you again","messageLengthSnapshot":10}]
+        [{"schemaVersion":2,"timestamp":0,"level":"high","lengthBucket":"long",\
+        "source":"i never want to see you again"}]
         """
         XCTAssertTrue(SignalEmitter.decodeBatch(Data(prose.utf8)).isEmpty)
+    }
+
+    /// The two enum-valued keys cannot carry prose either — they are closed sets, so an
+    /// unrecognised value is a rejection rather than a passthrough.
+    func testTheBandAndBucketKeysCannotCarryProse() {
+        for hostile in ["i hate you", "0.8237", "high; and also this"] {
+            let json = """
+            [{"schemaVersion":2,"timestamp":0,"level":"\(hostile)",\
+            "lengthBucket":"long","source":"nb-v0"}]
+            """
+            XCTAssertTrue(SignalEmitter.decodeBatch(Data(json.utf8)).isEmpty, "accepted level=\(hostile)")
+        }
     }
 
     // MARK: Round trip
 
     func testRoundTripsLosslessly() throws {
-        let original = try makeSignal(score: 0.83, rule: "stub-v0", length: 411, bundle: nil)
+        let original = makeSignal(score: 0.83, rule: "stub-v0", length: 411)
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(AuraSignal.self, from: data)
         XCTAssertEqual(decoded, original)
@@ -207,38 +239,57 @@ final class SignalPrivacyTests: XCTestCase {
 
     // MARK: Validation
 
-    func testConstructionRejectsOutOfRangeScores() {
-        XCTAssertThrowsError(try makeSignal(score: 1.5))
-        XCTAssertThrowsError(try makeSignal(score: -0.1))
-        XCTAssertThrowsError(try makeSignal(score: .nan))
-        XCTAssertThrowsError(try makeSignal(score: .infinity))
+    /// Replaces `testConstructionRejectsOutOfRangeScores` and
+    /// `testConstructionRejectsNegativeLength`. Those asserted that the initialiser threw
+    /// on a score outside 0…1 or a negative length. Neither field exists in schema v2, so
+    /// there is no range left to violate — the failure mode they guarded is now
+    /// unrepresentable rather than rejected, which is the stronger version of the same
+    /// guarantee. What a malformed score *does* now is quantise to `.calm`, i.e. silence.
+    func testAMalformedScoreBecomesSilenceRatherThanAnError() {
+        // Above the top band saturates at `.high`; anything non-finite is `.calm`, i.e.
+        // silence, because a classifier that has malfunctioned must not fire a lockout.
+        XCTAssertEqual(makeSignal(score: 1.5).level, .high)
+        XCTAssertEqual(makeSignal(score: -0.1).level, .calm)
+        XCTAssertEqual(makeSignal(score: .nan).level, .calm)
+        XCTAssertEqual(makeSignal(score: .infinity).level, .calm)
+        XCTAssertEqual(makeSignal(score: -.infinity).level, .calm)
+        XCTAssertEqual(makeSignal(length: -1).lengthBucket, .short)
     }
 
-    func testConstructionRejectsNegativeLength() {
-        XCTAssertThrowsError(try makeSignal(length: -1))
+    func testAcceptsWellFormedSignal() {
+        XCTAssertTrue(SignalEmitter.isValid(makeSignal()))
+        XCTAssertTrue(SignalEmitter.isValid(makeSignal(score: 0)))
+        XCTAssertTrue(SignalEmitter.isValid(makeSignal(score: 1)))
     }
 
-    func testAcceptsWellFormedSignal() throws {
-        XCTAssertTrue(SignalEmitter.isValid(try makeSignal()))
-        XCTAssertTrue(SignalEmitter.isValid(try makeSignal(score: 0)))
-        XCTAssertTrue(SignalEmitter.isValid(try makeSignal(score: 1)))
+    /// The write-site guarantee (CI-1d, finding B3). `create` rounds; the emitter refuses
+    /// anything that did not go through it, so a future call site that reaches for the
+    /// memberwise initialiser out of habit cannot put a precise typing time on the wire.
+    func testTheEmitterRefusesAnUnroundedTimestamp() {
+        let precise = AuraSignal(timestamp: Self.sampledAt.addingTimeInterval(41),
+                                 level: .high, lengthBucket: .long,
+                                 source: SignalSourceTag(unsafeTrusted: "nb-v0"))
+        XCTAssertFalse(SignalEmitter.isValid(precise))
+        XCTAssertTrue(SignalEmitter.isValid(AuraSignal.create(at: precise.timestamp,
+                                                              level: .high, lengthBucket: .long,
+                                                              source: SignalSourceTag(unsafeTrusted: "nb-v0"))))
     }
 
     // MARK: The disabled emitter
 
-    func testEmitterWithoutFullAccessWritesNothing() throws {
+    func testEmitterWithoutFullAccessWritesNothing() {
         // Without Full Access the App Group is closed. The emitter must not
         // even try, and must not crash.
         let emitter = SignalEmitter(appGroupID: "group.invalid.test", isEnabled: false)
-        emitter.emit(try makeSignal())
+        emitter.emit(makeSignal())
         emitter.flush()
         // Reaching here without a trap is the assertion.
         XCTAssertTrue(true)
     }
 
-    func testNullSinkSwallowsEverything() throws {
+    func testNullSinkSwallowsEverything() {
         let sink = NullSignalSink()
-        let signal = try makeSignal()
+        let signal = makeSignal()
         for _ in 0..<100 { sink.emit(signal) }
         sink.flush()
         XCTAssertTrue(true)

@@ -34,25 +34,73 @@ struct ReflectionMessage: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// The derived context that led to an intervention. Numbers only.
+/// The derived context that led to an intervention. Closed enums and small counts only.
+///
+/// This is the **persisted** half of the privacy audit's B1/B2. `AuraSignal` is a rolling
+/// 64-entry buffer that the keyboard overwrites within a minute; a `SignalDigest` is
+/// written into the reflection journal and kept until the user deletes it. So the audit's
+/// note — *"peakScore persists the full real-valued score permanently"* — makes this the
+/// longer-lived of the two leaks, and quantising the wire without quantising the digest
+/// would have fixed the smaller half. `peakScore: Double` and `messageLengthAtPeak: Int`
+/// are therefore gone in the same change, replaced by exactly the types the signal now
+/// carries.
 struct SignalDigest: Codable, Sendable, Hashable {
-    /// Highest score in the burst that fired the rule.
-    var peakScore: Double
+    /// Highest band reached in the burst that fired the rule.
+    var peakLevel: SignalLevel
     /// How many elevated samples were in the burst.
     var sampleCount: Int
-    /// Length of the keyboard's buffer at the peak sample. A count, not content.
-    var messageLengthAtPeak: Int
+    /// How long the keyboard's buffer was at the peak sample, bucketed.
+    var lengthBucketAtPeak: LengthBucket
     /// Which classifier produced it.
     var source: SignalSourceTag
-    /// Local hour 0–23, for the insights histogram.
+    /// Local hour 0–23, for the insights histogram. The audit calls this out as the right
+    /// instinct and the pattern to follow everywhere; the rest of this type now does.
     var hourOfDay: Int
 
-    init(peakScore: Double, sampleCount: Int, messageLengthAtPeak: Int, source: SignalSourceTag, hourOfDay: Int) {
-        self.peakScore = min(max(peakScore.isFinite ? peakScore : 0, 0), 1)
+    init(peakLevel: SignalLevel,
+         sampleCount: Int,
+         lengthBucketAtPeak: LengthBucket,
+         source: SignalSourceTag,
+         hourOfDay: Int) {
+        self.peakLevel = peakLevel
         self.sampleCount = max(0, sampleCount)
-        self.messageLengthAtPeak = max(0, messageLengthAtPeak)
+        self.lengthBucketAtPeak = lengthBucketAtPeak
         self.source = source
         self.hourOfDay = min(max(hourOfDay, 0), 23)
+    }
+}
+
+// MARK: - How the bands are said out loud
+
+/// User-facing wording for the coarse signal vocabulary.
+///
+/// These live here, on the host side, rather than in `AuraSignalKit`: that module declares
+/// the App Group wire format and nothing else, and product copy is not part of a wire
+/// format. Both reflection engines and the reflection detail screen read them, so there is
+/// one wording rather than three.
+///
+/// The wording is deliberately about the *rule*, not about the user. "Above the bar you
+/// set" is a statement about a setting they chose; "you were very angry" would be a
+/// statement about their mental state, which `MLXReflectionEngine`'s system prompt
+/// explicitly forbids.
+extension SignalLevel {
+    var reflectionDescription: String {
+        switch self {
+        case .calm:     return "below every bar"
+        case .watchful: return "above the earliest bar (Watchful)"
+        case .elevated: return "above the middle bar (Balanced)"
+        case .high:     return "above the highest bar (Gentle)"
+        }
+    }
+}
+
+extension LengthBucket {
+    var reflectionDescription: String {
+        switch self {
+        case .short:  return "short (under 60 characters)"
+        case .medium: return "medium (60–200 characters)"
+        case .long:   return "long (over 200 characters)"
+        }
     }
 }
 

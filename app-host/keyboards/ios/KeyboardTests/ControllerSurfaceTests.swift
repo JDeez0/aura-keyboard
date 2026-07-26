@@ -62,16 +62,27 @@ final class ControllerSurfaceTests: XCTestCase {
                                         messageLength: text.count,
                                         matchedKeywordCue: true))
 
-        // And the signal that leaves the process carries the untouched score.
-        let signal = try AuraSignal(
-            timestamp: Date(),
-            escalationScore: 0.62,
-            source: SignalSourceTag(validating: "nb-v0"),
-            appBundleID: nil,
-            messageLength: text.count
+        // And the signal that leaves the process carries the *band* 0.62 falls in, not
+        // 0.62. The precise probability was used above — `isElevated` compared it against
+        // the modulated threshold — and dies in this process. Privacy audit B1.
+        let signal = try AuraSignal.create(
+            at: Date(),
+            level: SignalLevel(quantising: 0.62),
+            lengthBucket: LengthBucket(containing: text.count),
+            source: SignalSourceTag(validating: "nb-v0")
         )
-        XCTAssertEqual(signal.escalationScore, 0.62, accuracy: 1e-12)
+        XCTAssertEqual(signal.level, .watchful, "0.62 is above Watchful's 0.55, below Balanced's 0.70")
         XCTAssertTrue(SignalEmitter.isValid(signal))
+
+        // …and the write-site rounding really is applied by the constructor the keyboard
+        // uses, so a precise typing time never reaches the App Group. B3.
+        XCTAssertTrue(AuraSignal.isRounded(signal.timestamp))
+        XCTAssertFalse(
+            SignalEmitter.isValid(AuraSignal(timestamp: signal.timestamp.addingTimeInterval(7),
+                                             level: .high, lengthBucket: .long,
+                                             source: try SignalSourceTag(validating: "nb-v0"))),
+            "the emitter must refuse a signal whose timestamp was not rounded at the write site"
+        )
     }
 
     /// Pasted material must not be scored at all — the highest-harm case in the product

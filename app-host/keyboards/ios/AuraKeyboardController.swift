@@ -647,22 +647,26 @@ final class AuraKeyboardController: UIInputViewController {
         presentReflectCard()
     }
 
-    /// The one thing that leaves this process.
+    /// The one thing that leaves this process — **and the point at which the precise
+    /// numbers are destroyed.**
     ///
-    /// `AuraSignal.init` throws now (it validates the score range, the length and the
-    /// source tag). A throw here means the detector produced something impossible, and
-    /// the right response is to drop the sample: emitting a malformed signal would
-    /// poison the host's insights, and there is nothing to report that would not
-    /// involve logging the offending value.
+    /// `score` is the classifier's Platt-calibrated probability and `messageLength` is an
+    /// exact character count. Both are used at full precision *above* this line: the
+    /// in-keyboard nudge compares `score` against `NudgePolicy`'s modulated threshold, and
+    /// that comparison stays in this process's memory. Neither value is passed to
+    /// `AuraSignal` — they are quantised in the same expression that builds it, so no
+    /// value carrying them exists for the host to read.
+    /// (`docs/audits/privacy-security-audit.md` B1, B2.)
+    ///
+    /// `AuraSignal.create` rounds `Date()` down to a 15-minute bucket (B3), and there is
+    /// no `appBundleID` argument any more — the field is gone (B3).
     private func emitSignal(score: Double, messageLength: Int) {
-        guard let signal = try? AuraSignal(
-            timestamp: Date(),
-            escalationScore: score,
-            source: classifierSource,
-            appBundleID: nil,        // iOS does not expose the host bundle id to a keyboard
-            messageLength: messageLength
-        ) else { return }
-        signalSink.emit(signal)
+        signalSink.emit(AuraSignal.create(
+            at: Date(),
+            level: SignalLevel(quantising: score),
+            lengthBucket: LengthBucket(containing: messageLength),
+            source: classifierSource
+        ))
     }
 
     // MARK: - Reflect card

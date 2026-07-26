@@ -23,9 +23,9 @@ final class ScriptedReflectionEngineTests: XCTestCase {
         ReflectionContext(
             rule: rule ?? Fixture.rule(botMessage: "You wrote this for a reason."),
             digest: SignalDigest(
-                peakScore: 0.91,
+                peakLevel: .high,
                 sampleCount: 3,
-                messageLengthAtPeak: 420,
+                lengthBucketAtPeak: .long,
                 source: SignalSourceTag(unsafeTrusted: "nb-v0"),
                 hourOfDay: 23
             ),
@@ -124,15 +124,27 @@ final class ScriptedReflectionEngineTests: XCTestCase {
 
     // MARK: Replies
 
-    func testAskingWhyGetsTheActualNumbers() async {
-        let rule = Fixture.rule(trigger: Fixture.trigger(threshold: 0.70))
+    /// Was `testAskingWhyGetsTheActualNumbers`, which asserted the reply quoted "70" (the
+    /// threshold) and "91" (the score). Neither number exists any more — schema v2 stores
+    /// a band, not a probability (privacy audit B1) — and quoting a two-decimal score
+    /// against a model shipped in the bundle was itself part of what B1 flags. The claim
+    /// the test is really making survives intact: the answer must name the user's *own*
+    /// setting and what the classifier actually observed, rather than being vague.
+    func testAskingWhyNamesTheUsersOwnSettingAndTheObservedBand() async {
+        let rule = Fixture.rule(trigger: Fixture.trigger(sensitivity: .balanced))
         let reply = await engine.reply(
             to: UserAuthoredText(literal: "why did this fire?"),
             context: context(rule: rule),
             transcript: []
         )
-        XCTAssertTrue(reply.text.value.contains("70"), "should state the user's own threshold")
-        XCTAssertTrue(reply.text.value.contains("91"), "should state the score")
+        XCTAssertTrue(reply.text.value.contains("Balanced"), "should state the user's own setting")
+        XCTAssertTrue(reply.text.value.contains(SignalLevel.high.reflectionDescription),
+                      "should state the band the burst reached")
+        XCTAssertTrue(reply.text.value.contains("3 checks"), "should state how sustained it was")
+
+        // And it must not have grown a number back.
+        XCTAssertFalse(reply.text.value.contains("0.9"))
+        XCTAssertFalse(reply.text.value.contains("91"))
     }
 
     /// The single most important reply. The classifier's measured neutral false-positive
@@ -225,7 +237,7 @@ final class MLXReflectionEngineTests: XCTestCase {
         ReflectionContext(
             rule: Fixture.rule(name: "Late replies", botMessage: "Not tonight."),
             digest: SignalDigest(
-                peakScore: 0.88, sampleCount: 2, messageLengthAtPeak: 300,
+                peakLevel: .high, sampleCount: 2, lengthBucketAtPeak: .long,
                 source: SignalSourceTag(unsafeTrusted: "nb-v0"), hourOfDay: 23
             ),
             outcome: .lockoutApplied(duration: LockoutDuration(minutes: 15), itemCount: 1),
@@ -275,10 +287,16 @@ final class MLXReflectionEngineTests: XCTestCase {
     func testThePromptContainsOnlyDerivedNumbersAndUserText() {
         let prompt = MLXReflectionEngine.PromptBuilder.build(context: context, transcript: [], latest: nil)
 
-        XCTAssertTrue(prompt.contains("0.88"))
+        XCTAssertTrue(prompt.contains(SignalLevel.high.reflectionDescription))
         XCTAssertTrue(prompt.contains("Late replies"))
         XCTAssertTrue(prompt.contains("Not tonight."))
-        XCTAssertTrue(prompt.contains("message length in characters: 300"))
+        XCTAssertTrue(prompt.contains("message length: long (over 200 characters)"))
+
+        // The band replaced the score, so the score must not still be in there. A prompt
+        // is a string the model sees; if a `Double` derived from the typed text ever
+        // reaches one, B1 is back with an extra hop.
+        XCTAssertFalse(prompt.contains("0.88"))
+        XCTAssertFalse(prompt.contains("0.70"))
     }
 
     /// The model must be told, in the system prompt, that it has not seen the message —
@@ -342,7 +360,8 @@ final class MLXReflectionEngineTests: XCTestCase {
         )
 
         XCTAssertFalse(message.text.value.lowercased().contains("depress"))
-        XCTAssertTrue(message.text.value.contains("88"), "the scripted answer took over")
+        XCTAssertTrue(message.text.value.contains(SignalLevel.high.reflectionDescription),
+                      "the scripted answer took over")
     }
 }
 
