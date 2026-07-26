@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.jasper.aura.R
 import com.jasper.aura.core.shield.ShieldConfig
+import com.jasper.aura.rules.AuraRules
 import java.time.Duration
 import java.time.Instant
 
@@ -65,15 +66,27 @@ class BlockActivity : Activity() {
             return
         }
 
-        setContentView(buildView(remaining = Duration.between(Instant.now(), lockout.endsAt)))
+        // THE USER'S OWN MESSAGE, looked up by rule id rather than read from the shield store.
+        //
+        // `lockout.blockMessage` is empty by design: `ShieldStateCodec` does not persist it,
+        // because putting user-authored prose in the file the monitor service reads on every poll
+        // was the wrong trade. The message belongs to the rule, and the rule lives in the rules
+        // store — so this screen resolves it here, on the one occasion it is actually shown.
+        //
+        // Falls back to the default copy when the rule has been deleted while its lockout is still
+        // running, which is a real sequence: the user can delete a rule from the editor at any
+        // time, and AB-2 means the hold must still be endable.
+        val ruleMessage = AuraRules.store(this).load().document
+            .rule(lockout.ruleId)
+            ?.shield?.blockMessage
+            ?.takeIf { it.isNotBlank() }
 
-        // TODO — THE USER'S OWN MESSAGE IS NOT SHOWN YET.
-        // `lockout.blockMessage` is deliberately empty: `ShieldStateCodec` does not persist it,
-        // because putting user-authored prose in the file the monitor reads on every poll was the
-        // wrong trade. The message belongs to the rule and must be read from the rules store by
-        // `lockout.ruleId`. Blocker: the rules store does not exist yet (host-app workstream).
-        // Until then the screen shows the default copy, which is honest but generic — and the
-        // user's own words are half the point of this screen, so this is not a small gap.
+        setContentView(
+            buildView(
+                remaining = Duration.between(Instant.now(), lockout.endsAt),
+                message = ruleMessage ?: ShieldConfig.DEFAULT_BLOCK_MESSAGE,
+            ),
+        )
     }
 
     override fun onBackPressed() {
@@ -86,7 +99,7 @@ class BlockActivity : Activity() {
         // What is not fine is the block silently evaporating on a stray back press.
     }
 
-    private fun buildView(remaining: Duration): View {
+    private fun buildView(remaining: Duration, message: String): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -103,8 +116,8 @@ class BlockActivity : Activity() {
 
         root.addView(
             TextView(this).apply {
-                // The default copy. Replaced by the user's own message once the rules store lands.
-                text = ShieldConfig.DEFAULT_BLOCK_MESSAGE
+                // The user's own words, resolved from the rules store in `onCreate`.
+                text = message
                 textSize = 16f
                 gravity = Gravity.CENTER
             },

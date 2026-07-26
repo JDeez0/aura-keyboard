@@ -11,13 +11,15 @@ import com.jasper.aura.AuraLog
 import com.jasper.aura.classifier.AuraScorerProvider
 import com.jasper.aura.core.classifier.IntentionPipeline
 import com.jasper.aura.core.rules.RuleDecision
-import com.jasper.aura.core.rules.RuleEvaluationContext
 import com.jasper.aura.core.rules.RuleEvaluator
+import com.jasper.aura.core.rules.RulesStoreException
 import com.jasper.aura.core.safety.AuthorshipLedger
 import com.jasper.aura.core.safety.FieldTraits
 import com.jasper.aura.core.safety.TextRingBuffer
 import com.jasper.aura.core.signal.AuraSignal
 import com.jasper.aura.intervention.InterventionActivity
+import com.jasper.aura.rules.AuraRules
+import com.jasper.aura.shield.ShieldStateStore
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -343,29 +345,57 @@ class AuraInputMethodService : InputMethodService() {
             recentSignals.removeFirst()
         }
 
-        // TODO — BLOCKED ON THE RULES STORE.
-        // `AuraStores.rules(context)` does not exist yet: the rules editor, its persistence, and
-        // the DataStore schema are a separate workstream (host app). Until it lands there are no
-        // rules to evaluate, so no intervention can fire, and that is the honest state — an
-        // intervention on a hard-coded threshold would be a demo, not the product.
+        // The rules store. Read on every qualifying pass rather than cached: the user can edit a
+        // rule in the host app while the IME is alive in the same process, and a cache here would
+        // mean the keyboard quietly evaluating against rules the user has already changed. It is a
+        // few-kilobyte file read, on a pass that has just run a Naive Bayes classifier.
         //
-        // The wiring below is complete and correct against an empty rule list; supplying the list
-        // is the only missing piece.
-        val rules = emptyList<com.jasper.aura.core.rules.Rule>()
-        if (rules.isEmpty()) return
+        // `Dispatchers.IO`, not `Default`: this coroutine is on the sampling dispatcher, and
+        // blocking one of `Default`'s CPU-bound threads on a file read is how a keyboard starts
+        // dropping frames on a slow filesystem.
+        val loaded = withContext(Dispatchers.IO) { AuraRules.store(this@AuraInputMethodService).load() }
+        val document = loaded.document
+        if (document.rules.isEmpty()) return
+
+        // `activeRuleIds` comes from the shield store, which is the authority on what is actually
+        // running — a rule must not fire on top of its own lockout.
+        val active = withContext(Dispatchers.IO) {
+            ShieldStateStore(this@AuraInputMethodService).load(now).activeAt(now)
+                .mapTo(HashSet()) { it.ruleId }
+        }
 
         val decisions = evaluator.evaluate(
-            rules = rules,
+            rules = document.rules,
             newSignals = listOf(signal),
-            context = RuleEvaluationContext(
-                now = now,
+            context = AuraRules.evaluationContext(
+                document = document,
+                activeRuleIds = active,
                 recentSignals = recentSignals.toList(),
-                // TODO — same blocker: lastFired / activeRuleIds / snoozedUntil / globalPauseUntil
-                // all come from the same store.
+                now = now,
             ),
         )
 
         val firing = decisions.firstNotNullOfOrNull { (it as? RuleDecision.Fires)?.firing } ?: return
+
+        // Record the firing BEFORE launching, and persist it, because cooldown that does not
+        // survive a process restart is cooldown that does not exist — an IME is killed and
+        // recreated constantly, and an in-memory `lastFired` would let one bad evening produce a
+        // lockout every three seconds.
+        //
+        // Wrapped, and this is not defensive noise: `scope` has no `CoroutineExceptionHandler`, so
+        // an exception escaping this `launch` reaches the thread's default handler and takes the
+        // **keyboard process** down mid-sentence. A failed write costs one rule's cooldown; a crash
+        // costs the user their keyboard. Never trade the second for the first.
+        withContext(Dispatchers.IO) {
+            try {
+                AuraRules.store(this@AuraInputMethodService).update {
+                    it.recordingFiring(firing.rule.id, now).pruned(now)
+                }
+            } catch (e: RulesStoreException) {
+                AuraLog.w("could not record rule firing")
+            }
+        }
+
         withContext(Dispatchers.Main) { launchIntervention(firing.rule.id.raw) }
     }
 

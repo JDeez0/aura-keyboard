@@ -7,7 +7,15 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.jasper.aura.AuraLog
 import com.jasper.aura.R
+import com.jasper.aura.core.rules.Rule
+import com.jasper.aura.core.signal.RuleId
+import com.jasper.aura.rules.AuraRules
+import com.jasper.aura.shield.AuraUsageMonitorService
+import com.jasper.aura.shield.CriticalAppResolver
+import com.jasper.aura.shield.ShieldStateStore
+import java.time.Instant
 
 /**
  * The full-screen intervention, launched **by the IME** over whatever app the user is typing in.
@@ -52,10 +60,10 @@ class InterventionActivity : Activity() {
         // activity would capture it. Threat model T1/T3.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
 
-        // Present but unused until the rules store exists — see the TODO below. Read here so the
-        // contract (a validated slug, never text) is visible at the receiving end too.
-        @Suppress("UNUSED_VARIABLE")
-        val ruleId = intent?.getStringExtra(EXTRA_RULE_ID)
+        // The contract, enforced at the receiving end as well as the sending one: a validated
+        // `[a-z0-9-]` slug, never text. An Intent extra is an IPC payload; anything that fails
+        // `RuleId.validating` did not come from this app's own IME and is dropped.
+        val rule = resolveRule(intent?.getStringExtra(EXTRA_RULE_ID))
 
         setContentView(
             LinearLayout(this).apply {
@@ -71,13 +79,21 @@ class InterventionActivity : Activity() {
                     },
                 )
 
-                // TODO — THE USER'S OWN MESSAGE IS NOT SHOWN.
-                // `Rule.botMessage` — "what the user wants Aura to say when this rule fires,
-                // verbatim" — is the single most important string on this screen and it is the
-                // "shapes what the bot says" half of §G. It comes from the rules store, by
-                // `ruleId`. Blocker: the rules store does not exist yet (host-app workstream).
-                // Showing generic copy in the meantime is a materially worse product, not a
-                // cosmetic gap.
+                // THE USER'S OWN MESSAGE. `Rule.botMessage` is "what the user wants Aura to say
+                // when this rule fires, verbatim", and it is the "shapes what the bot says" half
+                // of §G — the single most important string on this screen.
+                //
+                // `.raw` is read deliberately. `UserAuthoredText.toString()` returns a length
+                // class precisely so that interpolation cannot leak the text by accident; this is
+                // the one screen the text is *for*, so the unwrap is explicit and local.
+                addView(
+                    TextView(this@InterventionActivity).apply {
+                        text = (rule?.botMessage?.raw ?: Rule.DEFAULT_BOT_MESSAGE)
+                        textSize = 17f
+                        gravity = Gravity.CENTER
+                        setPadding(0, 32, 0, 32)
+                    },
+                )
 
                 addView(
                     Button(this@InterventionActivity).apply {
@@ -92,19 +108,65 @@ class InterventionActivity : Activity() {
                 addView(
                     Button(this@InterventionActivity).apply {
                         text = getString(R.string.intervention_hold)
+                        // A rule with no apps picked cannot hold anything. Offering the button
+                        // anyway and doing nothing would be the worst of the available options —
+                        // `InterventionOutcome.DegradeReason.NO_APPS_SELECTED` exists to say this
+                        // out loud, and the editor says it too.
+                        isEnabled = rule?.canShield == true
                         setOnClickListener {
-                            // TODO — NOT WIRED. Applying the rule's shield needs
-                            // `ShieldStateStore.update { it.starting(ruleId, config, criticalApps, now) }`
-                            // plus `AuraUsageMonitorService.start(this)`. The missing piece is
-                            // `config` and `criticalApps`: the first comes from the rules store,
-                            // the second from `RoleManager` resolution that has not been written.
-                            // Blocker: rules store + CriticalAppResolver.
+                            if (rule != null) applyShield(rule)
                             finish()
                         }
                     },
                 )
             },
         )
+    }
+
+    /**
+     * A rule id from an `Intent` is untrusted input until [RuleId.validating] has seen it.
+     *
+     * Returns `null` — and the screen falls back to the default copy — rather than finishing, for
+     * three cases that are all real: the rule was deleted between firing and this activity
+     * starting, the store is unreadable, or the extra is missing. A blank screen or an instant
+     * `finish()` would look to the user like Aura crashed.
+     */
+    private fun resolveRule(raw: String?): Rule? {
+        val id = try {
+            RuleId.validating(raw ?: return null)
+        } catch (e: IllegalArgumentException) {
+            AuraLog.w("intervention received an invalid rule id")
+            return null
+        }
+        return AuraRules.store(this).load().document.rule(id)
+    }
+
+    /**
+     * Apply this rule's shield, with a freshly-resolved exemption set.
+     *
+     * [CriticalAppResolver.startingShield] is the only supported entry point — it re-resolves the
+     * OS-assigned dialer / SMS / emergency roles on every application, because the user can change
+     * their default dialer at any time and AB-4's exemption must not be a stale snapshot.
+     */
+    private fun applyShield(rule: Rule) {
+        val now = Instant.now()
+        val resolver = CriticalAppResolver(this)
+        val after = ShieldStateStore(this).update { current ->
+            resolver.startingShield(current, rule.id, rule.shield, now)
+        }
+        // `starting` is a silent no-op when every selected app turned out to be exempt, when the
+        // concurrent-lockout cap is reached, or when the rule already has one running. Starting
+        // the monitor for a lockout that was not created would leave a foreground-service
+        // notification with nothing behind it.
+        if (after.lockouts.any { it.ruleId == rule.id }) {
+            AuraUsageMonitorService.start(this)
+        } else {
+            // TODO — THE DEGRADED PATH IS NOT SURFACED. `InterventionOutcome.DegradeReason` has
+            // user-facing copy for every one of these cases and nothing renders it: the user taps
+            // "Hold my apps", nothing happens, and they are not told why. Blocker: there is no
+            // notification or reflection surface in `:app` yet. Filed as an issue.
+            AuraLog.w("shield application was a no-op")
+        }
     }
 
     override fun onBackPressed() {
