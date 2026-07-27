@@ -62,12 +62,23 @@ public final class NullSignalSink: SignalSink {
 /// Writes derived signals into the shared App Group so the host app can read
 /// them.
 ///
-/// Full Access is **required**. Apple's App Extension Programming Guide lists
-/// "shared container with the containing app" as an open-access-only
-/// capability, so without Full Access the write silently fails. The old
-/// implementation's `guard let defaults = UserDefaults(suiteName:)` did not
-/// catch this — that initialiser returns a non-nil object whose writes then go
-/// nowhere. Hence the explicit `isEnabled` gate.
+/// Full Access is **required**. Confirmed 2026-07-27 against Apple's current docs
+/// (`developer.apple.com/documentation/uikit/configuring-open-access-for-a-custom-keyboard`,
+/// GitHub issue #46, closed): "This sandbox's default configuration disallows
+/// access to the network and prevents writing to the containing app's shared
+/// group containers (reading is permitted)" without open access; with it, "the
+/// keyboard and containing app can employ a shared container" — i.e. read-write.
+/// So without Full Access the write silently fails. The old implementation's
+/// `guard let defaults = UserDefaults(suiteName:)` did not catch this — that
+/// initialiser returns a non-nil object whose writes then go nowhere. Hence the
+/// explicit `isEnabled` gate.
+///
+/// **Known gotcha, real precedent (Apple Developer Forums thread 728434):** this
+/// exact write silently succeeds in Simulator and only fails on a physical
+/// device when `RequestsOpenAccess` isn't actually set on the built product —
+/// i.e. a Simulator-only test run can look correct and still be broken on
+/// hardware. This cannot be caught in this repo's Linux CI; it needs an actual
+/// device run before shipping (`pre-flight/spike-1-keyboard-read/`).
 ///
 /// This type is also the single place in the keyboard target that opens the shared
 /// container, so every outbound byte is greppable from one file.
