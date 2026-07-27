@@ -50,6 +50,29 @@ Purchase."*
 keyboard, turn Full Access OFF, log `documentContextBeforeInput` and `documentContextAfterInput`
 (`pre-flight/spike-1-keyboard-read/`). Record the result here and delete this table.
 
+> **Research pass, 2026-07-27 — the "Reads require Full Access" row rests on a conflation, once you read
+> the source precisely.** The "read-only access to the containing app's shared containers" sentence quoted
+> above is specifically about the **App Group file-system container** (`UserDefaults(suiteName:)`, shared
+> `FileManager` access) — **not** `UITextDocumentProxy`. Citing it as evidence about text reading is a
+> misreading; it answers "can the keyboard read the App Group without Full Access" (yes), a different
+> question. Stronger evidence now on the "reads work" side, from Apple's current
+> [Creating a Custom Keyboard](https://developer.apple.com/documentation/uikit/creating-a-custom-keyboard)
+> guide (retrieved 2026-07-27), which is internally consistent only one way: `RequestsOpenAccess` is
+> documented as needed *"if your keyboard needs access to network resources, to write to a shared group
+> container, or other capabilities"* — reading text is not among the reasons given — while the same guide
+> describes `textDocumentProxy` as the mechanism for autocorrect/autocomplete, and autocorrect is
+> separately promised to function in the default (no-open-access) mode. If the proxy required Full Access,
+> that would be self-contradictory. This pattern is stable across a decade of Apple documentation (the
+> 2014-era archived App Extension Programming Guide's restriction table matches today's page almost
+> verbatim on this point). No Apple engineer statement (DTS or otherwise) was found asserting this
+> outright in either direction after a thorough Developer Forums search — **the evidence is an unbroken
+> chain of implication, not a citable confirmation.** One specific miscitation trap to avoid: a real Apple
+> "Documentation Engineer" forum reply saying keyboards have "No access to the text input by the user" (thread 50401) is about the **Messages app extension** (`MSMessagesAppViewController`), a completely
+> different, non-keyboard extension point — it has been mistaken for a keyboard-extension statement before
+> and must not be cited here. **Net effect: the "reads work without Full Access" reading is now
+> substantially better-evidenced, but still requires the device test to move from "strongly implied" to
+> "verified."**
+
 **The decision that follows either way** is a real one and should be weighed rather than defaulted:
 Full Access is the only *consent signal the keyboard process can observe*. Analysing text the user never
 consented to analyse — even locally, even ephemerally — is arguably worse for trust than the permission

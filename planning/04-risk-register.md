@@ -56,6 +56,43 @@ and write a shield, constraint (2) disappears and the real-time loop is buildabl
 found that anyone has tried it, and Apple has made no statement either way. **Unverified hypothesis, not
 fact** — a one-day device spike settles it (`docs/BACKLOG-TO-FILE.md` #4).
 
+> **Research pass, 2026-07-27 — deepens the case against, still not conclusive.** A thorough primary-source
+> pass (Apple's own current documentation, WWDC21 "Meet the Screen Time API," ~15 Developer Forums
+> threads) found no explicit Apple statement ruling this out, but every piece of evidence Apple actually
+> publishes points the same direction:
+> - Apple's own name for the eligible extension category is **"Screen Time API app extensions,"**
+>   enumerated **identically on two separate pages** as exactly four types — DeviceActivityMonitor,
+>   DeviceActivityReport, ShieldAction, ShieldConfiguration — never a keyboard.
+>   ([Requesting the Family Controls entitlement](https://developer.apple.com/documentation/familycontrols/requesting-the-family-controls-entitlement),
+>   [Configuring Family Controls](https://developer.apple.com/documentation/xcode/configuring-family-controls), both retrieved 2026-07-26.)
+> - Apple's own **exhaustive-looking capability list** for `RequestsOpenAccess = YES` keyboards omits
+>   Family Controls entirely, while explicitly routing comparable capabilities "through the containing
+>   app" (Game Center, In-App Purchase) — Family Controls appears in neither category.
+>   ([Configuring open access for a custom keyboard](https://developer.apple.com/documentation/uikit/configuring-open-access-for-a-custom-keyboard), retrieved 2026-07-26.)
+> - The WWDC21 session that introduced this API never mentions keyboard extensions once, in ~17,000
+>   characters of transcript.
+> - App Store Connect's submission validator checks specific `NSExtensionPointIdentifier`s tied to the
+>   entitlement grant (forum thread [829605](https://developer.apple.com/forums/thread/829605)) — a
+>   keyboard's extension point (`com.apple.keyboard-service`) has never appeared in that context anywhere
+>   in this research.
+> - **Zero developers found anywhere** — in a targeted search of Apple Developer Forums — have reported
+>   attempting this combination, positively or negatively.
+>
+> **Still genuinely unverifiable without a device.** Nothing forbids adding the entitlement to a keyboard
+> target in Xcode's capability editor, and the entitlement reference page states no target-type
+> restriction. **The specific test plan for the device spike, in order of cost:**
+> 1. Add `com.apple.developer.family-controls.development` to the **keyboard extension target's**
+>    entitlements file (self-serve, no waiting) and confirm Xcode accepts it.
+> 2. From `UIInputViewController` code, call `AuthorizationCenter.shared.requestAuthorization(for: .individual)`
+>    and log success/failure. Needs no App Store submission — can run today once step 1 works.
+> 3. If authorized, call `store.shield.applications = tokens` from the keyboard process and check whether
+>    a shield actually renders.
+> 4. **Separately and later:** an Xcode archive/distribution build with only the keyboard target holding
+>    the capability, to see whether App Store Connect's validator (finding above) accepts or rejects that
+>    extension point — this is the step most likely to fail even if 1–3 succeed, since development
+>    entitlements bypass the validation distribution builds go through. Needs the distribution
+>    entitlement, the multi-week bottleneck already tracked in `pre-flight/01`.
+
 **Mitigation:** current scope is in-keyboard nudge + notification + shield-on-pre-selected-apps
 (`02-architecture.md`). **Do not do further architecture work on the shield path until the spike runs** —
 it is cheap and it changes the answer. **The residual risk is human:** the founder must stay bought into

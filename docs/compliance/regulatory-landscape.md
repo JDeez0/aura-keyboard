@@ -194,12 +194,20 @@ one tempting feature would change that completely.**
 | Art. 50(2) machine-readable marking | Grace to **2 Dec 2026** for systems on the market before 2 Aug 2026 |
 | Annex III high-risk | **Deferred to 2 December 2027** by the Digital Omnibus |
 
-> ⚠️ **Sourcing caveat, stated plainly.** The "Digital Omnibus on AI" deferrals are reported as
-> having been adopted and published in the OJ as **Regulation (EU) 2026/1744 on 24 July 2026**,
-> entering into force ~27 July 2026. That is **two days ago**, direct EUR-Lex retrieval failed
-> during research, and the regulation number and dates come from consistent secondary reporting
-> rather than a read of the OJ. **Verify at `https://eur-lex.europa.eu/eli/reg/2026/1744` before
-> relying on it.** The Art. 50 date of 2 Aug 2026 is *not* affected by the deferrals either way.
+> ✅ **Sourcing caveat resolved, 2026-07-27.** The Digital Omnibus deferral is now confirmed against a
+> primary Commission document, not just secondary reporting: the European Commission's own
+> *Guidelines on the implementation of the transparency obligations for certain AI systems under
+> Article 50 of Regulation (EU) 2024/1689*, C(2026) 5054 final, Brussels, 20.7.2026
+> (https://ec.europa.eu/newsroom/dae/redirection/document/131215), states at §8.4 ¶153: *"[The AI
+> Omnibus]… envisages a targeted grandfathering rule only with regard to the marking and detection
+> obligations under Article 50(2) AI Act for generative AI systems placed on the market… before 2
+> August 2026. It gives providers… a transitional period to bring their systems in conformity by 2
+> December 2026."* Same conclusion the secondary sources reported, now on a citable Commission
+> document. The Art. 50 date of 2 Aug 2026 is confirmed unaffected — same guidelines, ¶153: *"Article
+> 50 AI Act will apply as from 2 August 2026."* Note: these Guidelines are explicitly non-binding
+> (¶5 — "any authoritative interpretation… may ultimately only be given by the [CJEU]"), but are the
+> Commission's own first interpretive document and the most authoritative thing that will exist
+> before enforcement begins.
 
 ### 3.2 Is Aura an "emotion recognition system"? — No
 
@@ -260,6 +268,41 @@ This is a **provider** obligation — Aura's, not the user's. It applies from **
 The "unless obvious" carve-out probably covers a chat feature inside a keyboard app. **Do the
 disclosure anyway** — it costs one line of UI and moots the argument. Put it **in the chat UI**, not
 only in the ToS; the ToS alone does not satisfy Art. 50(5)'s first-interaction timing.
+
+**Update, 2026-07-27 — the Commission's own Art. 50 implementation Guidelines (C(2026) 5054 final,
+20 July 2026, cited above) push this past a single onboarding notice, with three findings not
+previously in this document:**
+
+1. **The "obvious" exception likely does not cover Aura's users specifically.** ¶45: *"if the AI
+   system may be accessed by the general public or consumers that include also vulnerable persons
+   (e.g. such as children, the elderly, persons with cognitive, physical or mental disabilities, or
+   persons with lower AI literacy) for whom the interaction is less obvious, the exception cannot be
+   relied upon in order to protect those vulnerable users efficiently."* A wellness product whose
+   user base is, by design, people in a heightened emotional state weakens any "it's obviously an AI"
+   argument. **Do the disclosure regardless — this removes the fallback of skipping it.**
+2. **A single first-interaction notice may not be enough.** ¶40: *"in certain riskier contexts,
+   periodic reminders and context-aware disclosures are likely to be necessary… This is in particular
+   the case… [for] sustained and evolving interactions in sensitive or immersive contexts (e.g. where
+   users may express or experience emotional distress or vulnerability…)."* This describes Aura's
+   reflection conversation precisely. **Design implication: the chat UI should carry a persistent or
+   periodically-repeated "this is Aura, an on-device program, not a person" indicator, not just an
+   onboarding-screen mention.**
+3. **What does not satisfy the obligation** (¶38, explicit): disclosure only in ToS/URLs/external docs
+   is insufficient (may supplement, not replace, an in-product disclosure); vague labels like
+   "assistant" are insufficient; and **"statements solely referring to underlying technologies (e.g.
+   'this system uses LLMs') without explaining the function… is insufficient."** Whatever copy ships
+   must plainly say the counterpart is an AI, near the input/output field, not buried in Settings, and
+   must explain what that means functionally, not just name a technology.
+4. A separate, independent hook worth knowing about: ¶50 names *"a subscription-based chatbot, an AI
+   companion application, or a virtual coaching service"* as cases where AI functionality "may qualify
+   as an essential characteristic that must be disclosed before the consumer is bound by a contract"
+   under EU consumer-protection law (UCPD/Consumer Rights Directive), **independent of Art. 50(1) and
+   irrespective of whether the interaction is considered obvious.** A second disclosure duty, not just
+   a restatement of the first.
+
+Filed as a GitHub issue: [#180](https://github.com/JDeez0/aura-keyboard/issues/180) (originally scoped
+as a single onboarding-adjacent disclosure; needs re-scoping to a persistent in-chat design per the
+above).
 
 Territorial scope reaches a non-EU developer: Art. 2(1)(a) covers providers "placing on the market…
 AI systems… in the Union, **irrespective of whether those providers are established or located
@@ -424,16 +467,32 @@ economically viable for plaintiffs' firms, plus class aggregation.
 
 **Litigation to date — read the pattern:**
 
-| Case | Filed | Theory |
-|---|---|---|
-| *Maxwell v. Amazon.com*, No. 2:25-cv-00261 (W.D. Wash.) | Feb 2025 | First MHMDA private action. Amazon ad SDKs in third-party apps collecting biometric/location data, monetised for targeting |
-| Uncle Ike's (Seattle cannabis retailer), W.D. Wash. | ~Nov 2025 | Website tracking pixels transmitting medical-marijuana purchase data to Google |
+| Case | Filed | Theory | Status (verified 2026-07-27) |
+|---|---|---|---|
+| *Maxwell v. Amazon.com*, No. 2:25-cv-00261 (W.D. Wash.) | Feb 2025 | First MHMDA private action. Amazon ad SDKs in third-party apps collecting biometric/location data, monetised for targeting | **Closed.** Consolidated 2025-04-14 into *In re Amazon Ads SDK Litigation*, No. 2:25-cv-00252, with two other related suits. Every plaintiff filed a voluntary dismissal 2025-05-29–06-05; case closed 2026-06-06. **No motion to dismiss was ever filed or ruled on.** This produced zero substantive law on MHMDA's scope — no court has interpreted "collect," "infer," or addressed on-device/transmitted-data boundaries. Do not describe this case as pending going forward. Reason for dismissal unconfirmed (possibly an arbitration clause, possibly settlement) — not found in available sources. |
+| Uncle Ike's (Seattle cannabis retailer), W.D. Wash. | ~Nov 2025 | Website tracking pixels transmitting medical-marijuana purchase data to Google | Current docket status **could not be verified** (court-filing search tools were blocked in this pass). Now the only live MHMDA private-action case being tracked. Uncle Ike's has since published a standalone "Washington Consumer Health Data Privacy Policy" (ikes.com/consumer-health-data), apparently as remediation. |
 
 **Every MHMDA theory filed so far is an *adtech disclosure* theory — "your data left the app and went
-to Google/Meta."** Nobody has sued over inference-without-disclosure. Aura's architecture avoids the
-fact pattern actually being litigated. **The corollary is the warning: adding any third-party SDK —
-analytics, ads, attribution, or a badly-configured crash reporter — moves Aura from "novel theory
-nobody has tried" straight into "the exact fact pattern being sued on."**
+to Google/Meta."** Nobody has sued over inference-without-disclosure, and the one case that might have
+tested that theory (Maxwell) closed without a ruling. Aura's architecture avoids the fact pattern
+actually being litigated **but this is an absence of adverse precedent, not validation** — the
+on-device-only defense remains completely untested by any court or AG guidance. **The corollary is the
+warning: adding any third-party SDK — analytics, ads, attribution, or a badly-configured crash
+reporter — moves Aura from "novel theory nobody has tried" straight into "the exact fact pattern being
+sued on."**
+
+**Correction, verified 2026-07-27:** the "small business exemption expired 30 June 2024" framing used
+elsewhere in this document is imprecise. RCW 19.373.100 does not contain an exemption that expired —
+what happened is a staggered *compliance deadline*: obligations took effect 2024-03-31 for regulated
+entities generally and 2024-06-30 for the defined "small business" category. After that date small
+businesses became fully subject to the Act; there was never a permanent carve-out to lose. Same
+practical conclusion, more precise framing.
+
+**Watch list addition:** New York's Health Information Privacy Act (NY HIPA) — a 2025 version was
+vetoed by the Governor; a revised 2026 version was reported "sent to the Governor for signature" as of
+this research, with **signature status unconfirmed.** If enacted with infer/derive language similar to
+MHMDA's, this becomes a second state to track for the same architecture question. Needs a dedicated
+follow-up check.
 
 ### 6.2 Nevada SB 370 (NRS 603A.400–.550)
 

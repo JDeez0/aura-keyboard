@@ -155,8 +155,11 @@ own device and we never receive the data?**
   GDPR-style controller test we appear to satisfy even touching no data.
 - *Our reading:* we probably are in scope (~70%). The best counter-argument — that the verbs describe
   acts *by the entity*, and it is the user's phone doing the inferring — is not frivolous but the
-  text leans against it. No Washington court has ruled; the AG has no rulemaking authority; neither
-  filed case (*Maxwell v. Amazon*, No. 2:25-cv-00261 W.D. Wash.; the Uncle Ike's suit) reaches it.
+  text leans against it. No Washington court has ruled; the AG has no rulemaking authority.
+  *Maxwell v. Amazon* (No. 2:25-cv-00261 W.D. Wash.) — the case most likely to have tested this —
+  closed 2026-06-06 on voluntary dismissal with **no motion to dismiss ever ruled on**, so it settled
+  nothing. The Uncle Ike's suit (~Nov 2025) is the only live MHMDA private action being tracked; its
+  current docket status is unconfirmed as of 2026-07-27.
 - **Decision blocked:** whether we must publish a **standalone Consumer Health Data Privacy Policy**
   at a separate URL behind a separate link, on both the App Store listing and in-app, before launch —
   and whether the current consent flow design is adequate. **This blocks the privacy policy, which

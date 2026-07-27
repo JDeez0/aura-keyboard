@@ -296,6 +296,19 @@ with users at the expense of accuracy") and poor metacognition. CDRH Director Mi
 FDA has authorised 1,200+ AI-enabled devices and **"none yet involve generative AI for mental-health
 conditions."** There is no path here; there is only staying out.
 
+**Verified 2026-07-27 against the actual DHAC transcript and summary report** (fda.gov/media/190451/download,
+fda.gov/media/190450/download) — the Tarver quote and 1,200+/zero-generative figures are exact, not
+paraphrased. Worth noting as *supporting* precedent rather than just risk: FDA's own presenters at that
+meeting described worked examples of acceptable design patterns — "just in time escalation to
+human-led resources during a crisis," reminders "the model is not a diagnostic or treatment device,"
+and prompts to "take a break when needed." **These are, structurally, G3's crisis floor, the framing
+in §4.3/§5.2a above, and a plain pause nudge** — i.e. Aura's core design already resembles what FDA's
+own committee held up as the acceptable pattern, not just avoids the unacceptable one. Also verified:
+the January 2026 General Wellness guidance reissue (§4.1 below) lands almost exactly two months after
+this meeting and is thematically responsive to it (the new UI/functionality disqualifier language
+directly answers the committee's call for "precise definitions distinguishing therapy from wellness
+functions") — treat the two as connected, not coincidental timing.
+
 **App Store:** this is not hypothetical either. In
 [Apple forum thread 772732](https://developer.apple.com/forums/thread/772732) an AI chat app was
 rejected under Guideline 1.4.1, and the specific text Apple flagged was:
