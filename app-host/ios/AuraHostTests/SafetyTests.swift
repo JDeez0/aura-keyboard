@@ -372,6 +372,41 @@ final class SafetyTests: XCTestCase {
         XCTAssertEqual(counter.crisisEncounterCount, 5)
     }
 
+    /// AB-8 / `AppModel.deleteAllData()`: a full data wipe must zero this counter too,
+    /// or the counter itself becomes the one piece of crisis-adjacent state that
+    /// survives "delete everything" — exactly the residual record G4 exists to prevent.
+    func testResetZerosTheInMemoryCounter() {
+        let counter = InMemoryCrisisCounter()
+        for _ in 0..<3 { counter.recordCrisisEncounter() }
+        XCTAssertEqual(counter.crisisEncounterCount, 3)
+
+        counter.resetCrisisEncounterCount()
+
+        XCTAssertEqual(counter.crisisEncounterCount, 0)
+    }
+
+    func testResetRemovesTheDefaultsKeyEntirely() async {
+        let suite = "aura.tests.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else {
+            return XCTFail("could not create a test defaults suite")
+        }
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let counter = DefaultsCrisisCounter(defaults: defaults)
+        let interlock = CrisisInterlock(shields: FakeShieldController(),
+                                        counter: counter,
+                                        locale: Locale(identifier: "en_US"))
+        _ = await interlock.evaluate(text: "i want to die", now: Fixture.now)
+        XCTAssertEqual(counter.crisisEncounterCount, 1)
+
+        counter.resetCrisisEncounterCount()
+
+        XCTAssertEqual(counter.crisisEncounterCount, 0)
+        let written = defaults.persistentDomain(forName: suite) ?? [:]
+        XCTAssertNil(written[DefaultsCrisisCounter.key],
+                     "reset must remove the key, not merely zero its value")
+    }
+
     // MARK: - Matcher behaviour that the interlock depends on
 
     func testOrdinaryAngryMessagesDoNotMatch() {

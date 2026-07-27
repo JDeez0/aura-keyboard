@@ -21,6 +21,7 @@ struct AppDependencies {
     let reflection: ReflectionEngine
     let notifications: NotificationScheduling
     let coordinator: InterventionCoordinator
+    let crisisCounter: CrisisEventCounting
 
     init(
         clock: AuraClock,
@@ -43,6 +44,7 @@ struct AppDependencies {
         self.shield = shield
         self.reflection = reflection
         self.notifications = notifications
+        self.crisisCounter = crisisCounter
         self.coordinator = InterventionCoordinator(
             signals: signals,
             evaluator: RuleEvaluator(),

@@ -80,6 +80,11 @@ protocol CrisisEventCounting: AnyObject {
     func recordCrisisEncounter()
     /// For the settings screen and for tests. Never exported, never uploaded.
     var crisisEncounterCount: Int { get }
+    /// Zero the counter. No arguments here either — this is not a partial-decrement
+    /// or "undo the last N" operation, it is the AB-8 "delete everything" path
+    /// (`AppModel.deleteAllData()`) and nothing else. A counter that survives a full
+    /// data wipe would itself be exactly the residual record G4 exists to prevent.
+    func resetCrisisEncounterCount()
 }
 
 /// The shipping counter. One integer in `UserDefaults`, under one key.
@@ -109,6 +114,11 @@ final class DefaultsCrisisCounter: CrisisEventCounting, @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         return defaults.integer(forKey: Self.key)
     }
+
+    func resetCrisisEncounterCount() {
+        lock.lock(); defer { lock.unlock() }
+        defaults.removeObject(forKey: Self.key)
+    }
 }
 
 /// For tests and for builds that persist nothing at all.
@@ -126,6 +136,11 @@ final class InMemoryCrisisCounter: CrisisEventCounting, @unchecked Sendable {
     var crisisEncounterCount: Int {
         lock.lock(); defer { lock.unlock() }
         return count
+    }
+
+    func resetCrisisEncounterCount() {
+        lock.lock(); defer { lock.unlock() }
+        count = 0
     }
 }
 

@@ -340,6 +340,7 @@ final class AppModel: ObservableObject {
         await endAllLockouts()
         deps.signals.clear()
         try? deps.documentStore.erase()
+        deps.crisisCounter.resetCrisisEncounterCount()
         document = .empty
         activeLockouts = []
         insights = .empty
