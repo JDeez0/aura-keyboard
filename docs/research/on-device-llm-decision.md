@@ -12,6 +12,50 @@ is either Apple's own documentation, a published third-party benchmark, or a nam
 is labelled as such. §6 specifies the one-day spike that would replace the load-bearing guesses with
 measurements.
 
+> **Update, 2026-07-27 — recommendation confirmed unchanged, but the Phase-3 target got concrete and
+> cheaper.** The founder has decided to acquire an iPhone 15 Pro / 16 specifically to re-investigate a
+> real on-device model rather than accept the deterministic composer as a permanent ceiling. A fresh
+> current-state research pass (primary sources: Apple's live documentation API, GitHub's release/commit
+> history, Hugging Face) found:
+>
+> - **Ship v1 with the deterministic composer — that conclusion doesn't move.** The core problem was
+>   never "not enough RAM," it was "an unguarded generative surface pointed at a distressed adult, in
+>   front of laws that specifically regulate companion chatbots, with no way to test output before
+>   shipping." A better phone buys none of that; §7's guardrail work and the crisis interlock (already
+>   built and wired, see #24) are unaffected by hardware.
+> - **The Phase-3 target changed, though.** Apple shipped a new `LanguageModel` protocol
+>   (`developer.apple.com/documentation/foundationmodels/languagemodel`) letting a custom model —
+>   your own, not Apple's — plug into the *same* session/`@Generable`/tool-calling API Tier 1 already
+>   assumes, via two named open-source adapters: `MLXLanguageModel` and `CoreAILanguageModel`. This
+>   means Tier 1 (Foundation Models as rewriter, §3 below) is no longer a dead end if Apple's own
+>   guardrails prove too aggressive for Aura's input class — it's now the on-ramp to running your own
+>   model with Apple's session/guardrail-adjacent scaffolding still in place.
+> - **A concrete, license-checked, currently-shipping Phase-3 model candidate now exists**: LFM2-1.2B
+>   (LFM Open License v1.0 — exact commercial terms not yet verified, check before adopting), replacing
+>   the old vague "1.5–2B, Qwen-class" placeholder in §4. Real sub-1B LFM2 variants (350M/700M) also
+>   exist, well under any memory budget concern.
+> - **`mlx-swift` shipped a "wired memory management system" in 0.30.6 (Feb 2026)** — a direct answer to
+>   MLX's historical uncontrolled-growth problem, the exact failure mode behind the old 2.5–3GB
+>   extrapolation. Latest release 0.31.6 (2026-07-02); the project is actively maintained by named Apple
+>   engineers, including WWDC26 example commits.
+> - **Independently re-verified the Core ML vs MLX memory gap** by fetching the actual benchmark repo
+>   behind the citation directly (`github.com/john-rocky/apple-silicon-llm-bench`), not just re-quoting
+>   the secondary article: Core ML/ANE **241MB** vs MLX-Swift **1,279MB** peak, same model (Qwen 3.5 2B),
+>   same device (iPhone 17 Pro) — confirmed real, not a citation error. **Caveat unchanged: no iPhone 15
+>   Pro or iPhone 16 numbers exist anywhere yet** — every hard number is iPhone 17 Pro or Mac M4 Max.
+>   §6's spike should measure the actual target device once it's acquired.
+> - **A new Apple framework, Core AI, exists** (`developer.apple.com/documentation/coreai`) —
+>   "run AI models in your app on Apple silicon" via a `.aimodel` format, ANE-optimized, Xcode-integrated
+>   — and appears to run **bring-your-own models broadly across Apple silicon**, without the stricter
+>   `SystemLanguageModel` eligibility gate. **Currently iOS 27 beta as of this writing — not something
+>   to build v1 on, but the thing to revisit once it reaches GA this fall.**
+>
+> **Revised next steps, in order:** (1) run §6's Foundation Models spike on the new device once
+> acquired — now more valuable, since a pass also validates the custom-model on-ramp, not just Tier 1
+> alone; (2) treat **LFM2-1.2B via Core ML/ANE** as the named Phase-3 prototype target; (3) revisit Core
+> AI once it's GA. Full sourcing in the research agent output — ask if the raw findings are needed
+> beyond this summary.
+
 ---
 
 ## 1. Recommendation (one paragraph)

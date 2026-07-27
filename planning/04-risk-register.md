@@ -194,6 +194,76 @@ states**" — naming *both* §A-1 and §A-3 — with §35's self-help-materials 
 defence, which makes `docs/claims-language.md` a legal control rather than a style guide. Plus Nevada
 AB 406, WA HB 2225, OR SB 1546, and the NE/ID Conversational AI Safety Acts.
 
+> **Deep research pass, 2026-07-27 — the deterministic-composer decision (issue #60) does not clear
+> this uniformly across all five/six statutes; it clears some and does little for others.** Primary
+> statutory text fetched directly from each state's legislature. Full findings belong in a proper
+> `docs/compliance/regulatory-landscape.md` companion-chatbot section — this is a summary.
+>
+> - **California — better than previously assumed, contingent on the age gate.** The "every 3 hours"
+>   reminder (§22602(c)) is **minor-only**, not general. If Aura's 18+ gate is real and enforced, only
+>   §22602(a) (a one-time-ish disclosure "if a reasonable person... would be misled") and §22602(b)
+>   (the crisis protocol) apply — the repeated-reminder burden the repo assumed doesn't bite at all.
+>   "Adaptive" (the definitional term) is undefined by statute, regulation, or case law; no commentary
+>   found takes a position on whether a deterministic composer with an intent classifier counts.
+> - **Washington — newly enacted since this repo's last pass. HB 2225 is real, dated law now**, not a
+>   placeholder: signed 2026-03-24, **effective 2027-01-01**. Same CA-shaped definition and disclosure
+>   cadence (minor-gated 3-hour rule included). Enforcement runs through the WA Consumer Protection Act
+>   via a legislative per-se-unfair-practice finding — the same *Hangman Ridge* mechanism §6.1 already
+>   documents for MHMDA — which strongly implies a private right of action even though the bill text
+>   doesn't say so explicitly.
+> - **Oregon — also newly enacted, and the worst-positioned of the six for this defense.** SB 1546
+>   (Chapter 85, 2026 Laws) defines the covered technology **disjunctively to include "algorithms that
+>   recognize emotion from input"** — no generative-AI requirement at all. Aura's escalation classifier
+>   is exactly this. The operative test is instead behavioral: retains prior-interaction info, asks
+>   "unprompted or unsolicited questions... that suggest or concern emotional topics," sustains ongoing
+>   personal dialogue. PRA at $1,000+/violation, same shape as CA. **Effective date unconfirmed** —
+>   route to counsel directly.
+> - **New York — same disjunctive-technology problem as Oregon.** §1700 covers "artificial intelligence,
+>   generative artificial intelligence, **and/or emotional recognition algorithms**," separately defined
+>   to include AI that "detects and interprets human emotional signals in text (using natural language
+>   processing and sentiment analysis)" — i.e. Aura's classifier, by name, independent of whether the
+>   composer is generative. The best remaining textual foothold is the behavioral element requiring
+>   "unprompted or unsolicited emotion-based questions... that go beyond a direct response to a user
+>   prompt": **checked directly against the shipped code** (`ScriptedReflectionEngine.swift`,
+>   `InterventionCoordinator.swift:209`) — `reply()` is always triggered by the user's own message via
+>   `Intent.classify`, never spontaneous. But `opening()` — the first message after a rule fires, which
+>   ends in a question (`openingQuestion`, e.g. "What were you trying to say?") — is triggered by
+>   **Aura's own system event, not by anything the user typed**, and on a strict reading that is
+>   arguably itself an "unprompted" emotion-based question, not a response to a user prompt. **Do not
+>   claim this element is clearly avoided; it's a genuine, unresolved textual question, not a settled
+>   defense.**
+> - **Illinois — a real threshold argument the repo previously missed, but genuinely unresolved.** §20's
+>   four prohibitions (including "detect emotions or mental states," §20(b)(4)) are grammatically
+>   restrictions on what **a licensed professional** may permit their AI tools to do, gated by §20(a)'s
+>   own scope: "may not provide... therapy or psychotherapy services... **unless conducted by a licensed
+>   professional**." Aura involves no licensed professional anywhere in the product. **Narrow reading**
+>   (favorable): the Act only reaches entities offering statutorily-defined therapy services, so it
+>   never engages Aura at all, and §35's self-help exemption becomes a reinforcing argument, not the
+>   only one. **Broad reading** (the one previously assumed here): §20(a) itself bars AI-mediated
+>   mental-health-adjacent services without a licensed professional in the loop, regardless of framing.
+>   No case, no IDFPR guidance, in ~1 year the law has been in force. **Enforcement is administrative
+>   only — up to $10,000/violation after a hearing, no PRA** — materially lower exposure than the
+>   PRA/AG-per-day states, which the repo previously didn't distinguish.
+> - **Nevada AB 406 was miscategorized — it's Illinois's cousin, not California's.** It is a
+>   professional-licensing-protection statute (bars AI from providing services that would constitute
+>   "the practice of professional mental or behavioral health care" if done by a person), not a
+>   companion-chatbot disclosure law, and it already has a self-help exemption structurally identical to
+>   Illinois's §35. Effective 2025-07-01 (already in force). No PRA; civil penalty up to $15,000/violation.
+> - **This list is stale by an order of magnitude.** A Future of Privacy Forum tracker
+>   (`fpf.org/2026-chatbot-legislation-tracker`, live-updated) counts **~98 chatbot-specific bills across
+>   34 states** as of this research, with confirmed-enacted laws now also in CT, CO, GA, HI, IA, ID, ME,
+>   NE, NH, RI, UT, plus a second NY bill (S9008C) beyond Article 47. **Federal GUARD Act** (S.3062)
+>   cleared Senate Judiciary Committee 2026-04-30, not yet law — would bar under-18 companion-chatbot use
+>   outright and mandate a specific disclosure sentence; worth a watch item, not a current obligation.
+>   **Recommendation: this needs a standing watch (the FPF tracker or equivalent), not a point-in-time
+>   research pass** — six months from now this section will be wrong again regardless of what's written
+>   here today.
+> - **No published legal commentary anywhere takes a position on the deterministic-vs-generative
+>   question** this project's whole strategy rests on, for any of these statutes. That's not
+>   disqualifying, but there is no persuasive authority to hand a regulator or a plaintiff's lawyer —
+>   only the statutory text itself, which — per the above — cuts differently state by state, not
+>   uniformly favorably.
+
 **Likelihood:** high *if* the bot ships as specified in §A-3.
 **Mitigation:** OD-7 (`03-build-plan.md` §8) — either build a deterministic, non-adaptive responder with
 a genuine argument for falling outside both definitions, or be a companion chatbot and comply in full

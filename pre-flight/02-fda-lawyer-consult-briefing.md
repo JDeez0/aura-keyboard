@@ -367,21 +367,57 @@ sharing; any workplace, school, or enterprise tier *(note: an employer- or schoo
 is a **prohibited practice** under EU AI Act Art. 5(1)(f) if any biometric signal is ever added, and
 is contractually barred in our draft ToS §5)*; and Android/EU expansion.
 
-**Q21. Does the reflection bot meet the statutory definition of a "companion chatbot" — California
-SB 243 (effective 2026-01-01), New York's companion-chatbot law (effective 2025-11-05), Illinois'
-WOPR Act (PA 104-0054, its §20 also separately reaches §A.1's escalation detection), Nevada AB 406,
-Washington HB 2225, or Oregon SB 1546?** We've made a product decision, not a legal one, that changes
-the analysis: **v1 ships a deterministic, non-adaptive response composer** (fixed templates + a small
-intent classifier over the user's reply — `misfire`/`wantsOut`/`asksWhy`/`agrees`/`venting`/`unclear`),
-not a generative model. Our reading is that this has a real argument for falling outside "adaptive,
-human-like responses" (CA) and "simulate a sustained human or human-like relationship" (NY), but we
-are not confident in that reading and it is exactly the kind of boundary-drawing we need counsel for.
-**If any of these apply:** obligations include AI-status disclosure (NY: at start and at least every
-3 hours), detecting suicidal ideation and referring to crisis services, publishing the crisis protocol,
-and (CA) annual reports to the Office of Suicide Prevention from 2027-07-01 — the last two would
+**Q21. Does the reflection bot meet the statutory definition of a "companion chatbot" or reach a
+professional-licensing threshold, across six statutes?** We've made a product decision, not a legal
+one: **v1 ships a deterministic, non-adaptive response composer** (fixed templates + a small intent
+classifier over the user's reply), not a generative model. Research against the primary text of all six
+statutes (2026-07-27) found **this argument does not clear uniformly — it's strong in some states, weak
+in others, and one is a different kind of question entirely.** Please treat each sub-bullet as its own
+question, not one question with six jurisdictions attached:
+
+- **California SB 243, Washington HB 2225 (newly enacted, effective 2027-01-01, not yet reflected
+  anywhere else in this repo before this update)** — both key on "adaptive, human-like responses,"
+  undefined by statute or guidance. Our best argument sits here. Also: **CA's every-3-hours disclosure
+  is minor-only** (§22602(c)) — if our 18+ gate holds, only the one-time disclosure and crisis protocol
+  apply, not the repeated reminder we'd previously assumed applied generally. Please confirm this
+  reading of §22602(c) and check whether WA's equivalent clause is also minor-gated.
+- **New York (Article 47) and Oregon SB 1546 (also newly enacted, effective date not confirmed —
+  please pull directly)** — our weakest position. Both define the covered technology **disjunctively to
+  include "emotional recognition algorithms"/"algorithms that recognize emotion from input,"
+  independent of whether the response generator is generative.** NY's definition of "emotional
+  recognition algorithm" — AI that "detects and interprets human emotional signals in text (using
+  natural language processing and sentiment analysis)" — describes our escalation classifier by name.
+  The remaining argument is behavioral: does the bot ask "unprompted or unsolicited... questions that
+  go beyond a direct response to a user prompt"? We checked our own code: every *reply* is triggered by
+  the user's own message, but the *opening* message (sent when a rule fires, ending in a question like
+  "What were you trying to say?") is triggered by our own system event, not by anything the user typed
+  — on a strict reading that may itself be an "unprompted" question. We are not confident this element
+  is avoided and need your read on it specifically.
+- **Illinois WOPR Act and Nevada AB 406** — a different question than the other four, and one we'd
+  previously mis-scoped. Both statutes' operative prohibitions (Illinois §20(b)(4)'s "detect emotions or
+  mental states," Nevada §7's professional-mental-health-care bar) are gated on there being a **licensed
+  professional** in the picture, or on the product constituting statutorily-defined "therapy/psychotherapy
+  services" (Illinois) or "professional mental or behavioral health care" (Nevada) at all. We involve no
+  licensed professional anywhere in the product. **Is there a real argument that Aura never crosses the
+  threshold that triggers either Act, independent of the self-help exemptions (Illinois §35, Nevada
+  §7(6)(a)) we'd previously treated as the only defense?** No case law or agency guidance exists for
+  either statute as of this research. Enforcement for both is administrative-only (no private right of
+  action) — materially lower exposure than the other four, which we hadn't previously distinguished.
+- **This list itself may be incomplete.** A tracker (Future of Privacy Forum) counts ~98 chatbot-specific
+  bills across 34 states as of mid-2026, with newly-enacted laws also in at least CT, CO, GA, HI, IA, ID,
+  ME, NE, NH, RI, UT since our last pass. **Should we ask you to set up a standing watch on this rather
+  than treat it as settled by this consult?**
+
+**If in scope under any of these:** obligations include AI-status disclosure (varying cadence),
+detecting suicidal ideation and referring to crisis services, publishing the crisis protocol, and (CA)
+annual reports to the Office of Suicide Prevention from 2027-07-01 — the crisis-detection duty would
 directly conflict with §B-1's deferral of self-harm detection out of v1, so this question and the SaMD
-question (Q10-Q11) need to be answered together, not independently. CA carries a private right of
-action at $1,000+ per violation plus fees; NY is AG enforcement up to $15,000/day. **Decision blocked:**
+question (Q10-Q11) need to be answered together, not independently. Penalties range from CA/OR's private
+right of action ($1,000+/violation plus fees) and WA's likely-PRA-via-CPA mechanism, to NY/Nevada's
+AG-only enforcement (up to $15,000/day and $15,000/violation respectively), to Illinois's
+administrative-only penalty (up to $10,000/violation, no PRA). **No published legal commentary anywhere
+takes a position on the deterministic-vs-generative question our whole strategy rests on** — this is
+genuinely open ground, not something we can point to a treatise or case for. **Decision blocked:**
 whether the bot ships at all in its current form, and if it does, whether §B-1's deferral can stand.
 
 ---
