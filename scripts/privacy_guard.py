@@ -244,6 +244,36 @@ NETWORK_SYMBOL_RE = re.compile(
     re.VERBOSE,
 )
 
+
+# R30 / CON9 (planning/04-risk-register.md, planning/06-classifier-design.md §1a):
+# the EU AI Act (Commission Guidelines on Prohibited AI Practices ¶251) and
+# Washington RCW 19.373.010(4)(b) both classify *how* someone types — timing,
+# not content — as biometric data. Message length is safe; an interval between
+# two keystrokes is not. This regex is the CI half of that boundary; the other
+# half is the SAFE/FORBIDDEN table in the two docs above.
+KEYSTROKE_TIMING_RE = re.compile(
+    r"""(?ix)
+        inter[-_]?key(?:stroke)?
+      | keystroke[-_]?interval
+      | key[-_]?press[-_]?interval
+      | key(?:[-_]?down|[-_]?up)[-_]?time(?:stamp)?
+      | typing[-_]?speed
+      | words[-_]?per[-_]?minute
+      | \bwpm\b
+      | keystroke[-_]?cadence
+      | typing[-_]?cadence
+      | \bcadence\b
+      | accelerando
+      | pause[-_]?distribution
+      | backspace[-_]?rhythm
+      | touch[-_]?(?:force|pressure)
+      | key[-_]?pressure
+      | dwell[-_]?time
+      | flight[-_]?time
+      | keystroke[-_]?dynamics
+    """,
+)
+
 PERSISTENCE_RE = re.compile(
     r"""\b(?:
           NSKeyedArchiver
@@ -1025,6 +1055,32 @@ def rule_pg009(all_swift, out):
         ))
 
 
+def rule_pg010(rel, lines, cfg, out):
+    """R30 / CON9 — no inter-keystroke timing signal in the keyboard target.
+
+    Message *length* is safe (see 06-classifier-design.md §1a); the *interval*
+    between two keys is biometric data under the EU AI Act and Washington
+    RCW 19.373 and must never be computed or stored anywhere in this target.
+    """
+    if not in_keyboard_target(rel, cfg):
+        return
+    for lineno, raw in enumerate(lines, start=1):
+        code = strip_line_comment(raw)
+        m = KEYSTROKE_TIMING_RE.search(code)
+        if m:
+            out.append(Finding(
+                "PG010", "error", rel, lineno,
+                f"`{m.group(0)}` in the keyboard target reads as inter-keystroke "
+                f"timing (typing speed, cadence, dwell/flight time, or similar). "
+                f"That is biometric data under the EU AI Act (Commission "
+                f"Guidelines on Prohibited AI Practices ¶251) and Washington "
+                f"RCW 19.373.010(4)(b) — see planning/04-risk-register.md R30. "
+                f"Message length, word count, and punctuation are safe; the "
+                f"time *between* keys is not, ever.",
+                code.strip()[:160],
+            ))
+
+
 def in_keyboard_target(rel: str, cfg: dict) -> bool:
     if any(fnmatch.fnmatch(rel, g) for g in cfg.get("keyboard_exclude_globs", [])):
         return False
@@ -1107,6 +1163,7 @@ RULE_DOCS = [
     ("PG007", "error", "Hash/digest/encoding of typed text (audit CI-2c)"),
     ("PG008", "error", "Keyboard target logs a runtime value (audit CI-2a/2b)"),
     ("PG009", "error", "More than one `struct AuraSignal` (audit CI-1a)"),
+    ("PG010", "error", "Inter-keystroke timing signal in the keyboard target (R30/CON9)"),
     ("PG000", "error", "Suppression comment without a real reason"),
 ]
 
@@ -1161,6 +1218,7 @@ def scan(roots, repo_root, cfg):
             rule_pg006(rel, swift_view, tainted, file_findings)
             rule_pg007(rel, swift_view, cfg, file_findings)
             rule_pg008(rel, swift_view, cfg, file_findings)
+            rule_pg010(rel, swift_view, cfg, file_findings)
             if ext == ".swift":
                 all_swift.append((rel, lines))
 

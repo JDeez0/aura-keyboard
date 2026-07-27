@@ -38,6 +38,7 @@ EXPECTATIONS = {
     "pg005_secrets.txt":                     ("PG005",),
     "pg006_disk_write.swift":                ("PG006",),
     "pg007_pg008_keyboard_derive.swift":     ("PG007", "PG008"),
+    "pg010_keystroke_timing.swift":          ("PG010",),
     "pg000_bad_suppression.swift":           ("PG000", "PG004"),
     "clean_ok.swift":                        (),
 }
@@ -53,6 +54,7 @@ DESCRIPTIONS = {
     "PG007": "hash/encoding of typed text (audit CI-2c)",
     "PG008": "keyboard logs a runtime value (audit CI-2a/2b)",
     "PG009": "duplicate `struct AuraSignal` (audit CI-1a)",
+    "PG010": "inter-keystroke timing signal in the keyboard target (R30/CON9)",
 }
 
 
@@ -63,6 +65,7 @@ def config():
     cfg["keyboard_extension_globs"] = [
         f"{FIXTURE_REL}/pg003_network_egress.swift",
         f"{FIXTURE_REL}/pg007_pg008_keyboard_derive.swift",
+        f"{FIXTURE_REL}/pg010_keystroke_timing.swift",
     ]
     cfg["keyboard_exclude_globs"] = []
     cfg["app_group_types"] = ["AuraSignal", "FixtureSignal"]

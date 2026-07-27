@@ -19,6 +19,7 @@ red. The test suite re-enables it explicitly.
 | `pg004_userdefaults_text.swift` | PG004 | Persists the ring buffer into `UserDefaults` |
 | `pg005_secrets.txt` | PG005 | Contains secret-shaped strings (all synthetic — see below) |
 | `pg006_disk_write.swift` | PG006 | Writes typed text to disk and into the Keychain |
+| `pg010_keystroke_timing.swift` | PG010 | Computes inter-keystroke intervals, typing speed, and cadence in the keyboard target (R30/CON9) |
 | `pg000_bad_suppression.swift` | PG000 | Suppresses a rule without giving a reason |
 | `clean_ok.swift` | (none) | Correct code — must produce **zero** findings |
 

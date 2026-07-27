@@ -41,6 +41,7 @@ def fixture_config(**overrides):
     cfg["keyboard_extension_globs"] = [
         f"{FIXTURE_REL}/pg003_network_egress.swift",
         f"{FIXTURE_REL}/pg007_pg008_keyboard_derive.swift",
+        f"{FIXTURE_REL}/pg010_keystroke_timing.swift",
     ]
     cfg["keyboard_exclude_globs"] = []
     cfg["app_group_types"] = ["AuraSignal", "FixtureSignal"]
@@ -179,6 +180,40 @@ class TestPG003KeyboardEgress(unittest.TestCase):
         findings = scan_fixture(self.FIXTURE,
                                 keyboard_extension_globs=["app-host/keyboards/**"])
         self.assertEqual(rules_on(findings, "PG003"), [])
+
+
+class TestPG010KeystrokeTiming(unittest.TestCase):
+    FIXTURE = "pg010_keystroke_timing.swift"
+
+    def setUp(self):
+        self.findings = scan_fixture(self.FIXTURE)
+        self.f = rules_on(self.findings, "PG010")
+
+    def test_flags_inter_key_interval(self):
+        joined = " ".join(f.message for f in self.f).lower()
+        self.assertIn("interkey", joined)
+
+    def test_flags_key_down_timestamp(self):
+        joined = " ".join(f.message for f in self.f).lower()
+        self.assertIn("keydowntimestamp", joined)
+
+    def test_flags_typing_speed_and_wpm(self):
+        joined = " ".join(f.message for f in self.f).lower()
+        self.assertIn("typingspeed", joined)
+        self.assertIn("wordsperminute", joined)
+
+    def test_flags_cadence(self):
+        joined = " ".join(f.message for f in self.f).lower()
+        self.assertIn("keystrokecadence", joined)
+
+    def test_rule_is_scoped_to_the_keyboard_target(self):
+        """Identical code outside the keyboard globs must not trip PG010 —
+        this guard exists because the keyboard is the one process that could
+        observe real key events; a host-app helper named similarly isn't the
+        thing R30 is about."""
+        findings = scan_fixture(self.FIXTURE,
+                                keyboard_extension_globs=["app-host/keyboards/**"])
+        self.assertEqual(rules_on(findings, "PG010"), [])
 
 
 class TestPG004UserDefaults(unittest.TestCase):
