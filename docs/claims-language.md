@@ -338,6 +338,43 @@ The following must exist in code before §A-3 ships:
 **None of these exist today.** G2, G3, and G6 are the load-bearing ones and they are unbudgeted work
 on §A-3's critical path.
 
+*(Update, later: G1–G4 are now implemented on both platforms —
+`Shared/AuraSafetyKit/CrisisLexicon.swift` + `app-host/ios/AuraHost/Core/Safety/CrisisInterlock.swift`,
+`android/app/core/src/main/kotlin/com/jasper/aura/core/safety/{CrisisLexicon,CrisisInterlock}.kt` —
+and this is the section that governs how they are ever described. The rest of this document is
+unaffected.)*
+
+### 5.2a "Refusal interlock," not "detector" — the distinction is load-bearing, not stylistic
+
+G3 is a **refusal interlock**. That word choice is not house style — it is the thing that keeps
+G3 outside `planning/00-v1-scope.md` §B-1's permanent deferral of suicide/self-harm *detection*,
+and it is plausibly what keeps a companion-chatbot feature inside Illinois HB 1806 §35's
+self-help-materials exemption rather than squarely inside §20's prohibition on AI that "detect[s]
+emotions or mental states." Three rules follow from that, and all three are enforced in code, not
+only in this document:
+
+1. **G3 makes no assessment, produces no score, and is never surfaced as a finding.** The match is
+   binary and terminal: `CrisisLexicon.matches` returns `Bool` — there is no confidence, no
+   category, no severity anywhere in the type. A matched term is checked and discarded; it is
+   never a value that could be logged, displayed, or handed to the reflection engine as "here is
+   what Aura noticed."
+2. **G3 is never described, on any surface, as detecting, screening, flagging, or noticing
+   anything.** Not in marketing copy, not in the App Store description, not in a support reply,
+   not in an answer to an App Review question. The only true sentence is the boring one: *"If a
+   message contains certain language, Aura shows a fixed set of crisis resources instead of
+   responding — the same resources for every user, every time."* If a draft of any copy anywhere
+   uses "detect," "identify," "flag," "notice," or "recognise" in connection with G3, that draft is
+   wrong regardless of how accurate it feels.
+3. **The persistence contract matches the framing.** `CrisisEventCounting.recordCrisisEncounter()`
+   takes **no arguments** — no text, no timestamp, no category — and the only thing it can produce
+   is one incremented integer in local storage. There is no code path by which a crisis match
+   becomes a record of *what* was typed, *when*, or *how many times*, because a record like that
+   would itself be the detection log G3 exists to not be.
+
+If a future feature ever needs G3 to do more than this — sentiment, severity, a trend over time —
+that is not an extension of G3. It is a different, new feature, and it starts this document's
+entire analysis over from §1, not from this section.
+
 ### 5.3 The denylist, v0
 
 Seed list for G2. This is a starting point for engineering, not a finished artefact — it needs
