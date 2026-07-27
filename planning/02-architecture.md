@@ -24,7 +24,7 @@ From the research, these cannot be engineered around — they shape everything:
 | CON2 | **UNVERIFIED — see below.** Whether `Allow Full Access` is technically required to *read* typed text is an open question, not a settled constraint. What *is* settled: Full Access gates network access and the shared container, and Apple's prompt warns the user it is a keylogger. | 🔴 **unverified — was asserted as fact in both directions** | [App Extension PG — Custom Keyboard](https://developer.apple.com/library/archive/documentation/General/Conceptual/ExtensibilityPG/CustomKeyboard.html) `[apple]` (2026-07-26) |
 | CON3 | iOS has **no `SYSTEM_ALERT_WINDOW`** for 3rd-party apps; Screen Time shields are the only way to block apps, and the shieldable set must be **pre-selected by the user** through `FamilyActivityPicker` (opaque tokens, no app enumeration). **Shields themselves ARE applied by imperative runtime writes — the constraint is pre-selection plus process lifecycle (CON4), not scheduling.** | ⚠️ **corrected — was "only on pre-selected apps + schedules, not real-time-content-driven"** | [Apple — ManagedSettingsStore](https://developer.apple.com/documentation/managedsettings/managedsettingsstore) `[apple]` (2026-07-26) · [expo-app-blocker](https://github.com/eylonshm/expo-app-blocker) `[primary]` (2026-07-18). See `04-risk-register.md` R1 |
 | CON4 | iOS keyboard can't be launched as a foreground service, and **nothing wakes the host app when a rule fires**: Guideline 4.4.1 — keyboard extensions "must not: Launch other apps besides Settings" — and `BGProcessingTask` is idle-only and cannot be scheduled on demand. This, not CON3, is what makes the shield non-real-time. | ⚠️ **strengthened** | [App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) `[apple]` (updated 2026-06-08) · BGProcessingTask docs. See R29 / KNOWN-5 |
-| CON5 | Android IME + `AccessibilityService` + `SYSTEM_ALERT_WINDOW` are real but under **heavy Play scrutiny**; misuse = suspension. | | Android accessibility guide |
+| CON5 | Android IME + `SYSTEM_ALERT_WINDOW` are real capabilities but under **heavy Play scrutiny**; misuse = suspension. `AccessibilityService` is not merely scrutinized — it is **refused outright** as a hard anti-abuse constraint (AB-5a, §2.3), independent of Play policy. | ⚠️ **corrected 2026-07-26 — previously listed `AccessibilityService` as an available-but-risky capability** | Android accessibility guide · `docs/audits/threat-model.md` AB-5a |
 | CON6 | Real-time classification can't wait for an LLM. *(The specific tok/s figures the repo used to quote here are unmeasured — see §4. The conclusion is safe by orders of magnitude: any LLM is ≥100× the keyboard's per-event budget.)* | ⚠️ **numbers withdrawn, conclusion stands** | `research/litert-and-small-llm-benchmarks.md` §0 |
 | CON7 | **No keystroke persistence.** A mental-health-adjacent keylogger is an existential security risk. | | (derived, §3) |
 | CON8 | **No medical claims in v1.** Wellness-only; suicide-detection deferred. | | FDA SaMD risk |
@@ -82,14 +82,14 @@ USER TYPES IN ANY APP
                        │      BGProcessingTask is idle-only. The nudge is
                        │      real-time; the shield is not.
                        │
-┌──────────────────────▼───────────────────────────────────┐
-│ HOST / CONFIG APP (Flutter)                               │
-│  • holds the DEEP LLM (small, Q4) for reflection/CBT     │
-│  • logs derived SIGNALS (not text) → user's insights     │
-│  • schedules Screen Time shields on PRE-SELECTED apps    │
-│  • fires notifications / SMS / accountability-partner    │
-│  • onboarding, rules, model download, billing            │
-└───────────────────────────────────────────────────────────┘
+┌──────────────────────▼────────────────────────────────────────────────┐
+│ HOST / CONFIG APP (native: SwiftUI on iOS, Kotlin+Compose on Android) │
+│  • holds the DEEP LLM (small, Q4) for reflection/CBT                  │
+│  • logs derived SIGNALS (not text) → user's insights                  │
+│  • schedules Screen Time shields on PRE-SELECTED apps                 │
+│  • fires notifications / SMS / accountability-partner                 │
+│  • onboarding, rules, model download, billing                         │
+└───────────────────────────────────────────────────────────────────────┘
 ```
 
 **What's intentionally gone vs the deck:** real-time app-disabling driven by content. **Note the reason changed on 2026-07-26** — it is *not* that Screen Time cannot apply a shield dynamically (it can; CON3). It is that (a) the shieldable set must be pre-selected, so "shield whatever they just opened" is impossible, and (b) **no process is alive to make the call at the moment of detection** (CON4). Deferred on Android for v1 safety. Real-time intervention is delivered **inside the keyboard view itself**, which you fully own on both platforms.
@@ -107,7 +107,7 @@ USER TYPES IN ANY APP
 
 ## 2. Component map
 
-### 2.1 Keyboard surface (NATIVE on both platforms — Flutter cannot live here)
+### 2.1 Keyboard surface (native on both platforms)
 
 **iOS — SwiftUI + KeyboardKit**
 - `UIInputViewController` subclass; `RequestsOpenAccess = YES`.
@@ -127,13 +127,33 @@ USER TYPES IN ANY APP
 - Runs in-process via **ONNX Runtime Mobile** or **LiteRT** (both support the constrained extension process; Core AI on iOS 27 is the Apple-native path).
 - **Ring buffer of last N characters / last M seconds; process → emit score → discard text.** No persistence in the keyboard (CON7).
 
-### 2.2 Host / config app (FLUTTER)
+### 2.2 Host / config app (native, per platform)
 
-This is where Flutter earns its keep — full memory budget, normal app lifecycle, one codebase for iOS+Android UI.
+> **Decision made by default, 2026-07-26 (OD-2 / [#36](https://github.com/JDeez0/aura-keyboard/issues/36)).**
+> Earlier drafts of this doc specced a Flutter host app on the theory that one codebase could serve
+> both platforms' UI. That was never built. What exists is 100% native: `app-host/ios/AuraHost/`
+> (75+ Swift files, SwiftUI, hundreds of passing XCTests) on iOS and `android/app/` (Kotlin) on
+> Android — no `pubspec.yaml`, no `.dart` file, no Flutter dependency anywhere in the repo. This
+> section now describes the thing that actually ships.
+
+**iOS — SwiftUI**, in `app-host/ios/AuraHost/`. Built as `Aura.xcodeproj`, which is *generated* (via
+XcodeGen, not hand-written) from `app-host/ios/project.yml` — see `docs/ios-xcodeproj-generation.md`
+for how that runs without owning a Mac.
+
+**Android — Kotlin + Jetpack Compose**, in `android/app/`.
+
+**No shared UI codebase between platforms.** That tradeoff was accepted, not hidden: it costs
+iOS/Android UI duplication, which is what native always costs, in exchange for (a) the mature
+`mlx-swift` binding for the deep-tier LLM instead of the "Phase 0" `lib_mlx` Flutter package, and
+(b) platform-idiomatic integration with Screen Time (iOS) and `UsageStatsManager`/overlay (Android)
+instead of a bridge layer in front of both. See `05-stack.md` §1 "Why not Flutter" for the fuller
+rationale trail.
+
+Responsibilities are the same on both platforms:
 
 - **Onboarding & rule builder** ("if I type X-feeling stuff for Y seconds, do Z").
 - **Model manager:** downloads the deep LLM on first launch to documents dir (not bundled — keep IPA/APK small).
-- **Deep-tier LLM runner:** long-lived Dart isolate + `dart:ffi` to llama.cpp, OR Core AI on iOS 27+. Model: **LFM2.5-8B-A1B** (best on-device agent/reasoning MoE, ~30 tok/s phone) or **Phi-4-mini** (MIT, strong reasoning) — Q4_K_M. Used for reflection prompts, CBT-style responses, daily summaries — never in the real-time path.
+- **Deep-tier LLM runner:** native Swift via **`mlx-swift`** on iOS (see `app-host/ios/AuraHost/Core/Reflection/MLXReflectionEngine.swift` and its `LanguageModelRunning` protocol — the integration exists, not yet model-backed), llama.cpp (Vulkan) or LiteRT on Android. Model: **LFM2.5-8B-A1B** (best on-device agent/reasoning MoE, ~30 tok/s phone) or **Phi-4-mini** (MIT, strong reasoning) — Q4_K_M. Used for reflection prompts, CBT-style responses, daily summaries — never in the real-time path.
 - **Insights:** aggregates derived *signals* (not text) into trends ("you escalated 3× this week, mostly late at night").
 - **Notifications & comms:** triggers local notifications, optional SMS via Twilio, optional accountability-partner ping.
 - **Screen Time scheduling (iOS) / app blocking (Android):** see §2.3.
@@ -148,22 +168,29 @@ This is where Flutter earns its keep — full memory budget, normal app lifecycl
 - **Crucial limitation (CON3), restated correctly 2026-07-26:** shields are applied to the **pre-selected set** — the user picks their danger apps through `FamilyActivityPicker` at onboarding, tokens are opaque, and there is no API to enumerate installed apps, so real-time content can never cause a *newly-opened* app to be shielded. **The application itself is an imperative runtime write** (`store.shield.applications = tokens`), not a scheduled one; `DeviceActivity` is used to *lift* the shield on a timer, not to apply it. The previous wording ("on a schedule or trigger, not dynamically") was wrong and is the reason the delay in CON4 was invisible for so long.
 - **The 15-minute floor (KNOWN-6):** `DeviceActivityCenter.startMonitoring` throws `MonitoringError.intervalTooShort` below a threshold widely reported as 15 minutes and documented by Apple nowhere. `LockoutScheduler.swift` implements the community `warningTime` workaround; it is **unproven on hardware**, and if it fails the shipped minimum lockout is 15 minutes.
 
-**Android — Accessibility + UsageStats + Overlay**
-- `AccessibilityService` detects when a pre-selected app foregrounds.
-- `UsageStatsManager` (`PACKAGE_USAGE_STATS`) for usage signal.
-- `SYSTEM_ALERT_WINDOW` + `TYPE_APPLICATION_OVERLAY` foreground service shows the pause screen over the app.
+**Android — UsageStats poll + Overlay (not AccessibilityService)**
+- **`AccessibilityService` is refused, not merely avoided.** `docs/audits/threat-model.md` AB-5a is a
+  hard anti-abuse constraint: Aura may never declare an `AccessibilityService`. An app that can read
+  the content of every window on the device has exactly the capability profile of stalkerware — the
+  thing §3/§4 of the threat model exists to rule out — independent of the fact that Google's own
+  policy also bars non-accessibility apps from the API and Android 17's Advanced Protection Mode
+  revokes existing grants from them (`docs/android/feasibility.md` §1.4).
+- A `FOREGROUND_SERVICE_SPECIAL_USE` service polls `UsageStatsManager.queryEvents` (`PACKAGE_USAGE_STATS`) for `ACTIVITY_RESUMED` on a pre-selected package.
+- On a match, a `TYPE_APPLICATION_OVERLAY` block screen is drawn over the foregrounded app.
 - `FOREGROUND_SERVICE_SPECIAL_USE` (Android 14+) with honest `<property>` justification.
+- Recommended for v1 per `docs/android/feasibility.md` §1.5: ~0.5–1.5 s to detect and shield, moderate
+  Play-policy risk (both permissions are Settings-granted with a clear justification), and it is the
+  route that does not put the app in Google's abuse-signature dataset for accessibility misuse.
 - This is the one place **Android can do something iOS cannot**: a genuine overlay pause screen over the triggered app.
 
 ### 2.4 Background execution
 - **iOS host app:** `BGProcessingTask` (idle-only) for nightly model warm-up + insights aggregation. Real-time work stays in the keyboard.
-- **Android host app:** WorkManager for deferrable; `specialUse` foreground service for the overlay/blocker while active. Mind Android 15's `BOOT_COMPLETED` restriction on `dataSync` and Android 17's BAL tightening.
+- **Android host app:** WorkManager for deferrable work; the `FOREGROUND_SERVICE_SPECIAL_USE` service from §2.3 (the `UsageStatsManager` poll + overlay) runs while blocking is active — there is no `AccessibilityService` here or anywhere else in the app (AB-5a). Mind Android 15's `BOOT_COMPLETED` restriction on `dataSync` and Android 17's BAL tightening.
 
 ### 2.5 IPC & shared storage
 - **iOS:** App Groups + shared container for settings; Keychain Sharing (with App Group in `keychain-access-groups`) for any secrets. `NSXPCConnection` (iOS 17.4+) if live IPC is needed.
-- **Android:** shared `SharedPreferences` (or `DataStore`) for keyboard↔app config.
-- **Pigeon** for type-safe Flutter↔native contracts.
-- **`flutter_secure_storage`** for anything sensitive (set `accessibility: first_unlock` so the keyboard can read; disable `allowBackup` on Android).
+- **Android:** shared `SharedPreferences` (or `DataStore`) for keyboard↔app config; secrets via `EncryptedSharedPreferences`/Android Keystore.
+- **No cross-language bridge layer.** Earlier drafts specced **Pigeon** (Flutter↔native codegen) and **`flutter_secure_storage`** here, on the assumption of a Flutter host app talking to native keyboard extensions on both platforms. That assumption is gone (§2.2): each platform is single-language end-to-end — Swift keyboard + Swift host on iOS, Kotlin keyboard + Kotlin host on Android — so there is no cross-language boundary left to bridge. iOS secrets go through the Keychain Sharing bullet above; Android secrets go through the platform's own encrypted storage, not a Flutter storage plugin.
 
 ### 2.6 Communications (the "context-aware messages")
 - Local notifications (free, instant).
@@ -253,9 +280,9 @@ claim currently has **no evidence behind it** and must not be repeated until B1 
 |---|---|---|
 | Keyboard UI | SwiftUI + KeyboardKit | Kotlin + Compose, `InputMethodService` |
 | Fast classifier runtime | ONNX RT Mobile / LiteRT / **Core AI (iOS 27)** | ONNX RT Mobile / LiteRT |
-| Host app | **Flutter** | **Flutter** |
-| Deep LLM | llama.cpp FFI or **Core AI / MLX** | llama.cpp FFI (Vulkan) or LiteRT |
-| App restriction | Screen Time suite (FamilyControls/DeviceActivity/ManagedSettings/Shield) | AccessibilityService + UsageStats + SYSTEM_ALERT_WINDOW + specialUse FGS |
+| Host app | **SwiftUI** (native) | **Kotlin + Jetpack Compose** (native) |
+| Deep LLM | `mlx-swift` (native Swift) or **Core AI / MLX** | llama.cpp FFI (Vulkan) or LiteRT |
+| App restriction | Screen Time suite (FamilyControls/DeviceActivity/ManagedSettings/Shield) | UsageStatsManager poll + `TYPE_APPLICATION_OVERLAY` + specialUse FGS (no AccessibilityService — refused per AB-5a) |
 | Background | BGProcessingTask | WorkManager + specialUse FGS |
 | IPC | App Group + Keychain (+ XPC) | shared DataStore |
 | Comms | Local + Time Sensitive notif | Local + high-importance channel / CallStyle |

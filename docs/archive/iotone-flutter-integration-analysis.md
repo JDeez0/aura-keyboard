@@ -1,3 +1,19 @@
+> # ⛔ SUPERSEDED — 2026-07-26
+>
+> **Do not use anything in this file to plan or build Aura's host app.**
+> This document analyzed the IoTone Flutter starter as scaffolding for Aura's **host / config app**,
+> on the assumption that the host app would be built in Flutter. That app was never built. The host
+> app that actually ships is **100% native** — SwiftUI on iOS (`app-host/ios/AuraHost/`), Kotlin +
+> Jetpack Compose on Android (`android/app/`) — with no shared UI codebase between platforms and no
+> Flutter dependency anywhere in the repo.
+>
+> **Decision reference:** OD-2 / [GitHub issue #36](https://github.com/JDeez0/aura-keyboard/issues/36).
+> See `planning/02-architecture.md` §2.2 and `planning/05-stack.md` §"Host / config app" for the
+> current, correct architecture.
+>
+> **Kept only for historical reference** — e.g. to see what was considered and why a Flutter
+> scaffold once looked attractive. Nothing below should be treated as current.
+
 # IoTone Flutter Starter — Integration Analysis for Aura Build
 
 **Repository:** `IoTone/flutter-responsive-mobile-app-starter-iotj` (local: `/home/jasper/flutter-iot-starter`)

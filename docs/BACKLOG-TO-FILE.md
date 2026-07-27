@@ -378,7 +378,7 @@ Flutter is asserted by `02-architecture.md:44,81,83,171`, `05-stack.md:41-44,94`
 - **(a)** Flutter — Android UI reuse in Phase 3, worth ~1–2 weeks by `archive/ios-android-reality.md:153-155`'s own numbers, and only if Phase 3 happens. Adds a Pigeon bridge in front of Screen Time, App Groups, and every shield extension.
 - **(b) RECOMMENDED** — native SwiftUI. If OD-1 keeps the bot in v1, the mature on-device LLM binding is `mlx-swift`; the Flutter binding `lib_mlx` is v0.1.1 / "Phase 0", so Flutter would put the riskiest v1 feature behind the least mature dependency.
 
-**Cost of (b):** archive `docs/iotone-template-usage-guide.md` + `docs/iotone-flutter-integration-analysis.md` (1,751 lines), rewrite `02-architecture.md` §2.2 and `05-stack.md` §3.
+**Cost of (b):** archive `docs/archive/iotone-template-usage-guide.md` + `docs/archive/iotone-flutter-integration-analysis.md` (1,751 lines), rewrite `02-architecture.md` §2.2 and `05-stack.md` §3.
 
 **Blocking:** every host-app ticket (A1–A6) and B1.
 
@@ -983,7 +983,7 @@ Note the risk register previously had **no entry at all** for this entitlement d
 
 `P1` · `decision-needed` · `android` · _from the planning-consolidation pass_
 
-Five different answers live in the repo: Phase 3 (`05-stack.md:3`, `00-v1-scope.md` §B, `docs/DEVELOPMENT.md:266`), Phase 5 (old `04-risk-register.md:65`), "v2" (`docs/iotone-template-usage-guide.md:931`), co-equal in v1 (`02-architecture.md` §2.1/§2.3/§6 has no phasing at all), and scaffold-it-now (`archive/08-flutter-integration-analysis.md:350` runs `flutter create --platforms ios,android`).
+Five different answers live in the repo: Phase 3 (`05-stack.md:3`, `00-v1-scope.md` §B, `docs/DEVELOPMENT.md:266`), Phase 5 (old `04-risk-register.md:65`), "v2" (`docs/archive/iotone-template-usage-guide.md:931`), co-equal in v1 (`02-architecture.md` §2.1/§2.3/§6 has no phasing at all), and scaffold-it-now (`archive/08-flutter-integration-analysis.md:350` runs `flutter create --platforms ios,android`).
 
 Against all of that the founder said "we should be doing iOS and Android!", and `planning/archive/ios-android-reality.md` concluded solo + AI cannot — 80–90% of the work is platform-specific and cross-platform UI saves only 1–2 weeks.
 
@@ -1203,7 +1203,7 @@ A keyboard without Full Access cannot **write** to the App Group, so the host ap
 
 Also: `pre-flight/03-privacy-posture.md:247` links `#41-ci-rules--exact-specification`, which does not match any heading slug in the audit doc.
 
-`python3 scripts/lint_text.py` exits 1 on two files missing a trailing newline: `docs/iotone-flutter-integration-analysis.md`, `docs/iotone-template-usage-guide.md`. Both are one-character fixes — and both files are candidates for archival anyway pending the Flutter-vs-SwiftUI decision.
+`python3 scripts/lint_text.py` exits 1 on two files missing a trailing newline: `docs/archive/iotone-flutter-integration-analysis.md`, `docs/archive/iotone-template-usage-guide.md`. Both are one-character fixes — and both files are candidates for archival anyway pending the Flutter-vs-SwiftUI decision.
 
 `docs.yml` runs the link check with `continue-on-error` and a TODO to flip it to blocking. **Resolution:** fix these, then remove `continue-on-error`.
 
@@ -1429,7 +1429,7 @@ Related: `planning/02-architecture.md` §2.1 proposes running the fast tier via 
 
 `com.jasper.aura` / `group.com.jasper.aura` is used by the code, `notes/apple-account.md:6`, `pre-flight/01-…:34,40`, `app-host/keyboards/ios/README.md:3`, and now `docs/DEVELOPMENT.md` §2, which declares it authoritative.
 
-`io.aura.apphost` / `group.io.aura` is used throughout `docs/iotone-template-usage-guide.md` (`:193-198, 773, 791, 806, 907, 928, 1182`) and `docs/iotone-flutter-integration-analysis.md:380`.
+`io.aura.apphost` / `group.io.aura` is used throughout `docs/archive/iotone-template-usage-guide.md` (`:193-198, 773, 791, 806, 907, 928, 1182`) and `docs/archive/iotone-flutter-integration-analysis.md:380`.
 
 **An App Group mismatch fails silently** — writes appear to succeed and reads return nothing — so this surfaces as "detection works but nothing happens" (risk R19). Either correct the IoTone docs or archive them under OD-2.
 
@@ -1704,7 +1704,7 @@ Also worth noting §A.5's "references past reflections over time" against Apple'
 
 `P3` · `tech-debt` · `docs` · `deferred` · _from the planning-consolidation pass_
 
-`docs/iotone-template-usage-guide.md` (1,283 lines) and `docs/iotone-flutter-integration-analysis.md` (468 lines) are entirely conditional on the Flutter host-app decision. They also carry several of the repo's factual divergences:
+`docs/archive/iotone-template-usage-guide.md` (1,283 lines) and `docs/archive/iotone-flutter-integration-analysis.md` (468 lines) are entirely conditional on the Flutter host-app decision. They also carry several of the repo's factual divergences:
 
 - the wrong bundle ID and App Group
 - a `.clamp(1, 60)`-minute lockout cap contradicting the user-customisable multi-hour requirement

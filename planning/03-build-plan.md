@@ -184,7 +184,7 @@ Native SwiftUI (iOS) / native Kotlin+Compose (Android) already ships — `app-ho
 and `05-stack.md` §3 are being brought in line with this; the two `docs/iotone-*.md` guides are being
 archived. Original framing preserved below for the historical record.
 
-- **Flutter:** `02-architecture.md:44,81,83,171`; `05-stack.md:41–44,94`; `archive/03-build-plan-v1-flutter-iotone.md`; `docs/iotone-template-usage-guide.md`; `docs/iotone-flutter-integration-analysis.md`.
+- **Flutter:** `02-architecture.md:44,81,83,171`; `05-stack.md:41–44,94`; `archive/03-build-plan-v1-flutter-iotone.md`; `docs/archive/iotone-template-usage-guide.md`; `docs/archive/iotone-flutter-integration-analysis.md`.
 - **SwiftUI:** `archive/03-build-plan-v2-realistic.md:16,353`; `archive/07-phase1-tasks-v2.md`; `app-host/keyboards/ios/README.md:15`; and **a SwiftUI host-app model layer is already being written into `app-host/ios/AuraHost/` right now**, which makes this decision urgent rather than theoretical.
 - `archive/08-flutter-integration-analysis.md:633` shows the decision was explicitly left open on 2026-07-25 and never closed. That same file estimates the recommended approach at "3–4 weeks" (`:183`) and then lays out a **12-week** step plan for the identical approach (`:347–578`).
 - **Default in this plan:** **native Swift/SwiftUI**, on the technical merits below.
@@ -198,7 +198,7 @@ archived. Original framing preserved below for the historical record.
 - **Recommendation:** accept the default, and additionally answer *now* whether a shield-less v1 is a real product to the founder. If the answer is no, then the entitlement genuinely is a launch blocker and the plan should say so out loud instead of hedging.
 
 ### OD-4 · Android: Phase 3, Phase 5, or in v1?
-- **Phase 3:** `00-v1-scope.md` §B row 2; `05-stack.md:3,42,90`; `docs/DEVELOPMENT.md` locked decision 2. **Phase 5:** `04-risk-register.md` R10 mitigation (pre-rewrite). **"v2":** `docs/iotone-template-usage-guide.md:931`. **Co-equal in v1:** `02-architecture.md` §2.1/§2.3/§6 still describes a two-platform architecture with no phasing at all. **Scaffold it now:** `archive/08-flutter-integration-analysis.md:350` runs `flutter create --platforms ios,android`.
+- **Phase 3:** `00-v1-scope.md` §B row 2; `05-stack.md:3,42,90`; `docs/DEVELOPMENT.md` locked decision 2. **Phase 5:** `04-risk-register.md` R10 mitigation (pre-rewrite). **"v2":** `docs/archive/iotone-template-usage-guide.md:931`. **Co-equal in v1:** `02-architecture.md` §2.1/§2.3/§6 still describes a two-platform architecture with no phasing at all. **Scaffold it now:** `archive/08-flutter-integration-analysis.md:350` runs `flutter create --platforms ios,android`.
 - Against all of that, the founder said "**we should be doing iOS and Android!**" (recorded in `archive/2026-07-25-session-log.md`), and `archive/ios-android-reality.md` concluded solo + AI cannot.
 - **Default in this plan:** iOS-first, Android Phase 3, revisit after the P1 gate.
 - **Recommendation:** hold Android at Phase 3 and **do not scaffold any Android target now**, but keep the cheap hedge — the classifier ships as a cross-platform model file, and the derived-signal schema stays platform-neutral. Revisit the moment there is either (a) a passing Phase-1 gate or (b) budget for an Android engineer. Note the honest number: `archive/ios-android-reality.md:228` estimates 52–60 weeks for solo+AI to do both, and that estimate is built on the same optimistic per-epic figures §2 disputes.
@@ -278,7 +278,7 @@ framing preserved below for the historical record.
 
 Three Phase-1 task lists were archived the same way; the current one is [`07-phase1-tasks.md`](07-phase1-tasks.md).
 
-**Still to clean up, outside this pass's ownership:** `docs/iotone-template-usage-guide.md` (1,283 lines) and `docs/iotone-flutter-integration-analysis.md` (468 lines) are Flutter-conditional and should be archived if OD-2 chooses SwiftUI. `02-architecture.md` §2.2 and `05-stack.md` §3/§4 still assert Flutter and still contain the `05-stack.md:6`-vs-`:48` bot contradiction; they need a pass once OD-1 and OD-2 land.
+**Still to clean up, outside this pass's ownership:** `docs/archive/iotone-template-usage-guide.md` (1,283 lines) and `docs/archive/iotone-flutter-integration-analysis.md` (468 lines) are Flutter-conditional and should be archived if OD-2 chooses SwiftUI. `02-architecture.md` §2.2 and `05-stack.md` §3/§4 still assert Flutter and still contain the `05-stack.md:6`-vs-`:48` bot contradiction; they need a pass once OD-1 and OD-2 land.
 
 ---
 

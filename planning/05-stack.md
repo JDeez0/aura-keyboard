@@ -11,7 +11,7 @@
 > say. The **stack decisions are unchanged** — every one of them survives on independent grounds.
 **Context docs:** [`02-architecture.md`](02-architecture.md) (architecture), [`research/ios-rescope-investigation.md`](../research/ios-rescope-investigation.md) (iOS constraints), [`research/litert-and-small-llm-benchmarks.md`](../research/litert-and-small-llm-benchmarks.md) (runtime/benchmark notes).
 
-> **One-line summary:** Native iOS keyboard (Swift + KeyboardKit) running a tiny on-device classifier → Flutter host app running a Q4 small LLM via **MLX** (the conversational bot that explains its interventions) → Screen Time for user-customizable app shielding (minutes → capped days) → signal-only cloud (Twilio). **Raw text never leaves the device.**
+> **One-line summary:** Native iOS keyboard (Swift + KeyboardKit) running a tiny on-device classifier → native SwiftUI host app (Kotlin + Jetpack Compose on Android) running a Q4 small LLM via **MLX** (the conversational bot that explains its interventions) → Screen Time for user-customizable app shielding (minutes → capped days) → signal-only cloud (Twilio). **Raw text never leaves the device.**
 
 ---
 
@@ -37,7 +37,7 @@ This split is **mandatory**, not optional — a 360M+ model blows the keyboard m
 - **Library:** [**KeyboardKit**](https://keyboardkit.com) — handles `UIInputViewController`, Full Access, next-keyboard switching, the iOS-18 SwiftUI `Link` workaround for opening the host app.
 - **Config:** `RequestsOpenAccess = YES`.
 - **Memory budget:** design target **<30 MB resident**; planning ceiling **48 MB**. **There is no Apple-documented cap** — evidence spans 40–70 MB, KeyboardKit's "~60–70 MB" is self-hedged, and 48 MB is the tightest well-attested figure ([facebook/react-native#31910](https://github.com/facebook/react-native/issues/31910) `[anecdote]`). The documented way to ask is **`os_proc_available_memory()`** at runtime ([Apple](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.kernel.increased-memory-limit) `[apple]`, retrieved 2026-07-26) — call it at launch and log it. Test on a physical device; the simulator enforces nothing. *(Was: "keep total footprint <50 MB to stay safely under the ~60–70 MB Jetsam cap" — a hedge that had become a hard constraint through repetition.)*
-- **Why not Flutter:** Flutter's own documentation states it *"doesn't fully support running app extensions in debug mode on physical devices … because a physical device might run out of memory"* and that it is *"advisable to only modify an app extension's UI if the app extension supports at least 100MB of memory"* ([Flutter docs — iOS app extensions](https://docs.flutter.dev/platform-integration/ios/app-extensions), Flutter 3.44.7, updated 2026-06-08) `[primary]`. **100 MB is roughly double the tightest keyboard figure**, and losing debug-on-device in the one target that can only be validated on a device is disqualifying on its own. *(This bullet previously cited [Flutter issue #59753](https://github.com/flutter/flutter/issues/59753). That issue is a 2020-06-18 `ld: framework not found Flutter` linker misconfiguration, closed in under a day, mentioning neither memory nor crashes. The citation was wrong; the decision was right. See `04-risk-register.md` R17.)*
+- **This is why the native decision above was made — the record, not a live tradeoff:** the keyboard was always going to be native Swift (Flutter cannot run there at all — see `02-architecture.md` §2.1). The open question earlier drafts of this repo carried was whether the *host app* should be Flutter, on the theory that one codebase could serve both platforms' UI. That question is closed: the host app that actually exists (`app-host/ios/AuraHost/`, `android/app/`) is native SwiftUI/Kotlin end to end, no Flutter dependency anywhere in the repo (OD-2 / [#36](https://github.com/JDeez0/aura-keyboard/issues/36); see `02-architecture.md` §2.2). The reasoning that closed it: Flutter's own documentation states it *"doesn't fully support running app extensions in debug mode on physical devices … because a physical device might run out of memory"* and that it is *"advisable to only modify an app extension's UI if the app extension supports at least 100MB of memory"* ([Flutter docs — iOS app extensions](https://docs.flutter.dev/platform-integration/ios/app-extensions), Flutter 3.44.7, updated 2026-06-08) `[primary]`. **100 MB is roughly double the tightest keyboard figure**, and losing debug-on-device in the one target that can only be validated on a device is disqualifying on its own. *(This bullet previously cited [Flutter issue #59753](https://github.com/flutter/flutter/issues/59753). That issue is a 2020-06-18 `ld: framework not found Flutter` linker misconfiguration, closed in under a day, mentioning neither memory nor crashes. The citation was wrong; the decision was right. See `04-risk-register.md` R17.)*
 
 ### 2. Fast classifier tier (in-keyboard, real-time)
 - **Model:** a **content classifier** (3-class: neutral / escalating / high-regret-risk), ~10–30 MB. The task is **regret-risk from semantic content**, not generic emotion labeling. Architectures that fit the keyboard budget: **FastText** or **char-CNN** (INT8). See `06-classifier-design.md` for why transformers don't fit the keyboard process and why content — not typing-speed — is the signal.
@@ -46,19 +46,28 @@ This split is **mandatory**, not optional — a 360M+ model blows the keyboard m
   - *iOS 27+:* consider **Core AI** as the Apple-native alternative runtime.
 - **Data handling:** in-RAM **ring buffer**; process → emit derived signal → **discard text**. No persistence, ever (privacy moat, risk R4).
 
-### 3. Host / config app — **FLUTTER**
-- **Framework:** Flutter (iOS now, Android reuses the codebase in Phase 3).
-- **Flutter↔native bridge:** [**Pigeon**](https://pub.dev/packages/pigeon) for type-safe contracts (not hand-rolled `MethodChannel`).
-- **Secure storage:** [**flutter_secure_storage**](https://pub.dev/packages/flutter_secure_storage) — Keychain on iOS with `accessibility: first_unlock` (so the keyboard can read config). Add **Keychain Sharing + App Group** to both targets' entitlements or writes silently fail.
+### 3. Host / config app — **NATIVE, per platform**
+> Earlier drafts of this section specced Flutter, on the theory that one codebase could serve both
+> platforms' UI. That was never built — see §1 "Why not Flutter" above and `02-architecture.md` §2.2
+> (OD-2 / [#36](https://github.com/JDeez0/aura-keyboard/issues/36)).
+
+- **iOS:** SwiftUI, in `app-host/ios/AuraHost/` (75+ Swift files, hundreds of passing XCTests). Built as
+  `Aura.xcodeproj`, generated via XcodeGen from `app-host/ios/project.yml`.
+- **Android:** Kotlin + Jetpack Compose, in `android/app/`.
+- **No shared UI codebase between platforms** — each is single-language end to end.
+- **Secure storage:** iOS uses the platform Keychain directly, with **Keychain Sharing + App Group** in
+  both targets' entitlements so the keyboard can read config (`accessibility: first_unlock`). Android
+  uses `EncryptedSharedPreferences`/Android Keystore. Neither needs a cross-language storage plugin —
+  see §7 below.
 
 ### 4. Deep LLM tier (in host app) — **MLX**
-- **Runtime:** **MLX** + [`mlx_lm`](https://mlx-framework.org/) — Apple-native, Swift bindings, Metal/ANE-accelerated, one-line model loading. Chosen for smoothest development on iOS + iPhone 15 testing.
-- **Flutter binding risk (hurdle H3):** the `lib_mlx` Flutter package is v0.1.1 / "Phase 0." If it's not production-ready at Phase 2, fall back to (a) a **native SwiftUI reflection screen** using `mlx-swift` directly (the WWDC-2025-blessed path), or (b) **llama.cpp via FFI** (the mature Flutter-LLM path). Keep options open; the deep LLM is Phase 2, not Phase 1.
+- **Runtime:** **MLX**, via **`mlx-swift`** — Apple-native, Swift bindings, Metal/ANE-accelerated, one-line model loading. Chosen for smoothest development on iOS + iPhone 15 testing.
+- **Integration seam:** native Swift, no bridge of any kind. `app-host/ios/AuraHost/Core/Reflection/MLXReflectionEngine.swift` defines `protocol LanguageModelRunning` — the real integration seam that exists today, not yet wired to a loaded model. There is no Dart, no isolate, no FFI, and no Flutter package in this path; the earlier plan (`lib_mlx`, a v0.1.1/"Phase 0" Flutter package) is moot because there is no Flutter host to bind it into.
 - **Build gotcha:** SwiftPM can't compile Metal shaders → the final MLX build must go through **Xcode** (not `swift build`).
 - **Model (v1):** **Phi-4-mini** (3.8B, **MIT license**) at **Q4** — **2.16 GB of safetensors before KV cache** ([mlx-community/Phi-4-mini-instruct-4bit](https://huggingface.co/mlx-community/Phi-4-mini-instruct-4bit), 2025-03-05) `[primary]`. *(The repo has also stated 2 GB, 2.4 GB and 2.7 GB in three other places; 2.16 GB is the measured figure.)* Strong reasoning/reflection, no licence review needed. **Sizing caveat:** the founder's device is a base iPhone 15 with 6 GB of RAM, not the 8 GB iPhone 15 Pro every cited benchmark used.
 - **Model (Phase 2 swap-in):** **LFM2.5-8B-A1B** — best on-device agent (~30 tok/s, reasoning-first MoE). Swap once you can benchmark on the iPhone 15 and after reviewing Liquid's license. Swapping is a model-file + prompt-template change, not an architecture change.
 - **Format:** GGUF Q4_K_M (or MLX's native `.mlmodel` / safetensors if staying on the MLX path).
-- **Runner pattern:** long-lived Dart **isolate** (`Isolate.spawn` + `ReceivePort`/`SendPort`) bridging to MLX via FFI. **Keep the model loaded** across calls — don't use `Isolate.run()`, which reloads every call (1–3 s penalty).
+- **Runner pattern:** the model is loaded once behind `LanguageModelRunning` and kept resident for the process lifetime — no per-call reload. Android's equivalent runner is llama.cpp (Vulkan) or LiteRT, native Kotlin.
 - **Where it physically runs:** the **host app process** — never the keyboard.
 
 ### 5. App restriction layer (iOS) — **Screen Time suite**
@@ -76,6 +85,9 @@ This split is **mandatory**, not optional — a 360M+ model blows the keyboard m
 - **App Groups** + shared container (`UserDefaults(suiteName:)`, shared `FileManager`).
 - **Keychain Sharing** (App Group in `keychain-access-groups`).
 - **`NSXPCConnection`** (iOS 17.4+) if live IPC is needed.
+- **Android:** shared `SharedPreferences`/`DataStore` for keyboard↔app config.
+- **No cross-language bridge layer** (no Pigeon, no `flutter_secure_storage`): each platform is
+  single-language end to end, so there is no cross-language boundary to bridge. See §3.
 
 ### 8. Notifications
 - Local notifications + **Time Sensitive** (`UNNotificationInterruptionLevel.timeSensitive`).
@@ -88,8 +100,8 @@ This split is **mandatory**, not optional — a 360M+ model blows the keyboard m
 - **No cloud inference of text — ever.** (Privacy moat; decision #5.)
 
 ### 10. Dev / ops
-- **Repo:** monorepo — `keyboard-ios/`, `app-flutter/`, `backend/`, `docs/` (Android dirs land in Phase 3).
-- **CI:** GitHub Actions — build + test the iOS keyboard target + the Flutter app.
+- **Repo:** monorepo — `app-host/ios/`, `android/`, `classifier/`, `docs/` (Android dirs land fully in Phase 3).
+- **CI:** GitHub Actions — `.github/workflows/ios-build.yml` generates `Aura.xcodeproj` via XcodeGen and builds/tests the native **iOS host app** (scheme `AuraHost`, in `app-host/`), plus `swift.yml`/`parity.yml`/`python.yml` for the classifier and its Swift port. There is no Flutter build target.
 - **Model distribution:** **download-on-first-launch** to documents dir (don't bundle a 300 MB–2 GB model in the IPA).
 - **Testing device:** founder's **iPhone 15** (paid Apple Developer account already active).
 
@@ -99,9 +111,9 @@ This split is **mandatory**, not optional — a 360M+ model blows the keyboard m
 The stack is designed so Android reuses most of it:
 - **Keyboard:** Kotlin + Jetpack Compose, `InputMethodService` (native, mirroring iOS).
 - **Fast classifier:** **same LiteRT model file** (GPU delegate → OpenCL/Vulkan).
-- **Host app:** **same Flutter codebase**.
+- **Host app:** native **Kotlin + Jetpack Compose** (no shared codebase with iOS — see OD-2 / [#36](https://github.com/JDeez0/aura-keyboard/issues/36)).
 - **Deep LLM:** llama.cpp (Vulkan) or LiteRT instead of MLX (MLX is Apple-only). Same model file.
-- **Restriction:** **AccessibilityService** + **UsageStatsManager** + **`SYSTEM_ALERT_WINDOW`/`TYPE_APPLICATION_OVERLAY`** foreground service — the real-time overlay pause screen Android can do that iOS can't. `FOREGROUND_SERVICE_SPECIAL_USE` (Android 14+) with honest `<property>`.
+- **Restriction:** **not AccessibilityService** — `docs/audits/threat-model.md` AB-5a refuses it outright as a hard anti-abuse constraint (same capability profile as stalkerware), independent of Google's own policy restrictions and Android 17 Advanced Protection Mode's revocation of existing grants (`docs/android/feasibility.md` §1.4). Instead: a `FOREGROUND_SERVICE_SPECIAL_USE` service polls **`UsageStatsManager.queryEvents`** (`PACKAGE_USAGE_STATS`) for `ACTIVITY_RESUMED` on a pre-selected package, then draws a **`TYPE_APPLICATION_OVERLAY`** block screen — the real-time overlay pause screen Android can do that iOS can't. `FOREGROUND_SERVICE_SPECIAL_USE` (Android 14+) with honest `<property>`. See `02-architecture.md` §2.3 and `docs/android/feasibility.md` §1.5.
 - **Background:** WorkManager + `specialUse` FGS.
 
 ---
