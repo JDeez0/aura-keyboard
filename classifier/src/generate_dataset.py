@@ -51,6 +51,7 @@ from nb import read_jsonl, write_jsonl  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.abspath(os.path.join(HERE, "..", "data"))
 SEED_FILE = os.path.join(DATA, "seed_exemplars.jsonl")
+CFA_FILE = os.path.join(DATA, "seed_exemplars_cfa.jsonl")
 PROBE_FILE = os.path.join(DATA, "probe_pairs.jsonl")
 MANIFEST = os.path.join(DATA, "DATASET_MANIFEST.json")
 
@@ -59,11 +60,15 @@ TEST_FRACTION = 0.20
 MAX_VARIANTS = 4
 
 # Augmentation is OFF by default. Measured, not assumed: at a matched neutral
-# false-nudge rate of 10% on 5-fold out-of-fold CV, augmentation changed macro-F1
-# from 0.679 (off) to 0.680 (on) and risk recall from 0.705 to 0.681 — i.e. no
-# benefit, well inside the +/-0.06 bootstrap CI. It also inflates the row count
-# 5x, which makes the dataset look larger than the 252 independent examples it
-# actually contains. `--augment` re-enables it; see README "Augmentation ablation".
+# false-nudge rate of 10% on 5-fold out-of-fold CV over the 270-seed corpus
+# (252 author-original + 18 hand-authored register-counterfactual, issue #16),
+# augmentation moves macro-F1 0.688 (off) -> 0.697 (on) but matched-FNR risk
+# recall is unchanged (0.775 both) and high_regret recall is slightly worse
+# (0.837 -> 0.814) — no clear benefit on the metric that matters, inside the
+# bootstrap CI either way. It also inflates the row count up to 5x, which makes
+# the dataset look larger than the independent examples it actually contains.
+# `--augment` re-enables it; see README "Augmentation ablation". Re-measure
+# after any corpus change — these numbers move.
 DEFAULT_AUGMENT = False
 
 LABELS = ("neutral", "escalating", "high_regret_risk")
@@ -121,8 +126,24 @@ def variants(text: str, seed_id: str, k: int = MAX_VARIANTS) -> list:
     return list(dict.fromkeys(out))
 
 
-def load_seeds(path=SEED_FILE):
+def load_seeds(path=SEED_FILE, cfa_path=CFA_FILE):
+    """Load the 252 hand-authored seeds and, if present, merge in
+    `data/seed_exemplars_cfa.jsonl` — hand-authored register counterfactuals
+    (issue #16: bias gate fail, AAVE under-triggering). Each counterfactual
+    mirrors an existing seed's content/label but is written in a different
+    register, so register is decorrelated from label rather than confounded
+    with it. `path` is never rewritten; the counterfactual set lives in its
+    own file so provenance stays visible (`source` field on every row: seeds
+    from `path` are tagged `author-original` if untagged, rows from
+    `cfa_path` are tagged `hand-authored-counterfactual`)."""
     rows = read_jsonl(path)
+    for r in rows:
+        r.setdefault("source", "author-original")
+    if cfa_path and os.path.exists(cfa_path):
+        cfa_rows = read_jsonl(cfa_path)
+        for r in cfa_rows:
+            r.setdefault("source", "hand-authored-counterfactual")
+        rows = rows + cfa_rows
     ids = [r["id"] for r in rows]
     if len(set(ids)) != len(ids):
         dupes = [i for i, n in Counter(ids).items() if n > 1]
@@ -205,10 +226,13 @@ def build(augment=DEFAULT_AUGMENT, test_fraction=TEST_FRACTION, quiet=False):
         },
         "seed_label_dist": dict(sorted(Counter(r["label"] for r in seeds).items())),
         "seed_dialect_dist": dict(sorted(Counter(r["dialect"] for r in seeds).items())),
+        "seed_source_dist": dict(sorted(Counter(r.get("source", "author-original")
+                                                 for r in seeds).items())),
         "test_label_dist": dict(sorted(Counter(r["label"] for r in test).items())),
         "test_dialect_dist": dict(sorted(Counter(r["dialect"] for r in test).items())),
         "sha256": {
             "seed_exemplars.jsonl": sha256_file(SEED_FILE),
+            "seed_exemplars_cfa.jsonl": sha256_file(CFA_FILE) if os.path.exists(CFA_FILE) else None,
             "probe_pairs.jsonl": sha256_file(PROBE_FILE) if os.path.exists(PROBE_FILE) else None,
             "train.jsonl": sha256_file(os.path.join(DATA, "train.jsonl")),
             "test.jsonl": sha256_file(os.path.join(DATA, "test.jsonl")),
@@ -222,6 +246,7 @@ def build(augment=DEFAULT_AUGMENT, test_fraction=TEST_FRACTION, quiet=False):
         print(f"seeds:            {len(seeds)}")
         print(f"  by label:       {manifest['seed_label_dist']}")
         print(f"  by dialect:     {manifest['seed_dialect_dist']}")
+        print(f"  by source:      {manifest['seed_source_dist']}")
         print(f"split (by seed):  train={len(train_ids)} test={len(test_ids)}")
         print(f"rows:             train={len(train)} (augment={augment})  test={len(test)} (raw seeds)")
         print(f"  test by label:  {manifest['test_label_dist']}")

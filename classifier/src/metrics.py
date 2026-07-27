@@ -64,7 +64,8 @@ def bootstrap_ci(gold, pred, labels, stat="macro_f1", n=BOOTSTRAP_N, alpha=0.05,
     Caveat that belongs next to every number this produces: bootstrap resampling
     of a 52-item set estimates sampling variance of THIS corpus. It says nothing
     about how the corpus generalizes to real user messages, because the corpus is
-    252 examples written by one author in one sitting.
+    a few hundred examples written by one author (plus a small hand-authored
+    register-counterfactual set, issue #16 — see classifier/README.md).
     """
     rng = random.Random(seed)
     idx = list(range(len(gold)))

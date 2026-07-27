@@ -19,8 +19,9 @@ different models compares a knob position, not a model. The honest comparison
 holds the neutral false-nudge rate constant (the quantity the product cares
 about capping) and asks which config recovers the most risk recall there.
 
-All numbers come from 5-fold out-of-fold predictions over all 252 seeds, never
-from the training fit.
+All numbers come from 5-fold out-of-fold predictions over all seeds (252
+author-original + a hand-authored register-counterfactual set, issue #16),
+never from the training fit.
 """
 import argparse
 import os
@@ -81,7 +82,7 @@ def main():
             ("uncalibrated score", dict(calibrate=False)),
         ]
         print(f"Matched operating point: neutral false-nudge rate <= {a.target_fnr:.0%}")
-        print("(5-fold out-of-fold over 252 seeds; higher risk recall is better)\n")
+        print(f"(5-fold out-of-fold over {len(seeds)} seeds; higher risk recall is better)\n")
         print(f"  {'config':<44}{'macroF1':>9}{'thr':>7}{'P':>8}{'R':>8}"
               f"{'neutFNR':>10}{'hrrRec':>9}")
         for name, kw in configs:
@@ -103,7 +104,7 @@ def main():
     oof, (ca, cb) = oof_scores(seeds)
     sweep = M.threshold_sweep(oof, [r["score"] for r in oof], RISK_CLASSES, GRID)
     print(f"Platt calibration a={ca:.4f} b={cb:.4f}")
-    print("\nFull threshold sweep (out-of-fold, n=252):")
+    print(f"\nFull threshold sweep (out-of-fold, n={len(seeds)}):")
     print(M.format_sweep([r for r in sweep if round(r["threshold"] * 100) % 5 == 0]))
     op, met = pick_operating_point(sweep)
     print(f"\nAcceptance criteria (classifier/README.md): "

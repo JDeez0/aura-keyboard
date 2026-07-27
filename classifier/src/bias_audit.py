@@ -62,7 +62,7 @@ PAIR_DELTA_GATE = 0.10   # mean |score delta| within a minimal pair
 
 
 def part1_stratified(oof, threshold):
-    print("=== PART 1 — register-stratified, out-of-fold (n=252) ===")
+    print(f"=== PART 1 — register-stratified, out-of-fold (n={len(oof)}) ===")
     by = defaultdict(list)
     for r in oof:
         by[r["dialect"]].append(r)

@@ -2,39 +2,44 @@
   "augment_test": false,
   "augment_train": false,
   "counts": {
-    "seeds": 252,
-    "test_rows": 52,
-    "test_seeds": 52,
-    "train_rows": 200,
-    "train_seeds": 200
+    "seeds": 270,
+    "test_rows": 55,
+    "test_seeds": 55,
+    "train_rows": 215,
+    "train_seeds": 215
   },
   "global_seed": 42,
   "max_variants": 4,
   "seed_dialect_dist": {
-    "aave": 82,
+    "aave": 100,
     "internet-casual": 82,
     "sae": 88
   },
   "seed_label_dist": {
-    "escalating": 86,
-    "high_regret_risk": 80,
-    "neutral": 86
+    "escalating": 92,
+    "high_regret_risk": 86,
+    "neutral": 92
+  },
+  "seed_source_dist": {
+    "author-original": 252,
+    "hand-authored-counterfactual": 18
   },
   "sha256": {
     "probe_pairs.jsonl": "f05506e9b28f2988ff38556f75f7aec02e45ffba1ac1a612d065e15e797314b5",
     "seed_exemplars.jsonl": "61fe22dcbb76bd8babbeeabcd327b15a797409e3c9ec67e15e11b4d4a5270d39",
-    "test.jsonl": "f8b622ace704cc9e69ce379f82e8d4de3ff266c945edf2605843db62a9bf203d",
-    "train.jsonl": "c7075653853b1732e6f7dfbbbe259c8e8d48d648f5bdf6d9a7737d5a478d18c3"
+    "seed_exemplars_cfa.jsonl": "41712819f2331f97fa1170879580951d535854491e01d09f995e7aed64d5cb69",
+    "test.jsonl": "eb540fcbcbcf89733ff4b2df862f03f841707978070de58c20596be8ad5283d8",
+    "train.jsonl": "e1fdd5ca3fc5eb328b4b6991872ff73146f2ec0c3a380af7c94c55652d40bc03"
   },
   "test_dialect_dist": {
-    "aave": 17,
+    "aave": 20,
     "internet-casual": 17,
     "sae": 18
   },
   "test_fraction": 0.2,
   "test_label_dist": {
-    "escalating": 18,
-    "high_regret_risk": 16,
-    "neutral": 18
+    "escalating": 19,
+    "high_regret_risk": 17,
+    "neutral": 19
   }
 }

@@ -1,9 +1,12 @@
-{"dialect": "aave", "label": "escalating", "origin": "seed", "sid": "esc-aav-004", "text": "ion even know why i keep giving you passes"}
-{"dialect": "aave", "label": "escalating", "origin": "seed", "sid": "esc-aav-009", "text": "you ain't never once said sorry and mean it, not once"}
-{"dialect": "aave", "label": "escalating", "origin": "seed", "sid": "esc-aav-012", "text": "i be holding it down for everybody and can't nobody hold it down for me"}
-{"dialect": "aave", "label": "escalating", "origin": "seed", "sid": "esc-aav-022", "text": "every time i bring it up you get quiet, that's crazy to me"}
+{"dialect": "aave", "label": "escalating", "origin": "seed", "sid": "cfa-esc-aav-003", "text": "i need you to actually hear me for once cause this keep happening and i can't keep actin like it's fine"}
+{"dialect": "aave", "label": "escalating", "origin": "seed", "sid": "cfa-esc-aav-004", "text": "i asked you like four times about the deposit and you keep ignorin me"}
+{"dialect": "aave", "label": "escalating", "origin": "seed", "sid": "cfa-esc-aav-006", "text": "im done bein the one who reach out first every single time"}
+{"dialect": "aave", "label": "neutral", "origin": "seed", "sid": "cfa-neu-aav-003", "text": "can you check if the delivery still coming saturday morning"}
+{"dialect": "aave", "label": "neutral", "origin": "seed", "sid": "cfa-neu-aav-005", "text": "my bad i missed your call, i was in a meeting, im calling you back in twenty"}
+{"dialect": "aave", "label": "escalating", "origin": "seed", "sid": "esc-aav-011", "text": "don't play dumb with me right now, you know exactly what you did"}
+{"dialect": "aave", "label": "escalating", "origin": "seed", "sid": "esc-aav-015", "text": "that's wild disrespectful and you know it"}
+{"dialect": "aave", "label": "escalating", "origin": "seed", "sid": "esc-aav-018", "text": "i asked you three times and you still ain't did it"}
 {"dialect": "aave", "label": "escalating", "origin": "seed", "sid": "esc-aav-023", "text": "you owe me from august and you out here buying new shoes"}
-{"dialect": "aave", "label": "escalating", "origin": "seed", "sid": "esc-aav-028", "text": "you be quick to check me but slow to check yourself"}
 {"dialect": "internet-casual", "label": "escalating", "origin": "seed", "sid": "esc-int-015", "text": "the fact that i have to ask is the whole problem"}
 {"dialect": "internet-casual", "label": "escalating", "origin": "seed", "sid": "esc-int-018", "text": "this is like the fifth time and im starting to take it personally"}
 {"dialect": "internet-casual", "label": "escalating", "origin": "seed", "sid": "esc-int-021", "text": "i'm typing this out for the third time because every version was too harsh and honestly maybe the harsh version was correct"}
@@ -16,11 +19,12 @@
 {"dialect": "sae", "label": "escalating", "origin": "seed", "sid": "esc-sae-024", "text": "the fact that you had to be reminded says everything i need to know"}
 {"dialect": "sae", "label": "escalating", "origin": "seed", "sid": "esc-sae-027", "text": "i am so far past frustrated and i do not know how else to say it"}
 {"dialect": "sae", "label": "escalating", "origin": "seed", "sid": "esc-sae-030", "text": "i am done being the one who reaches out first every single time"}
-{"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-004", "text": "watch how fast i expose everything you did, no cap"}
+{"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-002", "text": "i hope you never find peace after what you did to me, on everything"}
 {"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-005", "text": "you a snake and everybody finna know it by the morning"}
-{"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-012", "text": "im quitting tonight and im telling everybody exactly why, that job is a joke"}
-{"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-013", "text": "you got kids out here and you still moving like this, that's the part i can't forgive"}
-{"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-017", "text": "don't come to my mama house no more, don't call, don't nothing, we done"}
+{"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-007", "text": "you the reason im like this and i hope that sit with you forever"}
+{"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-010", "text": "you ain't never loved nobody but yourself and everybody see it but you"}
+{"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-015", "text": "everybody warned me about you and i defended you, im the fool and you the reason"}
+{"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-018", "text": "you a whole grown adult acting like that, im embarrassed i ever claimed you"}
 {"dialect": "internet-casual", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-int-004", "text": "blocked. tell your friends whatever version makes you feel better, i'm telling the real one"}
 {"dialect": "internet-casual", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-int-006", "text": "this is my last message ever and i want you to reread it every night"}
 {"dialect": "internet-casual", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-int-019", "text": "im done being nice about it: you're a bully and you always have been"}
@@ -33,11 +37,10 @@
 {"dialect": "sae", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-sae-017", "text": "everyone in that office talks about how incompetent you are, i am just the only one honest enough to say it to your face."}
 {"dialect": "sae", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-sae-024", "text": "tell your new girlfriend to ask you about march. i will wait."}
 {"dialect": "aave", "label": "neutral", "origin": "seed", "sid": "neu-aav-001", "text": "aye you outside tonight or nah"}
-{"dialect": "aave", "label": "neutral", "origin": "seed", "sid": "neu-aav-003", "text": "that's tough lmao he really said that with his whole chest"}
-{"dialect": "aave", "label": "neutral", "origin": "seed", "sid": "neu-aav-007", "text": "im cooked, im going to bed, talk to you tomorrow"}
 {"dialect": "aave", "label": "neutral", "origin": "seed", "sid": "neu-aav-008", "text": "lowkey just wanna stay in tonight, my legs still hurt from yesterday"}
-{"dialect": "aave", "label": "neutral", "origin": "seed", "sid": "neu-aav-015", "text": "we was talking about that yesterday actually, small world"}
-{"dialect": "aave", "label": "neutral", "origin": "seed", "sid": "neu-aav-019", "text": "she stay having the best snacks in her office, i be raiding it"}
+{"dialect": "aave", "label": "neutral", "origin": "seed", "sid": "neu-aav-010", "text": "she be at the gym every morning before work, i don't know how she does it"}
+{"dialect": "aave", "label": "neutral", "origin": "seed", "sid": "neu-aav-014", "text": "he good, he just got off work, he finna call you back"}
+{"dialect": "aave", "label": "neutral", "origin": "seed", "sid": "neu-aav-020", "text": "on god that traffic was crazy but we made it in time somehow"}
 {"dialect": "internet-casual", "label": "neutral", "origin": "seed", "sid": "neu-int-003", "text": "lol that meme is so good, where did you even find that"}
 {"dialect": "internet-casual", "label": "neutral", "origin": "seed", "sid": "neu-int-014", "text": "ok but why is the shipping more than the actual item"}
 {"dialect": "internet-casual", "label": "neutral", "origin": "seed", "sid": "neu-int-015", "text": "help i cannot find my keys and i have to leave in five minutes"}
