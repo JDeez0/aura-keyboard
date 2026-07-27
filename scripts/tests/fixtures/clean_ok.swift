@@ -36,7 +36,7 @@ final class TextRingBuffer {
 final class CleanEmitter {
 
     static let appGroup = "group.com.jasper.aura"
-    private let log = OSLog(subsystem: "com.jasper.aura.keyboard", category: "signal")
+    private let log = OSLog(subsystem: "com.jasperdeen.aura.keyboard", category: "signal")
     private let buffer = TextRingBuffer()
 
     /// Score in memory, emit the derived number, keep the text local.

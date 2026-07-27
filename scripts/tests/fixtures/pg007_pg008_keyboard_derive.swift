@@ -13,8 +13,8 @@ import CryptoKit
 
 final class FixtureKeyboardDerive {
 
-    private let log = OSLog(subsystem: "com.jasper.aura.keyboard", category: "spike")
-    private let logger = Logger(subsystem: "com.jasper.aura.keyboard", category: "spike")
+    private let log = OSLog(subsystem: "com.jasperdeen.aura.keyboard", category: "spike")
+    private let logger = Logger(subsystem: "com.jasperdeen.aura.keyboard", category: "spike")
     private let buffer = TextRingBuffer()
 
     // --- PG007: a hash of user text is user text ---

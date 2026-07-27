@@ -6,8 +6,8 @@ import OSLog
 
 final class FixtureLogging {
 
-    private let log = OSLog(subsystem: "com.jasper.aura.keyboard", category: "dbg")
-    private let logger = Logger(subsystem: "com.jasper.aura.keyboard", category: "dbg")
+    private let log = OSLog(subsystem: "com.jasperdeen.aura.keyboard", category: "dbg")
+    private let logger = Logger(subsystem: "com.jasperdeen.aura.keyboard", category: "dbg")
     private let buffer = TextRingBuffer()
 
     /// The classic debugging accident: "I'll just look at what it scored."

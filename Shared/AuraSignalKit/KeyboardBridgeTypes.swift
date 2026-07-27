@@ -37,8 +37,8 @@ public enum AuraWire {
     /// ShieldAction extension.
     public static let sharedContainerIdentifier = "group.com.jasper.aura"
 
-    public static let hostBundleID = "com.jasper.aura"
-    public static let keyboardBundleID = "com.jasper.aura.keyboard"
+    public static let hostBundleID = "com.jasperdeen.aura"
+    public static let keyboardBundleID = "com.jasperdeen.aura.keyboard"
 
     // MARK: Shared-defaults keys
 

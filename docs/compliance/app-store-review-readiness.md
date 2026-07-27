@@ -418,7 +418,7 @@ most likely to be missed and most likely to cause a rejection.
 
 ### 3.2 Identifiers, capabilities, entitlements
 
-- [ ] App IDs registered: `com.jasper.aura`, `.keyboard`, `.deviceactivity`, `.shieldconfig`, `.shieldaction`
+- [ ] App IDs registered: `com.jasperdeen.aura`, `.keyboard`, `.deviceactivity`, `.shieldconfig`, `.shieldaction`
 - [ ] App Group `group.com.jasper.aura` created and added to host + keyboard + all extensions
 - [ ] Family Controls (**Development**) enabled for on-device work
 - [ ] **⚑** Family Controls (**Distribution**) requested **separately for every bundle ID above** —

@@ -1,6 +1,6 @@
 //
 //  AuraDeviceActivityMonitor.swift
-//  AuraDeviceActivityMonitor (extension target: com.jasper.aura.deviceactivity)
+//  AuraDeviceActivityMonitor (extension target: com.jasperdeen.aura.deviceactivity)
 //
 //  This has to be a separate app extension target. Apple: "You should subclass
 //  DeviceActivityMonitor and designate your subclass as the principal class of your app

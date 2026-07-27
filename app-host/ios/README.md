@@ -320,12 +320,12 @@ reference to what `project.yml` already does, not a walkthrough — **do not han
 |---|---|---|
 | `AuraSignalKit` | Framework | — |
 | `AuraSafetyKit` | Framework | — |
-| `AuraHost` | App (SwiftUI, iOS 17+) | `com.jasper.aura` |
+| `AuraHost` | App (SwiftUI, iOS 17+) | `com.jasperdeen.aura` |
 | `AuraHostTests` | Unit Test Bundle | — |
-| `AuraKeyboard` | Custom Keyboard Extension | `com.jasper.aura.keyboard` |
-| `AuraDeviceActivityMonitor` | Device Activity Monitor Extension | `com.jasper.aura.deviceactivity` |
-| `AuraShieldConfiguration` | Shield Configuration Extension | `com.jasper.aura.shieldconfig` |
-| `AuraShieldAction` | Shield Action Extension | `com.jasper.aura.shieldaction` |
+| `AuraKeyboard` | Custom Keyboard Extension | `com.jasperdeen.aura.keyboard` |
+| `AuraDeviceActivityMonitor` | Device Activity Monitor Extension | `com.jasperdeen.aura.deviceactivity` |
+| `AuraShieldConfiguration` | Shield Configuration Extension | `com.jasperdeen.aura.shieldconfig` |
+| `AuraShieldAction` | Shield Action Extension | `com.jasperdeen.aura.shieldaction` |
 
 ### 7.2 Extension target membership (why it's framework targets, not file membership)
 
@@ -411,7 +411,7 @@ look like a hard blocker on Phase 1 when it is not:
 - **Distribution: approval required, and it covers TestFlight too.**
   <https://developer.apple.com/contact/request/family-controls-distribution>
 - **Approval is per App ID, including every extension.** A grant for the container app
-  does not cover `com.jasper.aura.deviceactivity` and friends. This is the most commonly
+  does not cover `com.jasperdeen.aura.deviceactivity` and friends. This is the most commonly
   reported provisioning failure for Screen Time apps — submit four requests, early.
 - **Turnaround: no published SLA.** Forum reports over 2025–26 range from days to two
   months with no response. Plan in weeks.

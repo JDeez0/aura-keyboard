@@ -1,6 +1,6 @@
 //
 //  AuraShieldActionExtension.swift
-//  AuraShieldAction (extension target: com.jasper.aura.shieldaction)
+//  AuraShieldAction (extension target: com.jasperdeen.aura.shieldaction)
 //
 //  Handles the two buttons on the shield.
 //

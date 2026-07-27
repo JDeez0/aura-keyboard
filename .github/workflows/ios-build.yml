@@ -31,11 +31,11 @@
 #   goal-isle has ONE bundle ID and therefore ONE provisioning profile.
 #   Aura has FIVE signed bundles — the app plus four embedded extensions:
 #
-#       com.jasper.aura                  AuraHost.app
-#       com.jasper.aura.keyboard         AuraKeyboard.appex
-#       com.jasper.aura.deviceactivity   AuraDeviceActivityMonitor.appex
-#       com.jasper.aura.shieldconfig     AuraShieldConfiguration.appex
-#       com.jasper.aura.shieldaction     AuraShieldAction.appex
+#       com.jasperdeen.aura                  AuraHost.app
+#       com.jasperdeen.aura.keyboard         AuraKeyboard.appex
+#       com.jasperdeen.aura.deviceactivity   AuraDeviceActivityMonitor.appex
+#       com.jasperdeen.aura.shieldconfig     AuraShieldConfiguration.appex
+#       com.jasperdeen.aura.shieldaction     AuraShieldAction.appex
 #
 #   `-exportArchive` with manual signing needs a provisioning profile for
 #   EVERY ONE. Miss one and export fails with a signing error that names the
@@ -293,11 +293,11 @@ jobs:
 
           team = os.environ["TEAM_ID"]
           expected = {
-              "com.jasper.aura",
-              "com.jasper.aura.keyboard",
-              "com.jasper.aura.deviceactivity",
-              "com.jasper.aura.shieldconfig",
-              "com.jasper.aura.shieldaction",
+              "com.jasperdeen.aura",
+              "com.jasperdeen.aura.keyboard",
+              "com.jasperdeen.aura.deviceactivity",
+              "com.jasperdeen.aura.shieldconfig",
+              "com.jasperdeen.aura.shieldaction",
           }
 
           mapping = {}

@@ -122,14 +122,14 @@ were invented here.
 
 | Target | Type | Bundle ID | Sources |
 |---|---|---|---|
-| `AuraSignalKit` | framework | `com.jasper.aura.AuraSignalKit` | `Shared/AuraSignalKit/` (3) |
-| `AuraSafetyKit` | framework | `com.jasper.aura.AuraSafetyKit` | `Shared/AuraSafetyKit/` (1) |
-| `AuraHost` | application | `com.jasper.aura` | `app-host/ios/AuraHost/**` (46) |
-| `AuraHostTests` | unit-test bundle | `com.jasper.aura.AuraHostTests` | `app-host/ios/AuraHostTests/` (12) |
-| `AuraKeyboard` | app-extension | `com.jasper.aura.keyboard` | `app-host/keyboards/ios/*.swift` (16) + 2 resources |
-| `AuraDeviceActivityMonitor` | app-extension | `com.jasper.aura.deviceactivity` | own (1) + 7 shared |
-| `AuraShieldConfiguration` | app-extension | `com.jasper.aura.shieldconfig` | own (1) + 7 shared |
-| `AuraShieldAction` | app-extension | `com.jasper.aura.shieldaction` | own (1) + 7 shared |
+| `AuraSignalKit` | framework | `com.jasperdeen.aura.AuraSignalKit` | `Shared/AuraSignalKit/` (3) |
+| `AuraSafetyKit` | framework | `com.jasperdeen.aura.AuraSafetyKit` | `Shared/AuraSafetyKit/` (1) |
+| `AuraHost` | application | `com.jasperdeen.aura` | `app-host/ios/AuraHost/**` (46) |
+| `AuraHostTests` | unit-test bundle | `com.jasperdeen.aura.AuraHostTests` | `app-host/ios/AuraHostTests/` (12) |
+| `AuraKeyboard` | app-extension | `com.jasperdeen.aura.keyboard` | `app-host/keyboards/ios/*.swift` (16) + 2 resources |
+| `AuraDeviceActivityMonitor` | app-extension | `com.jasperdeen.aura.deviceactivity` | own (1) + 7 shared |
+| `AuraShieldConfiguration` | app-extension | `com.jasperdeen.aura.shieldconfig` | own (1) + 7 shared |
+| `AuraShieldAction` | app-extension | `com.jasperdeen.aura.shieldaction` | own (1) + 7 shared |
 
 **Coverage: 81 of 81 shipping Swift files.** Of the 100 `.swift` files in the tree, the 19
 not in the project are `Package.swift` (a manifest), six privacy-guard lint fixtures under
@@ -255,11 +255,11 @@ bundles.** `-exportArchive` with manual signing needs a profile for every one:
 
 | Bundle ID | Needs Family Controls (Distribution)? |
 |---|---|
-| `com.jasper.aura` | yes |
-| `com.jasper.aura.keyboard` | no |
-| `com.jasper.aura.deviceactivity` | yes |
-| `com.jasper.aura.shieldconfig` | yes |
-| `com.jasper.aura.shieldaction` | yes |
+| `com.jasperdeen.aura` | yes |
+| `com.jasperdeen.aura.keyboard` | no |
+| `com.jasperdeen.aura.deviceactivity` | yes |
+| `com.jasperdeen.aura.shieldconfig` | yes |
+| `com.jasperdeen.aura.shieldaction` | yes |
 
 Approval is **per App ID** and does not inherit from the container app
 (`pre-flight/01-family-controls-entitlement-request.md` §(b)). Four separate requests, with
@@ -301,9 +301,9 @@ Profiles → Certificates → **+** → **Apple Distribution** → upload
 Takes minutes; not the multi-week Family Controls queue.
 
 **Step 3 (founder) — register the five App IDs**, if not already done, with the entitlements
-each needs (`com.jasper.aura` gets Family Controls directly; the three Screen Time
+each needs (`com.jasperdeen.aura` gets Family Controls directly; the three Screen Time
 extensions need it requested per `pre-flight/01-family-controls-entitlement-request.md`;
-`com.jasper.aura.keyboard` needs none). **Step 4 — create five Distribution provisioning
+`com.jasperdeen.aura.keyboard` needs none). **Step 4 — create five Distribution provisioning
 profiles**, one per bundle ID, each using the certificate from Step 2. **Step 5 — build the
 `.p12` and encrypt everything** per the commands below, using `~/.aura-signing/aura_distribution.key`
 as `distribution.key`.

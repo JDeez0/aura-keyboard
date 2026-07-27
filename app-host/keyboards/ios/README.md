@@ -1,6 +1,6 @@
 # Aura iOS Keyboard (extension target)
 
-**Bundle ID:** `com.jasper.aura.keyboard` · **App Group:** `group.com.jasper.aura`
+**Bundle ID:** `com.jasperdeen.aura.keyboard` · **App Group:** `group.com.jasper.aura`
 
 A real, self-contained UIKit keyboard. No third-party dependencies. It types with
 `Allow Full Access` **off**, and layers content analysis on when it is **on**.
@@ -186,9 +186,9 @@ How it is enforced structurally rather than by policy:
 
 ## Adding the targets in Xcode
 
-1. **Host app target** `Aura` (`com.jasper.aura`).
+1. **Host app target** `Aura` (`com.jasperdeen.aura`).
 2. **File → New → Target → Keyboard Extension**, name `AuraKeyboard`, bundle ID
-   `com.jasper.aura.keyboard`.
+   `com.jasperdeen.aura.keyboard`.
 3. **Delete** the template's `KeyboardViewController.swift`. Add every `.swift` file in this
    directory to the `AuraKeyboard` target.
 4. Add `lexicon-en.txt` and `nb_v0.json` to **Copy Bundle Resources** for `AuraKeyboard`

@@ -1,6 +1,6 @@
 //
 //  AuraHostApp.swift
-//  AuraHost (target: com.jasper.aura)
+//  AuraHost (target: com.jasperdeen.aura)
 //
 //  Entry point. Deliberately thin: build the dependency graph, hand it to `AppModel`,
 //  and let `RootView` decide between onboarding and the tab bar.

@@ -58,8 +58,8 @@ than an estimate.** The only actionable rule: submit immediately, escalate via c
 three weeks, and **do not put anything on the critical path behind it** — which, per the banner above,
 you do not need to, because development is self-serve.
 
-**(b) Approval is per App ID, and every extension is a separate App ID.** Approving `com.jasper.aura`
-does **not** approve `com.jasper.aura.deviceactivity`, `.shieldconfig` or `.shieldaction`. That is
+**(b) Approval is per App ID, and every extension is a separate App ID.** Approving `com.jasperdeen.aura`
+does **not** approve `com.jasperdeen.aura.deviceactivity`, `.shieldconfig` or `.shieldaction`. That is
 **four separate requests**, each with its own justification text. The documented 2026 failure mode is
 the host app being approved while the extensions sit pending, which leaves you **unable to build a
 signed, submittable archive at all** — an approval that is 75% complete is worth nothing. Independently
@@ -168,11 +168,11 @@ to work with or without a lock.
 
 | Target | Bundle ID |
 |---|---|
-| Host app | `com.jasper.aura` |
-| Keyboard extension | `com.jasper.aura.keyboard` |
-| DeviceActivityMonitor extension | `com.jasper.aura.deviceactivity` |
-| ShieldConfiguration extension | `com.jasper.aura.shieldconfig` |
-| ShieldAction extension | `com.jasper.aura.shieldaction` |
+| Host app | `com.jasperdeen.aura` |
+| Keyboard extension | `com.jasperdeen.aura.keyboard` |
+| DeviceActivityMonitor extension | `com.jasperdeen.aura.deviceactivity` |
+| ShieldConfiguration extension | `com.jasperdeen.aura.shieldconfig` |
+| ShieldAction extension | `com.jasperdeen.aura.shieldaction` |
 
 - [ ] Create App Group `group.com.jasper.aura` and add it to the host app + keyboard + all extensions
 - [ ] Add `com.apple.developer.family-controls.development` in Xcode and verify a shield applies and
@@ -212,10 +212,10 @@ to work with or without a lock.
 
 | Bundle ID | Submitted | Case ID | Outcome | Date |
 |---|---|---|---|---|
-| `com.jasper.aura` | | | | |
-| `com.jasper.aura.deviceactivity` | | | | |
-| `com.jasper.aura.shieldconfig` | | | | |
-| `com.jasper.aura.shieldaction` | | | | |
+| `com.jasperdeen.aura` | | | | |
+| `com.jasperdeen.aura.deviceactivity` | | | | |
+| `com.jasperdeen.aura.shieldconfig` | | | | |
+| `com.jasperdeen.aura.shieldaction` | | | | |
 
 ---
 
@@ -235,10 +235,10 @@ to work with or without a lock.
 | Explicitly states this is **not** parental control of another person | The most common misread of a Screen Time request |
 | The old version's "for example, specific social or messaging apps" was cut | It invited the reviewer to imagine Aura policing a competitor's app |
 
-### Copy-paste text (host app: `com.jasper.aura`)
+### Copy-paste text (host app: `com.jasperdeen.aura`)
 
 > **App name:** Aura
-> **Bundle ID:** com.jasper.aura
+> **Bundle ID:** com.jasperdeen.aura
 > **Authorization mode:** `.individual` (the device owner authorising their own device)
 >
 > **Summary**
@@ -307,14 +307,14 @@ to work with or without a lock.
 Same text, with the summary paragraph replaced per target so it is obvious why *that* target needs
 the entitlement:
 
-- **`com.jasper.aura.deviceactivity`** — "This `DeviceActivityMonitor` extension starts and ends the
+- **`com.jasperdeen.aura.deviceactivity`** — "This `DeviceActivityMonitor` extension starts and ends the
   time-bounded pause window the user configured, and is the component that guarantees the
   restriction lifts automatically. It requires the Family Controls entitlement to receive
   `DeviceActivity` callbacks."
-- **`com.jasper.aura.shieldconfig`** — "This `ShieldConfigurationDataSource` extension renders the
+- **`com.jasperdeen.aura.shieldconfig`** — "This `ShieldConfigurationDataSource` extension renders the
   shield screen the user sees during their self-imposed pause, showing the user their own reason for
   the rule. It requires the Family Controls entitlement to resolve the shielded application tokens."
-- **`com.jasper.aura.shieldaction`** — "This `ShieldActionDelegate` extension handles the user's
+- **`com.jasperdeen.aura.shieldaction`** — "This `ShieldActionDelegate` extension handles the user's
   action on the shield screen, including ending the pause. It requires the Family Controls
   entitlement to modify the `ManagedSettingsStore`."
 

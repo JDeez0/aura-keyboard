@@ -1,6 +1,6 @@
 //
 //  AuraShieldConfigurationExtension.swift
-//  AuraShieldConfiguration (extension target: com.jasper.aura.shieldconfig)
+//  AuraShieldConfiguration (extension target: com.jasperdeen.aura.shieldconfig)
 //
 //  The screen a person sees when they open an app Aura is holding. It is the most
 //  emotionally loaded surface in the product — someone reaches for an app in a bad

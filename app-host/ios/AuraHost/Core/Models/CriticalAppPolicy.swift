@@ -58,7 +58,7 @@ struct CriticalAppPolicy: Codable, Sendable, Hashable {
         BundleIdentifier(unsafeTrusted: "com.apple.findmy"),           // Find My
         BundleIdentifier(unsafeTrusted: "com.apple.Passbook"),         // Wallet
         BundleIdentifier(unsafeTrusted: "com.apple.mobilecal"),        // Calendar
-        BundleIdentifier(unsafeTrusted: "com.jasper.aura")             // Aura itself
+        BundleIdentifier(unsafeTrusted: "com.jasperdeen.aura")             // Aura itself
     ]
 
     /// Human-readable names, for the Settings list. Parallel to `builtInExemptions`.
@@ -73,7 +73,7 @@ struct CriticalAppPolicy: Codable, Sendable, Hashable {
         BundleIdentifier(unsafeTrusted: "com.apple.findmy"):      "Find My",
         BundleIdentifier(unsafeTrusted: "com.apple.Passbook"):    "Wallet",
         BundleIdentifier(unsafeTrusted: "com.apple.mobilecal"):   "Calendar",
-        BundleIdentifier(unsafeTrusted: "com.jasper.aura"):       "Aura"
+        BundleIdentifier(unsafeTrusted: "com.jasperdeen.aura"):       "Aura"
     ]
 
     /// Apple's `ManagedSettingsStore` silently ignores a shield set larger than this.

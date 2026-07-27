@@ -50,7 +50,7 @@ import Foundation
 import os
 /// File-scope logger. Deliberately NOT an instance property named `log`: that shadowed the
 /// global `log()` function, which made `log(prior)` and `log(1.0 / …)` compile errors.
-private let classifierLog = OSLog(subsystem: "com.jasper.aura.keyboard", category: "classifier")
+private let classifierLog = OSLog(subsystem: "com.jasperdeen.aura.keyboard", category: "classifier")
 #endif
 
 /// The complete set of things this file may say out loud.

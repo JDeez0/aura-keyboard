@@ -33,7 +33,7 @@
 name: Aura
 
 options:
-  bundleIdPrefix: com.jasper
+  bundleIdPrefix: com.jasperdeen
   deploymentTarget:
     iOS: "17.0"
   # Sets LastUpgradeCheck. macos-26 runners ship Xcode 26, which Apple has required for
@@ -139,7 +139,7 @@ targets:
       - path: Shared/AuraSignalKit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.AuraSignalKit
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura.AuraSignalKit
         GENERATE_INFOPLIST_FILE: YES
         # A keyboard extension has a hard memory budget. Both shared frameworks are tiny;
         # they are dynamic so the app bundle carries one copy that all five binaries share
@@ -154,7 +154,7 @@ targets:
       - path: Shared/AuraSafetyKit
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.AuraSafetyKit
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura.AuraSafetyKit
         GENERATE_INFOPLIST_FILE: YES
         DEFINES_MODULE: YES
         SKIP_INSTALL: YES
@@ -189,7 +189,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura
         CODE_SIGN_ENTITLEMENTS: app-host/ios/Config/AuraHost.entitlements
         # No Assets.xcassets exists in the repo yet. The build succeeds without one; the
         # App Store Connect *upload* does not (a 1024pt icon is mandatory). See
@@ -220,7 +220,7 @@ targets:
       - path: app-host/ios/AuraHostTests
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.AuraHostTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura.AuraHostTests
         GENERATE_INFOPLIST_FILE: YES
     dependencies:
       # Also makes XcodeGen set TEST_HOST to AuraHost.app automatically.
@@ -270,7 +270,7 @@ targets:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).AuraKeyboardController
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura.keyboard
         CODE_SIGN_ENTITLEMENTS: app-host/ios/Config/AuraKeyboard.entitlements
     dependencies:
       - target: AuraSignalKit
@@ -282,7 +282,7 @@ targets:
   # Screen Time extensions
   #
   # Each has its OWN bundle ID, its OWN family-controls entitlement, and needs its OWN
-  # Family Controls (Distribution) approval from Apple — approval for com.jasper.aura
+  # Family Controls (Distribution) approval from Apple — approval for com.jasperdeen.aura
   # covers none of these. pre-flight/01-family-controls-entitlement-request.md §(b).
   #
   # Info.plists here are the existing hand-authored files in Config/; they are referenced
@@ -293,16 +293,16 @@ targets:
     templates: [ScreenTimeExtension]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.deviceactivity
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura.deviceactivity
 
   AuraShieldConfiguration:
     templates: [ScreenTimeExtension]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.shieldconfig
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura.shieldconfig
 
   AuraShieldAction:
     templates: [ScreenTimeExtension]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jasper.aura.shieldaction
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura.shieldaction

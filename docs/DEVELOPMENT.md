@@ -51,15 +51,15 @@ That is the whole setup. There are no dependencies to install, deliberately — 
 3. A physical **iPhone 15** registered for development.
 4. Python 3 with `pip` for the classifier upgrade path (`fasttext`, `onnxruntime`) — ticket C2/C4.
 5. Create the Xcode project (it is **not** in the repo yet):
-   - Host app target `Aura`, bundle ID `com.jasper.aura`.
-   - Keyboard extension target `AuraKeyboard`, bundle ID `com.jasper.aura.keyboard`.
+   - Host app target `Aura`, bundle ID `com.jasperdeen.aura`.
+   - Keyboard extension target `AuraKeyboard`, bundle ID `com.jasperdeen.aura.keyboard`.
    - **App Group `group.com.jasper.aura` on both targets**, plus Keychain Sharing.
    - Keyboard `Info.plist`: `RequestsOpenAccess = YES`, `NSExtensionPointIdentifier = com.apple.keyboard-service`, `NSExtensionPrincipalClass = …AuraKeyboardController`.
    - Add `nb_v0.json` to the keyboard target's Bundle Resources.
    - Add the `Aura.entitlements` Family Controls key **only after** the entitlement is granted, or signing fails.
 6. Run on the device, enable the keyboard and Full Access in Settings, type in Notes.
 
-> Bundle ID and App Group are `com.jasper.aura` / `group.com.jasper.aura`. Some archived documents use `io.aura.apphost` / `group.io.aura` — those are **wrong**; they came from a template guide. A mismatched App Group fails **silently**, which is why K4/A6 require a startup round-trip check.
+> Bundle ID and App Group are `com.jasperdeen.aura` / `group.com.jasper.aura`. Some archived documents use `io.aura.apphost` / `group.io.aura` — those are **wrong**; they came from a template guide. A mismatched App Group fails **silently**, which is why K4/A6 require a startup round-trip check.
 
 ---
 
@@ -220,7 +220,7 @@ Anything short of this is "merged", not "done", and it should say so in the comm
 
 ## 10. Decisions
 
-**Locked (founder-confirmed):** wellness-only, self-harm detection out of v1 · iOS-first · real-time app-kill re-scoped as impossible on consumer iOS · one brand, one wedge · on-device text, signal-only cloud · 18+ audience, teens Phase 5+ · free for v1 · "Aura" is the real name · bundle ID `com.jasper.aura` · repo private · **the conversational bot is v1, not Phase 2** · lockout duration fully user-customisable · accountability partner is post-v1.
+**Locked (founder-confirmed):** wellness-only, self-harm detection out of v1 · iOS-first · real-time app-kill re-scoped as impossible on consumer iOS · one brand, one wedge · on-device text, signal-only cloud · 18+ audience, teens Phase 5+ · free for v1 · "Aura" is the real name · bundle ID `com.jasperdeen.aura` · repo private · **the conversational bot is v1, not Phase 2** · lockout duration fully user-customisable · accountability partner is post-v1.
 
 **Open — see `planning/03-build-plan.md` §8:** OD-1 bot in v1 vs Phase 2 (the archived v2 plan contradicts the locked decision above) · OD-2 Flutter vs SwiftUI host app · OD-3 does a shield-less v1 ship · OD-4 Android timing · OD-5 how the training data gets built. Plus: critical-app exemption defaults (assumed, never confirmed), public origin-story positioning (deferred to the lawyer's memo), and the eventual model swap.
 

@@ -1,6 +1,6 @@
 //
 //  AuraKeyboardController.swift
-//  AuraKeyboard (extension target: com.jasper.aura.keyboard)
+//  AuraKeyboard (extension target: com.jasperdeen.aura.keyboard)
 //
 //  The `UIInputViewController`: lifecycle, mode detection, and wiring. It owns
 //  no drawing and no layout arithmetic — those live in KeyboardView /
@@ -72,7 +72,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// `Logger` interpolation of a non-literal is `private` by default, so a
     /// stray `\(text)` would be redacted in the log rather than leaked. That is
     /// a backstop, not a licence: nothing here logs text.
-    private let log = Logger(subsystem: "com.jasper.aura.keyboard", category: "controller")
+    private let log = Logger(subsystem: "com.jasperdeen.aura.keyboard", category: "controller")
 
     // MARK: - Model
 

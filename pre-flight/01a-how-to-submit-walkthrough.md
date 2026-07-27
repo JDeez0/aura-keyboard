@@ -9,7 +9,7 @@
 > approval, no queue ([Apple — Requesting the Family Controls entitlement](https://developer.apple.com/documentation/familycontrols/requesting-the-family-controls-entitlement),
 > retrieved 2026-07-26) `[apple]`. Apple's manual grant is required **only for TestFlight and App Store
 > distribution**. Also: the grant is **per App ID**, and each extension is its own App ID — approving
-> `com.jasper.aura` approves nothing else, so this walkthrough's §D must be repeated for
+> `com.jasperdeen.aura` approves nothing else, so this walkthrough's §D must be repeated for
 > `.deviceactivity`, `.shieldconfig` and `.shieldaction`. **Four requests, not one.**
 
 ---
@@ -17,7 +17,7 @@
 ## 0. Pick your bundle ID (decide once, before starting)
 
 Convention: `com.<your-handle>.aura`. Must be globally unique; ideally a domain you control.
-Default suggestion: **`com.jasper.aura`** — confirm no other app of yours uses it.
+Default suggestion: **`com.jasperdeen.aura`** — confirm no other app of yours uses it.
 
 Record it here once decided: `com.______________________.aura`
 

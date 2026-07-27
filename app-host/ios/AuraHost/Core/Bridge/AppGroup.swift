@@ -16,11 +16,11 @@ enum AppGroup {
     /// ShieldAction extension.
     static let identifier = "group.com.jasper.aura"
 
-    static let hostBundleID = "com.jasper.aura"
-    static let keyboardBundleID = "com.jasper.aura.keyboard"
-    static let deviceActivityBundleID = "com.jasper.aura.deviceactivity"
-    static let shieldConfigBundleID = "com.jasper.aura.shieldconfig"
-    static let shieldActionBundleID = "com.jasper.aura.shieldaction"
+    static let hostBundleID = "com.jasperdeen.aura"
+    static let keyboardBundleID = "com.jasperdeen.aura.keyboard"
+    static let deviceActivityBundleID = "com.jasperdeen.aura.deviceactivity"
+    static let shieldConfigBundleID = "com.jasperdeen.aura.shieldconfig"
+    static let shieldActionBundleID = "com.jasperdeen.aura.shieldaction"
 
     /// `UserDefaults` keys in the shared suite.
     enum Key {
