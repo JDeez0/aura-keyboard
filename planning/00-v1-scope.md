@@ -137,7 +137,6 @@ Each is a real future feature. None of them ship in v1. Do not implement "a litt
 | 12 | **Cloud inference of any text** | Permanent privacy stance (the moat) | Never |
 | 13 | **Teen (13–17) access** | v1 is 18+ only (simplest legal/review posture); under-18 on an emotion-adjacent app triggers COPPA + stricter App Store review | Phase 5+, with its own legal gate |
 | 14 | **Paid tier / monetization** | v1 is entirely free; Guideline 4.10 (don't monetize Screen Time) makes paid design non-trivial | Decide post-launch with usage data |
-| 15 | **Signature onboarding: mandatory animal-avatar chosen via a 3-word prompt to a conversational brand mascot** | Concept only, not designed — founder wants v1's core wedge proven first, and this needs a dedicated founder Q&A discovery pass before any spec exists (not an autonomous build). See [#188](https://github.com/JDeez0/aura-keyboard/issues/188) for the full framing, verbatim from the founder, and the open questions (voice/tone fit with `docs/claims-language.md`, privacy treatment of the 3 input words, animal-pool scope/licensing, youth-coding risk against §C's anti-goals). | Whenever the founder wants to run that Q&A pass — pick up via #188, do not start speccing unprompted |
 
 ---
 
