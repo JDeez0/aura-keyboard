@@ -342,9 +342,11 @@ the victim's access to the apps they use to reach the outside world is throttled
 
 ### 4.3 What the repo currently does about this
 
-Nothing. There is no mention of coercion, abuse, stalkerware, or third-party installation anywhere in
-`planning/`, `pre-flight/`, or `docs/` (verified by grep, 2026-07-26). `04-risk-register.md` R4 considers
-only an external breach.
+**Partially resolved 2026-07-26.** AB-1, AB-3, and AB-4 are now written into `00-v1-scope.md` §A.4
+(hard cap, non-removable exemption list) and §C (no-secret anti-goal) — see issue #100. Still open:
+AB-2, AB-5/AB-5a, AB-6, AB-7, AB-9, AB-10 are enforced only by this document, not by scope/code, and
+AB-8 (the "Is Aura yours?" safety screen) has no tracking issue yet. `04-risk-register.md` R4 still
+considers only an external breach, not this vector.
 
 ### 4.4 Design constraints that must be treated as hard requirements
 

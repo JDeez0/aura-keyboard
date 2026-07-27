@@ -26,7 +26,25 @@ Six user-facing capabilities. Nothing else ships. **The throughline is personali
 
 3. **A conversational on-device bot that explains its intervention.** *(Now in v1 — was Phase 2.)* When the user is paused/locked, the host app's on-device LLM (Phi-4-mini via MLX) carries a **back-and-forth conversation** — not a one-shot prompt. The bot **explains why it locked the user's apps** (referencing the trigger and the user's own pre-configured rules), talks it through with them, and references their past reflections over time. Input to the LLM is the *derived signal* + the user's own goal text, never stored typed text. **This is the heart of the v1 experience**, which means the MLX integration is on the critical path from day one (see `02-architecture.md` §4, `04-risk-register.md` H3).
 
-4. **User-customizable app shielding via Screen Time.** The user pre-selects their danger apps and sets **per-rule lockout durations**, with a **sane cap and critical-app exemptions** (Phone, Maps, emergency services, and a user-editable list are exempt by default so a bad day can't lock someone out of essentials). On a trigger, the chosen apps get shielded for the user-chosen window. *Pre-selected apps only; user-overridable by design.*
+4. **User-customizable app shielding via Screen Time.** The user pre-selects their danger apps and sets **per-rule lockout durations, hard-capped at 24 hours regardless of configuration** (AB-3), with a **permanently non-removable critical-app exemption list — Phone, Messages, Emergency SOS, Maps, Settings** (AB-4) — so a bad day, or someone else's hand on the settings, can never lock a person out of essentials. On a trigger, the chosen apps get shielded for the user-chosen window. *Pre-selected apps only; user-overridable by design — the exemption list itself is the one thing that is not.*
+
+   > **AB-3 / AB-4, and why the cap and the exemption list are non-negotiable in a way nothing else
+   > in §A is.** `docs/audits/threat-model.md` §4 documents that Aura's exact capability set — total
+   > input visibility, emotional-state inference, and app restriction — is also the capability set of
+   > coercive-control software, and that a passcode holder can configure it against someone else in
+   > about four minutes. A multi-day lockout of messaging apps set by someone other than the person
+   > holding the phone is a safety incident, not a feature; an exemption list a passcode holder can
+   > edit is not an exemption list. Both are unconditional constraints on §A.4, not tunable defaults.
+   >
+   > **Honest caveat (issue #48):** on iOS ≤ 26.3 the built-in exemption list is *not* a real
+   > bundle-ID filter against the picker's opaque `ApplicationToken`s — Apple deliberately makes
+   > tokens unreadable, so `CriticalAppPolicy.swift`'s filter only catches identifiers Aura can
+   > already see. **The actual guarantee for this case is the unconditional, no-confirmation
+   > `endAllLockouts()` escape hatch** (AB-2), reachable from Home, Settings, and the shield itself.
+   > What §A.4 promises today is: (a) the built-in list is never user-*removable*, and (b) a total
+   > escape hatch always exists regardless of what got shielded. It does not yet promise per-app
+   > token-level exemption is technically enforced — that requires the
+   > `family-controls.app-and-website-usage` entitlement, tracked separately in #48.
 
    > **Two constraints on this capability that were not written down before 2026-07-26.**
    > **(i) It is not real-time, and not for the reason previously given.** Screen Time shields *are*
@@ -97,6 +115,7 @@ These are more important than the IN list — they're the failure modes.
 - **❌ No trying to defeat the iOS sandbox.** No private APIs, no jailbreak paths, no "real-time app kill" hacks. (R1 accepted; R3.)
 - **❌ No second surface for v1.** One product, one brand, one audience (adults who regret texts). No youth variant, no B2B/parental fork yet.
 - **❌ No Critical Alert notifications.** Apple won't grant them for wellness; don't apply. Use Time Sensitive.
+- **❌ No secret may ever gate Aura's own controls.** No PIN, password, "parent mode," "accountability lock," or any credential that one person can set and another cannot clear — **not even one the user sets for themselves.** A secret the user can set is a secret an abuser can set; this is what turns a self-binding commitment device into third-party control (AB-1, `docs/audits/threat-model.md` §4.4). **Friction is legitimate, authorisation is a weapon**: Aura may impose delays, breathing exercises, typed confirmations, a capped countdown before unlocking — it may never require a secret to do so. This is accepted as a real product cost (commitment-device users, and every competitor, want a locking PIN); the alternative is building the exact software this document exists to not build.
 
 ---
 
@@ -144,9 +163,9 @@ Default answer to "can we also add X in v1?" is **no, log it in §B and revisit 
   > 1.3× gate), in a direction the reframing hypothesis did not predict. The ship-blocker below is
   > unchanged.
 - The **intervention is conversational and personalized**: the bot explains *why* it locked your apps (per your rules), talks it through, and remembers your past reflections. Not a one-shot prompt, not a general chatbot, not a therapist, not a prose editor.
-- The **personalization is the point**: the user defines their triggers, picks their apps, sets per-rule durations (minutes → capped-at-days), and shapes what the bot says. This is the core differentiator, not a settings menu.
+- The **personalization is the point**: the user defines their triggers, picks their apps, sets per-rule durations (minutes → **hard-capped at 24 hours, AB-3**), and shapes what the bot says. This is the core differentiator, not a settings menu — but the duration cap and the critical-app exemption list (§A.4) are the two personalization knobs that do not turn.
 - The **onboarding teaches the personalization model**: install keyboard → enable Full Access → Screen Time Access → set up your first custom rule (trigger + apps + duration + bot message) → refine over time. Not a wall of toggles.
-- The **shielding is user-shaped**: per-rule apps + per-rule durations, with critical apps (Phone/Maps/emergency) exempt by default and a sane max cap. Not a fixed "1–3 min" cooldown.
+- The **shielding is user-shaped**: per-rule apps + per-rule durations, with critical apps (Phone, Messages, Emergency SOS, Maps, Settings) permanently exempt and a 24-hour hard cap. Not a fixed "1–3 min" cooldown.
 - The **brand is ONE voice**: calm, private, adult, non-clinical. Not playful, not clinical.
 
 Everything else is a Phase 5+ conversation.

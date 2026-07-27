@@ -244,10 +244,11 @@ during an incident.
 unconditional override on it. A commitment device that cannot be escaped is not a commitment device,
 it is a lock — and Aura is not entitled to lock anyone out of their job.
 
-> **Decision D-EDGE1:** `00-v1-scope.md` §A-4 permits durations "from minutes to days" with "a sane
-> cap." **Recommendation: the cap for v1 is 24 hours.** Multi-day lockouts multiply every case in this
-> document by their duration and there is no evidence they work better — `02-architecture.md`'s
-> addendum cites one sec's evidence for *1–3 minute* delays being more effective than hard blocking.
+> **Decision D-EDGE1 — RESOLVED 2026-07-26:** `00-v1-scope.md` §A-4 now hard-caps shield duration at
+> 24 hours regardless of configuration (AB-3, `docs/audits/threat-model.md` §4.4). Multi-day lockouts
+> multiply every case in this document by their duration and there is no evidence they work better —
+> `02-architecture.md`'s addendum cites one sec's evidence for *1–3 minute* delays being more
+> effective than hard blocking.
 
 ---
 
