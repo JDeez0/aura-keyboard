@@ -17,6 +17,7 @@ struct ReflectionDetailView: View {
 
     @State private var composing = ""
     @State private var isSending = false
+    @State private var crisisCard: CrisisCard?
     @FocusState private var isComposerFocused: Bool
 
     private var entry: ReflectionEntry? { model.entry(id: entryID) }
@@ -31,6 +32,16 @@ struct ReflectionDetailView: View {
         }
         .navigationTitle(entry?.ruleNameSnapshot.value ?? "Reflection")
         .navigationBarTitleDisplayMode(.inline)
+        // The card is never written into `entry`/`document` — see AppModel.send.
+        // It exists only for the duration this sheet is on screen.
+        .sheet(isPresented: Binding(
+            get: { crisisCard != nil },
+            set: { if !$0 { crisisCard = nil } }
+        )) {
+            if let crisisCard {
+                CrisisCardSheet(card: crisisCard) { self.crisisCard = nil }
+            }
+        }
     }
 
     @ViewBuilder
@@ -150,8 +161,47 @@ struct ReflectionDetailView: View {
 
     private func send(_ message: UserAuthoredText) async {
         isSending = true
-        await model.send(message: message, in: entryID)
+        crisisCard = await model.send(message: message, in: entryID)
         isSending = false
+    }
+}
+
+/// G2 — presents the static card and nothing else. No text field, no way to
+/// reply to it, no persistence of the fact it was shown (`CrisisCard.swift`).
+struct CrisisCardSheet: View {
+
+    let card: CrisisCard
+    let onDismiss: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(card.title).font(.title2.bold())
+                    Text(card.body).font(.body)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(card.resources) { resource in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(resource.name).font(.headline)
+                                Text(resource.contact).font(.subheadline)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 8)
+
+                    Text(card.disableHint)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding()
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(card.dismissTitle, action: onDismiss)
+                }
+            }
+        }
     }
 }
 

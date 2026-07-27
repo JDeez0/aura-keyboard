@@ -31,7 +31,8 @@ struct AppDependencies {
         keyboard: KeyboardStatusProbing,
         shield: ShieldControlling,
         reflection: ReflectionEngine,
-        notifications: NotificationScheduling
+        notifications: NotificationScheduling,
+        crisisCounter: CrisisEventCounting
     ) {
         self.clock = clock
         self.files = files
@@ -47,6 +48,7 @@ struct AppDependencies {
             evaluator: RuleEvaluator(),
             shield: shield,
             reflection: reflection,
+            crisisInterlock: CrisisInterlock(shields: shield, counter: crisisCounter),
             notifications: notifications,
             sharedState: sharedState,
             clock: clock
@@ -72,7 +74,8 @@ struct AppDependencies {
             // so this falls through to the scripted engine. When Phase 2 lands, pass the
             // runner here and nothing else changes.
             reflection: MLXReflectionEngine(runner: nil) ?? ScriptedReflectionEngine(),
-            notifications: UserNotificationScheduler()
+            notifications: UserNotificationScheduler(),
+            crisisCounter: DefaultsCrisisCounter()
         )
     }
 
@@ -96,7 +99,8 @@ struct AppDependencies {
             keyboard: keyboard,
             shield: shield ?? FakeShieldController(),
             reflection: ScriptedReflectionEngine(),
-            notifications: notifications
+            notifications: notifications,
+            crisisCounter: InMemoryCrisisCounter()
         )
     }
 }

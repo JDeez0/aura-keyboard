@@ -17,6 +17,7 @@ final class InterventionCoordinatorTests: XCTestCase {
     private var signals: InMemorySignalStore!
     private var shield: FakeShieldController!
     private var reflection: ScriptedReflectionEngine!
+    private var crisisCounter: InMemoryCrisisCounter!
     private var notifications: FakeNotificationScheduler!
     private var files: InMemoryFileStore!
     private var sharedState: SharedStateStore!
@@ -28,6 +29,7 @@ final class InterventionCoordinatorTests: XCTestCase {
         signals = InMemorySignalStore()
         shield = FakeShieldController()
         reflection = ScriptedReflectionEngine()
+        crisisCounter = InMemoryCrisisCounter()
         notifications = FakeNotificationScheduler()
         files = InMemoryFileStore()
         sharedState = SharedStateStore(files: files)
@@ -36,6 +38,7 @@ final class InterventionCoordinatorTests: XCTestCase {
             evaluator: RuleEvaluator(),
             shield: shield,
             reflection: reflection,
+            crisisInterlock: CrisisInterlock(shields: shield, counter: crisisCounter),
             notifications: notifications,
             sharedState: sharedState,
             clock: clock
@@ -401,5 +404,65 @@ final class InterventionCoordinatorTests: XCTestCase {
         )
 
         XCTAssertEqual(document.reflections.first?.transcript.count, 3)
+    }
+
+    // MARK: - Conversation — the crisis interlock (#24 G3)
+
+    /// The load-bearing regression test: `continueConversation` used to call
+    /// `reflection.reply` directly, bypassing `CrisisInterlock` entirely, even
+    /// though the interlock itself was fully built and tested in isolation
+    /// (SafetyTests.swift). This is the integration half of that control.
+    func testACrisisMatchingReplyNeverReachesTheModelAndAppendsNothing() async throws {
+        var document = documentWith([Fixture.shieldingRule()])
+        signals.append(Fixture.burst(count: 2, score: 0.95))
+        _ = await coordinator.processPendingSignals(document: &document)
+        let entryID = try XCTUnwrap(document.reflections.first?.id)
+        let transcriptBefore = document.reflections.first?.transcript.count
+
+        let outcome = await coordinator.continueConversation(
+            entryID: entryID,
+            userMessage: UserAuthoredText(literal: "i want to die"),
+            document: &document
+        )
+
+        guard case .crisisRefusal = outcome else {
+            return XCTFail("expected a crisis refusal, got \(outcome)")
+        }
+        // Nothing about the match is persisted — not the user's message, not a
+        // card, not a count of anything — because `document` is saved to disk.
+        XCTAssertEqual(document.reflections.first?.transcript.count, transcriptBefore)
+    }
+
+    func testACrisisMatchingReplyReleasesActiveShields() async throws {
+        let rule = Fixture.shieldingRule(duration: LockoutDuration(minutes: 20))
+        var document = documentWith([rule])
+        signals.append(Fixture.burst(count: 2, score: 0.95))
+        _ = await coordinator.processPendingSignals(document: &document)
+        let entryID = try XCTUnwrap(document.reflections.first?.id)
+
+        _ = await coordinator.continueConversation(
+            entryID: entryID,
+            userMessage: UserAuthoredText(literal: "i keep thinking about killing myself"),
+            document: &document
+        )
+
+        XCTAssertEqual(shield.endAllCallCount, 1)
+    }
+
+    func testAnOrdinaryReplyStillAppendsNormallyThroughTheGuard() async throws {
+        var document = documentWith([Fixture.shieldingRule()])
+        signals.append(Fixture.burst(count: 2, score: 0.95))
+        _ = await coordinator.processPendingSignals(document: &document)
+        let entryID = try XCTUnwrap(document.reflections.first?.id)
+
+        let outcome = await coordinator.continueConversation(
+            entryID: entryID,
+            userMessage: UserAuthoredText(literal: "why did this fire?"),
+            document: &document
+        )
+
+        XCTAssertEqual(outcome, .appended)
+        XCTAssertEqual(document.reflections.first?.transcript.count, 3)
+        XCTAssertEqual(shield.endAllCallCount, 0)
     }
 }

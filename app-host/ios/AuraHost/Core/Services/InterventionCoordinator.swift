@@ -58,6 +58,7 @@ final class InterventionCoordinator {
     private let evaluator: RuleEvaluating
     private let shield: ShieldControlling
     private let reflection: ReflectionEngine
+    private let guardedReflection: GuardedReflectionEngine
     private let notifications: NotificationScheduling
     private let sharedState: SharedStateStore
     private let clock: AuraClock
@@ -70,6 +71,7 @@ final class InterventionCoordinator {
         evaluator: RuleEvaluating,
         shield: ShieldControlling,
         reflection: ReflectionEngine,
+        crisisInterlock: CrisisInterlock,
         notifications: NotificationScheduling,
         sharedState: SharedStateStore,
         clock: AuraClock
@@ -78,6 +80,10 @@ final class InterventionCoordinator {
         self.evaluator = evaluator
         self.shield = shield
         self.reflection = reflection
+        // Every user reply on the conversation surface goes through this, not through
+        // `reflection` directly — see CrisisInterlock.swift. `opening(for:)` carries no
+        // user text (Aura speaks first), so it is exempt and still calls `reflection`.
+        self.guardedReflection = GuardedReflectionEngine(engine: reflection, interlock: crisisInterlock)
         self.notifications = notifications
         self.sharedState = sharedState
         self.clock = clock
@@ -318,17 +324,31 @@ final class InterventionCoordinator {
 
     // MARK: - Conversation
 
-    /// Appends the user's message and Aura's response to a reflection entry.
+    /// What happened to a conversation turn. Two cases, matching
+    /// `GuardedReflectionEngine.Response` — a refusal is never appended to the
+    /// transcript (`document`, which is persisted), so the caller needs this to
+    /// know whether there is anything to show the user this call.
+    enum ConversationTurnOutcome: Equatable {
+        case appended
+        case crisisRefusal(CrisisCard)
+    }
+
+    /// Appends the user's message and Aura's response to a reflection entry —
+    /// unless the message matches the crisis interlock, in which case **no
+    /// model is called and nothing is appended**; the caller gets the static
+    /// card back to show transiently instead.
+    @discardableResult
     func continueConversation(
         entryID: UUID,
         userMessage: UserAuthoredText,
         document: inout AuraDocument
-    ) async {
+    ) async -> ConversationTurnOutcome {
         guard let entry = document.reflections.first(where: { $0.id == entryID }),
-              let rule = document.rule(id: entry.ruleID) ?? reconstructedRule(from: entry) else { return }
+              let rule = document.rule(id: entry.ruleID) ?? reconstructedRule(from: entry) else {
+            return .appended
+        }
 
         let now = clock.now
-        let userTurn = ReflectionMessage(speaker: .user, text: userMessage, at: now)
 
         let context = ReflectionContext(
             rule: rule,
@@ -343,15 +363,23 @@ final class InterventionCoordinator {
             now: now
         )
 
-        let response = await reflection.reply(
+        let result = await guardedReflection.reply(
             to: userMessage,
             context: context,
-            transcript: entry.transcript
+            transcript: entry.transcript,
+            now: now
         )
 
-        document.updateReflection(id: entryID) { stored in
-            stored.transcript.append(userTurn)
-            stored.transcript.append(response)
+        switch result {
+        case .refusal(let card):
+            return .crisisRefusal(card)
+        case .message(let response):
+            let userTurn = ReflectionMessage(speaker: .user, text: userMessage, at: now)
+            document.updateReflection(id: entryID) { stored in
+                stored.transcript.append(userTurn)
+                stored.transcript.append(response)
+            }
+            return .appended
         }
     }
 

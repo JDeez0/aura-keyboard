@@ -223,15 +223,24 @@ final class AppModel: ObservableObject {
 
     func entry(id: UUID) -> ReflectionEntry? { document.reflections.first { $0.id == id } }
 
-    func send(message: UserAuthoredText, in entryID: UUID) async {
+    /// Returns the crisis card to show, transiently, if `message` matched the
+    /// crisis interlock. `nil` means the turn was appended normally — nothing
+    /// about a refusal is ever written into `document` (CrisisInterlock.swift).
+    @discardableResult
+    func send(message: UserAuthoredText, in entryID: UUID) async -> CrisisCard? {
         var working = document
-        await deps.coordinator.continueConversation(
+        let outcome = await deps.coordinator.continueConversation(
             entryID: entryID,
             userMessage: message,
             document: &working
         )
         document = working
         save()
+
+        if case .crisisRefusal(let card) = outcome {
+            return card
+        }
+        return nil
     }
 
     func setNote(_ note: UserAuthoredText?, on entryID: UUID) {
