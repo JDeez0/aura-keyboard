@@ -95,9 +95,11 @@ An iOS app with a **custom keyboard extension**, for adults, free at launch.
 5. Optionally, if the user grants **Screen Time (Family Controls)** authorization and configures it,
    apps **the user pre-selected** are shielded for a duration **the user chose**. Phone, emergency
    calling, and Maps are exempt by default. The user can lift it at any time.
-6. The host app runs an **on-device small language model** (Phi-4-mini via Apple MLX) that
-   conversationally explains why the shield fired and can reference the user's own past reflections.
-   **No cloud inference. No API call. Nothing transmitted.**
+6. The host app runs a **deterministic, templated response composer** (fixed copy + a small keyword
+   intent classifier over the user's own reply — not a generative model) that explains why the shield
+   fired and can reference the user's own past reflections. **A generative on-device model (Phi-4-mini
+   via Apple MLX) is a possible Phase-3 addition, not part of v1** — see Q14 and Q21. **No cloud
+   inference. No API call. Nothing transmitted**, in either version.
 
 ### What Aura v1 explicitly does not do
 
@@ -362,6 +364,23 @@ sharing; any workplace, school, or enterprise tier *(note: an employer- or schoo
 is a **prohibited practice** under EU AI Act Art. 5(1)(f) if any biometric signal is ever added, and
 is contractually barred in our draft ToS §5)*; and Android/EU expansion.
 
+**Q21. Does the reflection bot meet the statutory definition of a "companion chatbot" — California
+SB 243 (effective 2026-01-01), New York's companion-chatbot law (effective 2025-11-05), Illinois'
+WOPR Act (PA 104-0054, its §20 also separately reaches §A.1's escalation detection), Nevada AB 406,
+Washington HB 2225, or Oregon SB 1546?** We've made a product decision, not a legal one, that changes
+the analysis: **v1 ships a deterministic, non-adaptive response composer** (fixed templates + a small
+intent classifier over the user's reply — `misfire`/`wantsOut`/`asksWhy`/`agrees`/`venting`/`unclear`),
+not a generative model. Our reading is that this has a real argument for falling outside "adaptive,
+human-like responses" (CA) and "simulate a sustained human or human-like relationship" (NY), but we
+are not confident in that reading and it is exactly the kind of boundary-drawing we need counsel for.
+**If any of these apply:** obligations include AI-status disclosure (NY: at start and at least every
+3 hours), detecting suicidal ideation and referring to crisis services, publishing the crisis protocol,
+and (CA) annual reports to the Office of Suicide Prevention from 2027-07-01 — the last two would
+directly conflict with §B-1's deferral of self-harm detection out of v1, so this question and the SaMD
+question (Q10-Q11) need to be answered together, not independently. CA carries a private right of
+action at $1,000+ per violation plus fees; NY is AG enforcement up to $15,000/day. **Decision blocked:**
+whether the bot ships at all in its current form, and if it does, whether §B-1's deferral can stand.
+
 ---
 
 ## 4. Decisions blocked, by question
@@ -373,7 +392,8 @@ is contractually barred in our draft ToS §5)*; and Android/EU expansion.
 | Twilio SMS in or out of v1 | Q7 | v1 scope, privacy label |
 | Exact wording of the privacy claim | Q8 | Privacy policy, App Store description, onboarding copy |
 | Whether the shield can fire automatically | Q11 | Core interaction design; also App Store RJ-1 |
-| Whether the LLM bot ships in v1 | Q14 | **Scope §A-3 — "the heart of the v1 experience"** |
+| Whether the LLM bot ships in v1 | Q14 | **Scope §A-3 — now a deterministic composer by default; Q14 covers the Phase-3 generative fallback** |
+| Whether the bot triggers companion-chatbot statutes, and whether §B-1's deferral can still stand | Q21 | **Whether the deterministic composer (or any future generative fallback) can ship at all** |
 | Entity formation + Apple account conversion | Q15 | **Family Controls entitlement sequencing; App Store submission. Longest lead time.** |
 | EU storefront availability | Q17 | App Store territory config |
 | Final claims language | Q10, Q12, Q9 | All marketing, all copy, all screenshots |
