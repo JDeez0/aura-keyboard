@@ -217,6 +217,30 @@ Within-pair spread: mean 0.142, median 0.023, p90 0.494, max 0.852 → **FAIL** 
 
 **Not shippable.** The bias gate fails, and the corpus is 252 examples written by one person. The gap closes via more and better-sourced data (C1), a stronger model (C2), and a real audit (C3) — in that order.
 
+> **These numbers do not answer the question that decides how often a real user gets nudged
+> (decision recorded 2026-07-26, issue #70).** Precision 0.936 is measured on a corpus that is,
+> by construction, roughly balanced across the three classes. Real typing is not: the founder's
+> own cited statistic implies genuine escalations are on the order of **<2% of all messages
+> typed**, not the ~30–50% implicit in a curated eval set. At that real base rate, the arithmetic
+> in #70 shows the corpus-measured precision does not transfer — precision ≥0.70 in production
+> would require a neutral false-positive rate roughly **43× lower** than what threshold 0.80
+> measures here, not the ~3× the naive reading suggests.
+>
+> **Decision: v1 does not ship at the corpus-optimal threshold (0.80).** It ships at a much
+> stricter point, chosen so the classifier fires on roughly the **top ~0.5% of real message
+> scores** — deliberately trading most recall away (an estimated ~1 in 10 genuine escalations
+> caught) for a nudge rate a real person can trust (on the order of ~2/week, mostly correct)
+> rather than the ~27/week, mostly-wrong rate the 0.80 threshold would produce in the field.
+>
+> **This threshold cannot be set from this corpus.** It requires the real-message score
+> distribution from actual typing — exactly what issue #71's "real-text classifier eval" step
+> (pasting real sent messages from a small cohort and scoring them with this model) is for. Until
+> that data exists, **treat 0.80 as a corpus-tuning artifact, not a production value**, and do not
+> ship a numeric threshold to the keyboard target without it being derived from real-text scores.
+> This also relaxes the training-data ask in #37: a narrower, higher-precision target needs far
+> less labeled data than the original ~15,000-example, months-scale corpus that estimate was
+> built around.
+
 ---
 
 ## Porting to Swift (task C4)

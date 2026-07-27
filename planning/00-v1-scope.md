@@ -10,7 +10,7 @@
 - **Brand name:** **Aura** (real product name, not a code name).
 - **Origin story:** public positioning stays **neutral/universal** ("everyone sends texts they regret") for now; how far to lean on the founder's TLE story is deferred to the FDA-lawyer consult's claims memo.
 
-Locked decisions behind this scope: wellness-only · iOS-first · one brand · on-device text · MLX/Phi-4-mini. See `README.md`.
+Locked decisions behind this scope: wellness-only · iOS-first · one brand · on-device text · deterministic Tier-0 bot (MLX/Phi-4-mini demoted to an optional Phase-3 rewriter, decision recorded 2026-07-26 in issue #60). See `README.md`.
 
 ---
 
@@ -24,7 +24,34 @@ Six user-facing capabilities. Nothing else ships. **The throughline is personali
 
 2. **A real-time in-keyboard nudge.** When a trigger fires, the keyboard shows a reflect/pause card (breath timer + a prompt **the user wrote or customized**). This is the *only* real-time surface we own on iOS.
 
-3. **A conversational on-device bot that explains its intervention.** *(Now in v1 — was Phase 2.)* When the user is paused/locked, the host app's on-device LLM (Phi-4-mini via MLX) carries a **back-and-forth conversation** — not a one-shot prompt. The bot **explains why it locked the user's apps** (referencing the trigger and the user's own pre-configured rules), talks it through with them, and references their past reflections over time. Input to the LLM is the *derived signal* + the user's own goal text, never stored typed text. **This is the heart of the v1 experience**, which means the MLX integration is on the critical path from day one (see `02-architecture.md` §4, `04-risk-register.md` H3).
+3. **A conversational on-device bot that explains its intervention.** *(Now in v1 — was Phase 2.)* When the user is paused/locked, the host app carries a **back-and-forth conversation** — not a one-shot prompt. The bot **explains why it locked the user's apps** (referencing the trigger and the user's own pre-configured rules), talks it through with them, and references their past reflections over time.
+
+   > **Decision, 2026-07-25 (OD-1 / [#60](https://github.com/JDeez0/aura-keyboard/issues/60)): v1 ships a
+   > deterministic Tier-0 composer, not a generative LLM.** Everything the bot needs to say — the rule
+   > name, trigger, escalation band, shielded apps, duration, the user's own written message, their goal
+   > text, their reflection history — is already a struct the app holds; the earlier framing of this as a
+   > **language-modelling task** was the error. The one genuinely open-ended part (an arbitrary user reply)
+   > collapses to a small **intent classifier** (`misfire` / `wantsOut` / `asksWhy` / `agrees` / `venting` /
+   > `unclear`), which is simpler than the escalation classifier already in `classifier/`. This is what
+   > `ScriptedReflectionEngine` (`app-host/ios/AuraHost/Core/Reflection/ScriptedReflectionEngine.swift`)
+   > already implements — templated, deterministic, on-device by construction, fully unit-tested, and
+   > **not a placeholder waiting for the LLM.** It is also already the effective default:
+   > `AppDependencies.live()` falls through to it because no MLX runtime exists yet.
+   >
+   > **Phi-4-mini via MLX is demoted to an optional Phase-3 rewriter behind a kill switch** (the
+   > `LanguageModelRunning` seam already exists in `MLXReflectionEngine.swift` for exactly this), gated on
+   > (a) a device capable of measuring it honestly (see #8) and (b) the SB 243 / NY companion-chatbot
+   > legal question in #61, which a deterministic responder has a real — not certain — argument for
+   > falling outside of. Reasons this beats the generative path for v1, not just cheaper: no unguarded
+   > generative surface pointed at a distressed adult; every output is enumerable and testable before
+   > ship; ~85% of the experience at ~10% of the engineering cost; and it matches the one RCT-validated
+   > precedent in this product category (Woebot's clinically-validated version was rule-based — its
+   > generative successor shut down in 2025-06).
+   >
+   > Input to the composer is the *derived signal* + the user's own goal/rule text, never stored typed
+   > text — that constraint is unchanged and is enforced by `PromptBuilder`'s signature either way.
+   > **This is still the heart of the v1 experience**; what changed is what "the bot" means, not whether
+   > it ships (see `02-architecture.md` §4, `04-risk-register.md` H3).
 
 4. **User-customizable app shielding via Screen Time.** The user pre-selects their danger apps and sets **per-rule lockout durations, hard-capped at 24 hours regardless of configuration** (AB-3), with a **permanently non-removable critical-app exemption list — Phone, Messages, Emergency SOS, Maps, Settings** (AB-4) — so a bad day, or someone else's hand on the settings, can never lock a person out of essentials. On a trigger, the chosen apps get shielded for the user-chosen window. *Pre-selected apps only; user-overridable by design — the exemption list itself is the one thing that is not.*
 
@@ -76,6 +103,17 @@ Six user-facing capabilities. Nothing else ships. **The throughline is personali
 > **Separately: the acceptance criteria this gate sits alongside are arithmetically unsatisfiable.**
 > Precision ≥ 0.70 *and* neutral false-nudge < 10% hold jointly only at a ~24% base rate; the real base
 > rate is under 2%. An operating point has to be chosen explicitly. R32 / OD-8.
+>
+> **Decided, 2026-07-25 ([#70](https://github.com/JDeez0/aura-keyboard/issues/70)): fire on roughly the
+> top ~0.5% of real message scores**, accepting an estimated ~1-in-10 recall on genuine escalations in
+> exchange for a nudge rate a person can actually trust (order of ~2/week, mostly right, instead of the
+> ~27/week mostly-wrong the corpus-optimal threshold implies at the real base rate). **The specific
+> numeric threshold cannot be set from the 252-seed corpus** — it has to be derived from the score
+> distribution of real typed messages, which is exactly what #71's validation sprint (real-text
+> classifier eval) exists to produce. Until that data exists, the corpus-tuned threshold
+> (`classifier/README.md`, currently 0.80) is a development stand-in, not a production value, and must
+> not ship to the keyboard target unrevised. See `classifier/README.md`'s "Acceptance criteria" section
+> for the full arithmetic. This also lowers the training-data bar in #37 — see below.
 
 ---
 

@@ -152,14 +152,38 @@ These are the contradictions consolidation could **not** resolve. Each is filed 
 > corrections — the settled corrections were applied in place and are marked inline in each file.
 > OD-6 (real-time shield) and OD-9 (Full Access) are both cheap to *inform* with a device spike; run
 > the spikes before deciding either.
+>
+> **2026-07-26, later the same day: OD-1, OD-2, OD-5, OD-6 and OD-8 are now DECIDED** — see each
+> section below. **Also decided: the device question ([#8](https://github.com/JDeez0/aura-keyboard/issues/8)) —
+> acquire or borrow an iPhone 15 Pro / 16**, rather than staying on the base iPhone 15 or declaring
+> the Pro the v1 minimum. This unblocks the OD-6 and OD-9 device spikes (both need a physical device
+> regardless of which iPhone), the Apple Foundation Models path, and accurate on-device MLX
+> measurements. Not yet acquired as of this writing — still a founder action item, not a code change.
+> OD-3, OD-4, OD-7, and OD-10 remain genuinely open.
 
-### OD-1 · Is the conversational bot in v1, or Phase 2?
+### OD-1 · Is the conversational bot in v1, or Phase 2? — **DECIDED 2026-07-26**
+
+**Bot stays in v1, but as a deterministic Tier-0 composer, not the Phi-4-mini/MLX generative
+path.** Confirmed by the founder in response to [#60](https://github.com/JDeez0/aura-keyboard/issues/60)
+and [#61](https://github.com/JDeez0/aura-keyboard/issues/61). `00-v1-scope.md` §A.3 has the full
+rationale and is now the authority — `ScriptedReflectionEngine.swift` already implements this and is
+already the effective shipping default (`AppDependencies.live()` falls through to it). MLX/Phi-4-mini
+is demoted to an optional Phase-3 rewriter behind a kill switch. This also substantially de-risks OD-7
+(SB 243/companion-chatbot exposure) without fully resolving it — still route the statutes into the
+lawyer briefing as #61 asks. Original framing preserved below for the historical record.
+
 - **In v1:** `00-v1-scope.md:27` ("**This is the heart of the v1 experience**"), §D, §G; `README.md`; `docs/DEVELOPMENT.md` locked decision 12; `research/hurdles-deep-dive.md:62,64,143`. This was an explicit founder correction (commit `5f81ac2`, recorded in `docs/DEVELOPMENT.md` §8 drift 2).
 - **Phase 2:** `archive/03-build-plan-v2-realistic.md:17,57,367`; `archive/07-phase1-tasks-v2.md:201`; and — still live and unfixed — `05-stack.md:48` ("the deep LLM is Phase 2, not Phase 1") **inside the same file whose one-line summary at `:6` makes the bot the headline**; `06-classifier-design.md:37,94,100`; `pre-flight/03-privacy-posture.md:26,62`; `models/README.md:8`. `pre-flight/02-fda-lawyer-consult-briefing.md:24` describes v1 to the lawyer as "a short on-device reflection prompt" — **with no bot at all**, which means the legal briefing currently describes a different product.
 - **Default in this plan:** bot is **in v1**. The scope doc has declared precedence and records a direct founder correction; an AI-authored plan revision does not override it.
 - **Recommendation:** keep it in v1 *scope*, but do not let it gate the **first TestFlight build**. Ship the first beta on keyboard + classifier + nudge + host app, and treat "bot working on device" as a v1 **launch** gate rather than a beta gate. That honours the founder's product without putting an unproven `lib_mlx`/`mlx-swift` integration on the critical path to first user contact. **Whatever is decided, `05-stack.md`, `06-classifier-design.md`, `pre-flight/02`, `pre-flight/03` and `models/README.md` all need correcting to match.**
 
-### OD-2 · Flutter host app, or native SwiftUI?
+### OD-2 · Flutter host app, or native SwiftUI? — **DECIDED, native — see #36**
+
+Native SwiftUI (iOS) / native Kotlin+Compose (Android) already ships — `app-host/ios/AuraHost/` and
+`android/app/` are 100% native, no Flutter dependency anywhere in the repo. `02-architecture.md` §2.2
+and `05-stack.md` §3 are being brought in line with this; the two `docs/iotone-*.md` guides are being
+archived. Original framing preserved below for the historical record.
+
 - **Flutter:** `02-architecture.md:44,81,83,171`; `05-stack.md:41–44,94`; `archive/03-build-plan-v1-flutter-iotone.md`; `docs/iotone-template-usage-guide.md`; `docs/iotone-flutter-integration-analysis.md`.
 - **SwiftUI:** `archive/03-build-plan-v2-realistic.md:16,353`; `archive/07-phase1-tasks-v2.md`; `app-host/keyboards/ios/README.md:15`; and **a SwiftUI host-app model layer is already being written into `app-host/ios/AuraHost/` right now**, which makes this decision urgent rather than theoretical.
 - `archive/08-flutter-integration-analysis.md:633` shows the decision was explicitly left open on 2026-07-25 and never closed. That same file estimates the recommended approach at "3–4 weeks" (`:183`) and then lays out a **12-week** step plan for the identical approach (`:347–578`).
@@ -179,12 +203,25 @@ These are the contradictions consolidation could **not** resolve. Each is filed 
 - **Default in this plan:** iOS-first, Android Phase 3, revisit after the P1 gate.
 - **Recommendation:** hold Android at Phase 3 and **do not scaffold any Android target now**, but keep the cheap hedge — the classifier ships as a cross-platform model file, and the derived-signal schema stays platform-neutral. Revisit the moment there is either (a) a passing Phase-1 gate or (b) budget for an Android engineer. Note the honest number: `archive/ios-android-reality.md:228` estimates 52–60 weeks for solo+AI to do both, and that estimate is built on the same optimistic per-epic figures §2 disputes.
 
-### OD-5 · How does the classifier training set actually get built?
+### OD-5 · How does the classifier training set actually get built? — **DECIDED 2026-07-26: (d)**
+
+Confirmed by the founder alongside OD-8, which reaches the identical answer from the operating-point
+direction — see below. `classifier/README.md`'s "Acceptance criteria" section now records the
+production operating-point policy. Original framing preserved below for the historical record.
+
 - Every plan requires "≥5,000 labelled examples per class, dialect-balanced, licence-documented" and none says where they come from. The repo has 65 hand-authored seeds. This is the schedule.
 - **Options:** (a) buy labelling (~15k items; real money, real calendar time); (b) licence an existing corpus and re-frame the labels — the closest public options (GoEmotions et al.) are exactly the biased, weak-F1 datasets `06-classifier-design.md:17` argues against; (c) LLM-synthesised data with human spot-check — cheap and fast, but a synthetic-data model has a provenance story that a bias audit will struggle to defend; (d) cut the target: ship a smaller, narrower, higher-precision detector with a documented recall ceiling and honest onboarding copy.
 - **Recommendation: (d) then (c).** Narrow v1 detection to the highest-precision slice of regret-risk, accept low recall, say so plainly in onboarding, and use synthesis only to broaden dialect coverage under audit. A tool that fires rarely and is right is a better v1 than one that fires often and is wrong — and `00-v1-scope.md` §A already says tune precision over recall. **This decision changes the Phase-1 estimate more than any other.**
 
-### OD-6 · The shield is not applied in real time. Do we fix it, rename it, or cut it?
+### OD-6 · The shield is not applied in real time. Do we fix it, rename it, or cut it? — **DECIDED 2026-07-26: spike (a) first**
+
+Confirmed by the founder in response to [#45](https://github.com/JDeez0/aura-keyboard/issues/45). This
+is a device spike, not yet run — **blocked on physical Mac + device access**, same as OD-9 below.
+Whoever runs it should try giving the keyboard target the Family Controls entitlement and writing
+`ManagedSettingsStore` directly from it, in the same session as the App Group write test (#46) and the
+Full Access read test (#82) — all three are cheap, keyboard-side, and answer questions this repo cannot
+answer on Linux. Original framing preserved below for the historical record.
+
 - **The finding.** The keyboard writes a signal and dies; **nothing wakes the host app.** Guideline 4.4.1 forbids a keyboard extension launching another app, and `BGProcessingTask` is idle-only. The shield therefore lands whenever the user next opens Aura — minutes or hours later. `02-architecture.md` §1's diagram skipped this step and no planning document addressed it before 2026-07-26. **The nudge is real-time; the shield is not.** R29 / KNOWN-5.
 - **Why it is a decision and not a bug.** It materially changes what §A-4 delivers, and §A-4 is an IN-v1 capability.
 - **Options:** **(a)** give the *keyboard* target the Family Controls entitlement so it writes the `ManagedSettingsStore` shield itself at detection. `AppGroup.StoreName` is already a fixed shared pool precisely so a second process can drive it. **Unverified**, and a keyboard requesting Screen Time access is an unusual combination with real App Review risk — note it also contradicts the "not central to the keyboard" argument in `pre-flight/01` §4, so that justification would need rewriting. **(b)** Accept the latency and rename the capability: "nudge now, lockout when you next open the app." Honest, arguably still useful, **not what §A-4 promises.** **(c)** Cut shielding from v1 and ship nudge-only.
@@ -196,7 +233,15 @@ These are the contradictions consolidation could **not** resolve. Each is filed 
 - **Options:** **(a)** don't be a companion chatbot — a deterministic, non-adaptive responder has a genuine argument for falling outside "adaptive, human-like responses" and "simulate a sustained relationship". Not certain; a lawyer question. **(b)** Be one and comply — build and publish the crisis protocol, do the disclosures and the reporting, i.e. implement the exact self-harm-adjacent capability §B-1 defers.
 - **Recommendation: (a)**, and route all four statutes (plus Illinois WOPR, Nevada AB 406, WA HB 2225, OR SB 1546) into the lawyer briefing as **named questions** before any bot ships. **Not a legal opinion.** Interacts directly with OD-1: if the bot moves to Phase 2, this decision moves with it.
 
-### OD-8 · What is the classifier's operating point? (The current acceptance criteria cannot be met.)
+### OD-8 · What is the classifier's operating point? — **DECIDED 2026-07-26: (c)**
+
+Confirmed by the founder in response to [#70](https://github.com/JDeez0/aura-keyboard/issues/70). The
+specific numeric threshold cannot be derived from the 252-seed corpus (it needs the real-message score
+distribution) — that data collection is exactly what #71's validation sprint's "real-text classifier
+eval" step is for, and is not yet run. Until then, `classifier/README.md`'s 0.80 corpus-tuned threshold
+must be treated as a development stand-in, not shipped to the keyboard target unrevised. Original
+framing preserved below for the historical record.
+
 - **The arithmetic.** `classifier/README.md` requires precision ≥ 0.70 **and** neutral false-nudge < 10%. At TPR 0.75 those hold jointly only if ~23.7% of typed messages are genuine escalations. The real base rate is under 2%. At p = 2%, precision 0.70 needs a neutral FPR ≤ **0.66%** — a **43×** improvement on measured, not 3×. At the README's own 10% target the user gets ~27 nudges/week, ~19 in 20 wrong. R32.
 - **Why nobody noticed:** false positives were framed as "cheap because it's a dismissible nudge." Cheap individually, ruinous in aggregate — and aggregate is what the user experiences.
 - **Options:** **(a)** hold both targets and accept that the classifier epic has no defined end. **(b)** Relax precision and ship a noisy nudge. **(c) RECOMMENDED** — fire only on the top ~0.5% of scores, accept catastrophic recall (~1 in 10 real escalations caught), and market it honestly: *"Aura catches the worst ones."* A product that nudges twice a week and is right half the time is plausible; 14/day is not.
