@@ -99,6 +99,7 @@
 		BD6A70310BC4D187A28BCDD8 /* InsightsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5686DF938A3E4F155F51EE11 /* InsightsTests.swift */; };
 		BD6D6A4C6F5019782BADA5DD /* KeyboardConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EFAEFF185BDE8EDC7A66FE9 /* KeyboardConfig.swift */; };
 		BDEB0439F71B9D9167A08803 /* AuraShieldAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6CBFB69A2076BD39E6278DF1 /* AuraShieldAction.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		BE313F19AAC0A5B7F85024FC /* SafetyCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A37881EA38243F0E4E8193A2 /* SafetyCheckView.swift */; };
 		BED1F368361DAFAFAA04D7E3 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C8F89A17030E9ED65E62FC3 /* AppGroup.swift */; };
 		C3FF1355662F125350A7A2EA /* Rule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 512E91929EF1DB690B1D76B6 /* Rule.swift */; };
 		C56E2DD51540A7BA35DBAE55 /* AuraCoders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B8C104DEFF00F97D83511B8 /* AuraCoders.swift */; };
@@ -110,6 +111,7 @@
 		CEE69F2D461BA729E3633E2A /* nb_v0.json in Resources */ = {isa = PBXBuildFile; fileRef = BB53E64E407FA5EE3C081545 /* nb_v0.json */; };
 		D0FCD82F20879876C751714E /* DiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6827D416CE7BAE2C688C52B4 /* DiagnosticsView.swift */; };
 		D14EBE52A2AD360B51198387 /* ReflectionEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A1E20A97DB4651390657A2E /* ReflectionEngineTests.swift */; };
+		D1CED115CFD26FD3E324CABC /* OutputValidatorRedTeamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 781FD6A48DED08CE77639F32 /* OutputValidatorRedTeamTests.swift */; };
 		D51C59C07C48BC9C1A55B63F /* SharedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9E7F4BE625D1D0833E4C11F /* SharedState.swift */; };
 		D534330647FADCB791D434D1 /* AuraSignalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D10D13191DA3200E3BB86089 /* AuraSignalKit.framework */; };
 		D6D4ADD00172C9AFE0ED6F16 /* KeyFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87D79B6B6160BAB605B126F8 /* KeyFeedback.swift */; };
@@ -307,6 +309,7 @@
 		725F760397F144BDEB70055E /* CrisisInterlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrisisInterlock.swift; sourceTree = "<group>"; };
 		73FC611A23CCB013B24436B7 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		772DDF8AE2AD690667FC3274 /* Lockout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lockout.swift; sourceTree = "<group>"; };
+		781FD6A48DED08CE77639F32 /* OutputValidatorRedTeamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputValidatorRedTeamTests.swift; sourceTree = "<group>"; };
 		8653C22983017E04606E607F /* CriticalAppExemptionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CriticalAppExemptionTests.swift; sourceTree = "<group>"; };
 		87D79B6B6160BAB605B126F8 /* KeyFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyFeedback.swift; sourceTree = "<group>"; };
 		8DE4662EED1E2B175F4B5C29 /* Autocorrect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Autocorrect.swift; sourceTree = "<group>"; };
@@ -319,6 +322,7 @@
 		9EBD609C5BABCD8A5FD4A694 /* ShieldConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldConfig.swift; sourceTree = "<group>"; };
 		A0B8C4CEA42E4A15FB84B666 /* AuraDocumentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuraDocumentStore.swift; sourceTree = "<group>"; };
 		A16E773051824F008E49C049 /* SuggestionBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionBarView.swift; sourceTree = "<group>"; };
+		A37881EA38243F0E4E8193A2 /* SafetyCheckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafetyCheckView.swift; sourceTree = "<group>"; };
 		A4D86CF3BD536B4AE8538A7E /* AuraDeviceActivityMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuraDeviceActivityMonitor.swift; sourceTree = "<group>"; };
 		A80D11D2164A662CE0BC1619 /* PrivacyInventoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyInventoryView.swift; sourceTree = "<group>"; };
 		AE6DC851DA3E39C49E092ADC /* RuleEvaluationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleEvaluationTests.swift; sourceTree = "<group>"; };
@@ -651,6 +655,7 @@
 				FF98F7FA3220EA12E3AE4832 /* InterventionCoordinatorTests.swift */,
 				34A07C17AD9BC4E331E71D46 /* LockoutTests.swift */,
 				D491FFE0774066DDCD3D0CE8 /* OnboardingAndBridgeTests.swift */,
+				781FD6A48DED08CE77639F32 /* OutputValidatorRedTeamTests.swift */,
 				29BEA31E1FC8A980990EAFE0 /* PersistenceTests.swift */,
 				CB7054F6E83E9BB694A0A9E9 /* PrivacyInvariantTests.swift */,
 				1A1E20A97DB4651390657A2E /* ReflectionEngineTests.swift */,
@@ -719,6 +724,7 @@
 			children = (
 				6827D416CE7BAE2C688C52B4 /* DiagnosticsView.swift */,
 				A80D11D2164A662CE0BC1619 /* PrivacyInventoryView.swift */,
+				A37881EA38243F0E4E8193A2 /* SafetyCheckView.swift */,
 				73FC611A23CCB013B24436B7 /* SettingsView.swift */,
 			);
 			path = Settings;
@@ -1015,6 +1021,7 @@
 				D70BA42887BDC25E8D434B2A /* InterventionCoordinatorTests.swift in Sources */,
 				8ECF06E4C90869E99D1F00C5 /* LockoutTests.swift in Sources */,
 				8ED5CC756ECBB97B48F74FD6 /* OnboardingAndBridgeTests.swift in Sources */,
+				D1CED115CFD26FD3E324CABC /* OutputValidatorRedTeamTests.swift in Sources */,
 				71C7111F25FB8E41E2EDD7B5 /* PersistenceTests.swift in Sources */,
 				2E3948F9AA7EC87AD0C251A9 /* PrivacyInvariantTests.swift in Sources */,
 				D14EBE52A2AD360B51198387 /* ReflectionEngineTests.swift in Sources */,
@@ -1079,6 +1086,7 @@
 				76BCD7A334276FB73747C5E2 /* RuleEvaluating.swift in Sources */,
 				76AA69D009DFA66629DF649F /* RuleEvaluator.swift in Sources */,
 				66F4D01D22E2728850B2DE51 /* RuleListView.swift in Sources */,
+				BE313F19AAC0A5B7F85024FC /* SafetyCheckView.swift in Sources */,
 				48B928BA066ED6B859B168A5 /* ScriptedReflectionEngine.swift in Sources */,
 				0AB548BD303DF327476A9A51 /* SettingsView.swift in Sources */,
 				B688BD07AA8FEA84F54790F8 /* SharedState.swift in Sources */,

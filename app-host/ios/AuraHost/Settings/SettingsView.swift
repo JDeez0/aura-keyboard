@@ -21,6 +21,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                safetySection
                 permissionsSection
                 behaviourSection
                 exemptionsSection
@@ -47,6 +48,21 @@ struct SettingsView: View {
     }
 
     // MARK: Sections
+
+    /// AB-8 permanent entry point (issue #179): reachable from the first row of the
+    /// first screen someone lands on after onboarding, with no search required. See
+    /// `SafetyCheckView.swift` for why this exists and what it does.
+    private var safetySection: some View {
+        Section {
+            NavigationLink {
+                SafetyCheckView()
+            } label: {
+                Label("Is this your Aura?", systemImage: "questionmark.circle")
+            }
+        } footer: {
+            Text("If someone else set this up on your phone, this shows what's configured and how to remove it completely.")
+        }
+    }
 
     private var permissionsSection: some View {
         Section {

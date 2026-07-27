@@ -118,6 +118,7 @@ let package = Package(
                 "Rules/RuleListView.swift",
                 "Settings/DiagnosticsView.swift",
                 "Settings/PrivacyInventoryView.swift",
+                "Settings/SafetyCheckView.swift",
                 "Settings/SettingsView.swift",
                 "Shield/FamilyActivitySelectionBridge.swift",
                 "Shield/FamilyControlsShieldController.swift",

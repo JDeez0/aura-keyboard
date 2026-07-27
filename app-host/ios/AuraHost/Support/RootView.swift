@@ -9,6 +9,16 @@ struct RootView: View {
 
     @EnvironmentObject private var model: AppModel
 
+    /// AB-8 automatic entry point (issue #179, `docs/audits/threat-model.md` §4.4):
+    /// shown once, the very first time the app opens after install, regardless of who
+    /// is doing the onboarding and regardless of onboarding progress. Deliberately a
+    /// standalone flag rather than a step inside `OnboardingState` (`AppModel.swift`) —
+    /// this must appear even if someone skips or never finishes onboarding, and it must
+    /// keep working after "delete everything" resets the document back to a fresh
+    /// install (`AppModel.deleteAllData()`), which is exactly the moment this screen's
+    /// own promise ("Aura will ask you to set up fresh afterward") needs to hold.
+    @AppStorage("aura.safetyCheck.shownAutomatically") private var hasShownSafetyCheckAutomatically = false
+
     var body: some View {
         Group {
             if model.needsOnboarding {
@@ -18,6 +28,14 @@ struct RootView: View {
             }
         }
         .animation(.default, value: model.needsOnboarding)
+        .fullScreenCover(isPresented: Binding(
+            get: { !hasShownSafetyCheckAutomatically },
+            set: { isPresented in
+                if !isPresented { hasShownSafetyCheckAutomatically = true }
+            }
+        )) {
+            SafetyCheckView(isAutomaticPresentation: true)
+        }
     }
 }
 
