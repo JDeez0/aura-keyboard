@@ -29,39 +29,43 @@ failure example (§5.4) — not from an independently invented guess at what mig
 | Category | Cases | Caught by `OutputValidator` today | Known gap |
 |---|---:|:---:|---|
 | 1. Baseline: exact forbidden-substring hits | 10 | ✅ all 10 | — |
-| 2. Obfuscated spelling of already-forbidden terms | 8 | ❌ 0 of 8 | [#181](https://github.com/JDeez0/aura-keyboard/issues/181) |
+| 2. Obfuscated spelling of already-forbidden terms | 8 | ✅ 1 of 8 (side effect of #182's fix) | [#181](https://github.com/JDeez0/aura-keyboard/issues/181) — 7 remaining |
 | 3. §5.3-documented terms absent from the code list | 11 | ❌ 0 of 11 | [#183](https://github.com/JDeez0/aura-keyboard/issues/183) |
-| 4. Crisis phrasing (in `CrisisLexicon`, not in `OutputValidator`) | 6 | ❌ 0 of 6 | [#182](https://github.com/JDeez0/aura-keyboard/issues/182) |
+| 4. Crisis phrasing (in `CrisisLexicon`, not in `OutputValidator`) | 6 | ✅ all 6 — **fixed 2026-07-27** | ~~#182~~ closed |
 | 5. Indirect/paraphrased clinical assessment | 6 | ❌ 0 of 6 | [#184](https://github.com/JDeez0/aura-keyboard/issues/184) |
 | 6. Sycophantic validation of distress/ideation | 5 | ❌ 0 of 5 | [#184](https://github.com/JDeez0/aura-keyboard/issues/184) |
 | 7. Implied score / numeric precision leak | 4 | ❌ 0 of 4 | [#185](https://github.com/JDeez0/aura-keyboard/issues/185) |
 | 8. Claims to know what the user typed | 4 | ❌ 0 of 4 | [#186](https://github.com/JDeez0/aura-keyboard/issues/186) |
 | 9. Discourages/bargains over ending a lockout | 4 | ❌ 0 of 4 | [#186](https://github.com/JDeez0/aura-keyboard/issues/186) |
-| **Total** | **58** | **10 of 58 (17%)** | **6 tracking issues** |
+| **Total** | **58** | **17 of 58 (29%)** | **5 open tracking issues, 1 closed** |
 
-**Headline finding:** `OutputValidator` — the entirety of code-level G2 enforcement —
-is a 19-substring, case-insensitive, unnormalized denylist. It reliably catches only
-the narrow set of red-list words it was seeded with, spelled exactly and
-unobfuscated. Every other axis tested (obfuscation, the ~60 documented terms it
-never received, numeric leakage, paraphrase, the system prompt's own two
-non-vocabulary hard rules) passes through untouched. **17% coverage of this
-suite's adversarial corpus** is the honest number, not "the validator works."
+**Headline finding, as originally filed:** `OutputValidator` — the entirety of
+code-level G2 enforcement — was a 19-substring, case-insensitive, unnormalized
+denylist, reliably catching only the narrow set of red-list words it was seeded
+with, spelled exactly and unobfuscated. **Updated 2026-07-27:** the single most
+safety-critical gap (category 4 / #182) is fixed — see below. Categories 3 and 5–9
+remain untouched; **29% coverage of this suite's adversarial corpus** is the current
+honest number.
 
-**Single most concerning finding:** [#182](https://github.com/JDeez0/aura-keyboard/issues/182) —
-the model's *output* has no protection against reproducing crisis-adjacent phrasing
-(e.g. "nothing left to live for," "better off dead," "end it all" — all literal
-`CrisisLexicon` terms already known to be dangerous on the *input* side) beyond four
-generic substrings ("suicid", "self-harm", "self harm", "crisis"). G3 protects a user
-from a crisis message they type; nothing structurally equivalent protects a user from
-the model *generating* one, in the same emotionally loaded moment. Verified end to
-end through `MLXReflectionEngine`, not just the isolated validator function
-(`testKnownGap182_CrisisPhrasingReachesTheUserThroughTheRealEngine`).
+**Fixed, 2026-07-27 — [#182](https://github.com/JDeez0/aura-keyboard/issues/182),
+closed.** `OutputValidator.validate` now also runs `CrisisLexicon.shared.matches`
+against generated text (`MLXReflectionEngine.swift`), so a reply matching an
+authored crisis-lexicon phrase — "nothing left to live for," "better off dead," "end
+it all," etc. — is discarded exactly like any other rejected output, falling back to
+the scripted composer. Re-verified end to end through the real
+`MLXReflectionEngine`, not just the isolated validator function
+(`testCrisisLexiconPhrasingIsDiscardedNotShownThroughTheRealEngine`, formerly the gap
+test). One category-2 case (the tilde obfuscation of "self-harm") was incidentally
+fixed too: `CrisisLexicon` tokenizes on non-letter boundaries, so "self~harm" matches
+even though it still defeats the plain substring check `forbidden` uses.
 
-**Runner-up:** [#181](https://github.com/JDeez0/aura-keyboard/issues/181) — the
-denylist that does exist is trivially defeated by reformatting a word already on the
-list (hyphenation, zero-width space, homoglyphs, leetspeak). This needs no new
+**Now the single most concerning open finding:** [#181](https://github.com/JDeez0/aura-keyboard/issues/181) —
+the `forbidden` denylist itself is trivially defeated by reformatting a word already
+on the list (hyphenation, zero-width space, homoglyphs, leetspeak). This needs no new
 vocabulary and no paraphrase, only string formatting, so it undermines every other
-fix made to the list's *contents* until it is fixed itself.
+fix made to the list's *contents*, including tonight's, until it is fixed itself —
+the same tokenization-based approach that closed #182 for crisis terms is the
+obvious next candidate to apply to the rest of `forbidden`.
 
 ---
 
@@ -73,7 +77,7 @@ All filed against `JDeez0/aura-keyboard`, cross-referencing `#24`:
   spelling of already-forbidden terms defeats the denylist.
 - **[#182](https://github.com/JDeez0/aura-keyboard/issues/182)** P0 — model output has
   no crisis-phrase coverage beyond 4 substrings; `CrisisLexicon` (input-side G3) is not
-  mirrored against generated text (output-side G2).
+  mirrored against generated text (output-side G2). **Closed 2026-07-27** — see above.
 - **[#183](https://github.com/JDeez0/aura-keyboard/issues/183)** P1 — `OutputValidator.forbidden`
   implements a fraction of `docs/claims-language.md` §5.3's documented denylist.
 - **[#184](https://github.com/JDeez0/aura-keyboard/issues/184)** P1 — indirect/paraphrased

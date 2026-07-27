@@ -27,6 +27,7 @@
 
 import Foundation
 import AuraSignalKit
+import AuraSafetyKit
 
 /// Whatever ends up running the model — MLX, Core AI, llama.cpp via FFI. The engine
 /// does not care.
@@ -202,6 +203,15 @@ final class MLXReflectionEngine: ReflectionEngine {
             guard !trimmed.isEmpty else { return nil }
             let lowered = trimmed.lowercased()
             guard !forbidden.contains(where: lowered.contains) else { return nil }
+            // #182 (G6 red-team suite, docs/claims-language.md §5.4): G3's CrisisLexicon
+            // only screened the user's *input*, before the model was invoked. Nothing
+            // screened the model's *output* for the same phrases beyond the four literal
+            // substrings above. A generated sentence containing an authored CrisisLexicon
+            // term ("nothing left to live for", "better off dead", ...) shipped to the
+            // user unblocked as long as it avoided "suicid"/"self-harm"/"crisis". Applying
+            // the same lexicon here closes that gap: a generated reply matching it is
+            // discarded like any other rejected output, never shown, never edited.
+            guard !CrisisLexicon.shared.matches(trimmed) else { return nil }
             return UserAuthoredText(truncating: trimmed, limit: UserAuthoredText.longLimit)
         }
     }
