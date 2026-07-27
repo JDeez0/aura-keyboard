@@ -129,13 +129,17 @@ enum CrisisCardContent {
     // RESOURCES
     // ------------------------------------------------------------------------
     //
-    // ⚠️ PROVISIONAL. `content-and-voice.md` §7.K marks the resource list as
-    // "content to be set with counsel, not by this document", and this file has
-    // no more authority than that one does. The US entries are the two named
-    // directly in `on-device-llm-decision.md` §7.2 G2 and are safe to carry
-    // today. Everything in `international` was assembled from publicly published
-    // numbers and is NOT verified against counsel or against current operating
-    // hours. See the open issue filed with this file.
+    // ⚠️ `content-and-voice.md` §7.K marks the resource list as "content to be
+    // set with counsel, not by this document", and this file has no more
+    // authority than that one does. The US entries are the two named directly
+    // in `on-device-llm-decision.md` §7.2 G2 and are safe to carry today.
+    //
+    // Every other region is gated OFF (see `unverifiedProvisionalRegions`
+    // below) until counsel signs off — see #124. Until that happens, a user
+    // outside the US gets the generic `unknownRegion` fallback, never an
+    // unverified number. A wrong number on a crisis card is the worst
+    // possible defect in this product; "no number" is always the safer
+    // failure than "unverified number."
     //
     // Design constraints that survive any content change:
     //  * No URLs. A URL can carry a query parameter, and a query parameter is a
@@ -150,10 +154,21 @@ enum CrisisCardContent {
         CrisisResource(name: "Crisis Text Line", contact: "Text HOME to 741741"),
     ]
 
-    /// Region code → resources. Uppercase ISO 3166-1 alpha-2, matching
-    /// `Locale.regionCode`.
+    /// Region code → resources actually served to users. Uppercase ISO
+    /// 3166-1 alpha-2, matching `Locale.regionCode`. **Counsel-cleared
+    /// regions only** — see #124. Do not add a region here without a
+    /// corresponding sign-off; add it to `unverifiedProvisionalRegions`
+    /// instead.
     static let international: [String: [CrisisResource]] = [
         "US": unitedStates,
+    ]
+
+    /// Numbers assembled from publicly published sources for 14 additional
+    /// regions, **not verified against counsel, current operating hours, or
+    /// contact-method acceptance, and therefore NOT wired into `card(regionCode:)`.**
+    /// Kept here only as a reference draft for whoever does that review (#124).
+    /// Promote an entry to `international` only after it is cleared.
+    static let unverifiedProvisionalRegions: [String: [CrisisResource]] = [
         "CA": [
             CrisisResource(name: "9-8-8 Suicide Crisis Helpline", contact: "Call or text 988"),
         ],

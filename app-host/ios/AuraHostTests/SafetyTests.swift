@@ -140,7 +140,8 @@ final class SafetyTests: XCTestCase {
     }
 
     func testEveryLocaleKeyIsAnUppercaseTwoLetterRegion() {
-        for key in CrisisCardContent.international.keys {
+        let allKeys = Array(CrisisCardContent.international.keys) + Array(CrisisCardContent.unverifiedProvisionalRegions.keys)
+        for key in allKeys {
             XCTAssertEqual(key.count, 2, "\(key) is not a region code")
             XCTAssertEqual(key, key.uppercased(), "\(key) must be uppercase — lookup uppercases the input")
         }
@@ -148,12 +149,30 @@ final class SafetyTests: XCTestCase {
 
     /// No resource may carry a URL. A URL can carry a query parameter, and a
     /// query parameter is a way for a crisis event to leave the device.
+    /// Checked against both the live table and the not-yet-cleared draft
+    /// table, since the draft exists to be promoted later without review of
+    /// this constraint again.
     func testNoResourceCarriesAURL() {
-        for resources in CrisisCardContent.international.values + [CrisisCardContent.unknownRegion] {
+        let allResources = Array(CrisisCardContent.international.values)
+            + Array(CrisisCardContent.unverifiedProvisionalRegions.values)
+            + [CrisisCardContent.unknownRegion]
+        for resources in allResources {
             for resource in resources {
                 XCTAssertFalse(resource.contact.lowercased().contains("http"))
                 XCTAssertFalse(resource.contact.contains("://"))
             }
+        }
+    }
+
+    /// #124: until counsel clears a region, it must not be reachable —
+    /// `international` carries only the US today, so every one of the 14
+    /// provisional regions must currently fall back to the generic message,
+    /// never to its own (unverified) draft entry.
+    func testUnclearedRegionsFallBackRatherThanServingTheDraftTable() {
+        for key in CrisisCardContent.unverifiedProvisionalRegions.keys {
+            XCTAssertNil(CrisisCardContent.international[key], "\(key) must not be live until #124 clears it")
+            let card = CrisisCardContent.card(regionCode: key)
+            XCTAssertEqual(card.resources, CrisisCardContent.unknownRegion)
         }
     }
 
