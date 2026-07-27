@@ -177,7 +177,7 @@ This is where Flutter earns its keep — full memory budget, normal app lifecycl
 The deck says "trustworthy brand." The architecture must *prove* trust:
 
 1. **Raw keystrokes are never persisted.** The keyboard holds a ring buffer in RAM; the classifier emits a derived signal; the buffer is overwritten. This is enforced structurally, not by policy.
-2. **Only derived signals leave the keyboard:** `{timestamp, rule_id, intensity_score, app_bundle_id}`. Reconstructing the user's words from these is impossible.
+2. **Only derived signals leave the keyboard:** a coarse 4-band `level` (`calm`/`watchful`/`elevated`/`high`), a coarse `lengthBucket`, a `source` tag, and a `timestamp` rounded to the nearest 15 minutes — no continuous score and **no `app_bundle_id`** (removed; see `Shared/AuraSignalKit/AuraSignal.swift`). Reconstructing the user's words from these is impossible.
 3. **The deep LLM runs on-device.** When the user opens the reflect screen, their current text snippet is processed locally and discarded after the response. Nothing typed is uploaded.
 4. **Cloud is minimal and signal-only:** Twilio for SMS, anonymous crash reporting, opt-in aggregate stats. No text ever leaves the device.
 5. **Auditable:** open-source the keyboard inference path, or commission a third-party privacy audit. Make "Aura never sees your words" a verifiable claim.

@@ -200,7 +200,9 @@ external beta. Results are emitted by the run into `classifier/models/bias_audit
 3. **Modulate by length context** (longer message → slightly lower threshold).
 4. **Debounce:** require a sustained pattern (e.g., score over threshold for ≥N seconds), not a single high score on one snapshot.
 5. **User-calibratable** sensitivity; every nudge is dismissable/snoozable; **never auto-act**.
-6. Output only the derived signal `{score, rule_id, ts, app_id}` — no text (privacy posture).
+6. Output only the derived signal — a coarse `level` band, `lengthBucket`, `source` tag, and a
+   timestamp rounded to 15 minutes; **no continuous score and no app identifier** (`AuraSignal`,
+   `Shared/AuraSignalKit/AuraSignal.swift`) — no text (privacy posture).
 
 ---
 

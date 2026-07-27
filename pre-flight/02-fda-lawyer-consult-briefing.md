@@ -83,9 +83,13 @@ An iOS app with a **custom keyboard extension**, for adults, free at launch.
    over the message being composed. Three classes: neutral / escalating / high-regret-risk. It reads
    the **semantic content of the words**. It does **not** measure typing speed, rhythm, or timing.
 3. The text lives in an **in-memory ring buffer**, is never written to disk, never logged, never
-   transmitted. The classifier emits a **derived signal** — `{score, rule_id, timestamp,
-   app_bundle_id}` — with no text. That signal crosses to the host app via an iOS App Group. It does
-   not leave the device.
+   transmitted. The classifier emits a **derived signal** — a coarse 4-band category (`calm` /
+   `watchful` / `elevated` / `high`), a coarse length bucket (`short` / `medium` / `long`), a
+   timestamp **rounded to the nearest 15 minutes**, and a source tag — with no raw score, no text,
+   and **no app identifier** (removed after an internal privacy audit; see
+   `Shared/AuraSignalKit/AuraSignal.swift` header for why a continuous score was itself a privacy
+   leak — an attacker with several samples could narrow in on what was typed). That signal crosses to
+   the host app via an iOS App Group. It does not leave the device.
 4. When the score crosses a **threshold the user set**, the keyboard shows a pause/breathe card.
    The user can always dismiss it and send.
 5. Optionally, if the user grants **Screen Time (Family Controls)** authorization and configures it,

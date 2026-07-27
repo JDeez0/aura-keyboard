@@ -68,7 +68,8 @@ Verbatim:
 
 **Mitigation for the 4.4.1 fifth bullet:** frame the shield in the review notes as a
 *user-configured action the user pre-authorized*, not as data collection. Emphasise that the
-signal that crosses the App Group boundary is `{score, rule_id, timestamp}` and contains no text.
+signal that crosses the App Group boundary is a coarse 4-band category, a coarse length bucket, a
+15-minute-rounded timestamp, and a source tag — no continuous score, no app identifier, and no text.
 Then be ready for RJ-1.
 
 ### 1.2 Full Access and the keyboard privacy rules
@@ -512,7 +513,8 @@ Required contents:
       changes must be described with specificity … (generic descriptions will be rejected)."
 - [ ] **A pre-emptive 4.4.1 paragraph** explaining that the keyboard is fully functional with Full
       Access off, that no keystroke data is stored or transmitted, and that the only data crossing the
-      App Group boundary is `{score, rule_id, timestamp}`.
+      App Group boundary is a coarse category band, a coarse length bucket, and a 15-minute-rounded
+      timestamp — no continuous score, no app identifier.
 - [ ] **A pre-emptive 1.4.1 paragraph**: Aura makes no diagnostic, therapeutic, or measurement claim;
       it does not measure any physiological parameter; the output is a user-configured reminder to
       pause. Cite the FDA General Wellness position in one sentence (see `claims-language.md`).

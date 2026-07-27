@@ -568,8 +568,12 @@ bootstrap the FTC built in 2024:
   phone, not our server" reads as a concession, not a defence.
 - **"Multiple sources"** is the best remaining argument and it is weak. The FTC's
   [Sept 2021 policy statement](https://www.ftc.gov/system/files/documents/public_statements/1596364/statement_of_the_commission_on_breaches_by_health_apps_and_other_connected_devices.pdf)
-  reads it expansively — consumer inputs plus APIs suffices. Aura combines classifier output,
-  `app_bundle_id` (an OS API), timestamps, user config, and user-written text.
+  reads it expansively — consumer inputs plus APIs suffices. Aura combines classifier output
+  (a derived category, not text), a rounded timestamp, and user config. *(Corrected 2026-07-26: an
+  earlier draft of this list included `app_bundle_id` as a combined "OS API" source — that field
+  was removed from the wire signal by a subsequent privacy fix, see `Shared/AuraSignalKit/AuraSignal.swift`.
+  This narrows, not widens, the multiple-sources argument; still ask counsel whether the remaining
+  combination is enough to trigger it.)*
 
 **The GoodRx holding is the one to internalise.** From the
 [FTC press release](https://www.ftc.gov/news-events/news/press-releases/2023/02/ftc-enforcement-action-bar-goodrx-sharing-consumers-sensitive-health-info-advertising):
