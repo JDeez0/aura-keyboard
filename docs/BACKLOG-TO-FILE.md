@@ -1748,4 +1748,3 @@ One thing does transfer: the panel's fourth row is `If ____, then ____` — a fi
 **Also open: is the glyph even Aura's, or does it belong to the calendar project?** If the latter, Aura needs its own mark.
 
 ---
-

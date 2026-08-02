@@ -77,4 +77,5 @@ The evidence floor feature would further reduce false positives from 47% → 23.
 
 - `classifier/README.md` - Operating point selection (threshold 0.78)
 - `planning/06-classifier-design.md` - Classifier design principles (precision over recall)
-- `docs/fixes/classifier-false-positive-investigation.md` - Full investigation details
+- `docs/fixes/evidence-floor-fix.md` - The companion gate, and the measured
+  false-positive breakdown by category

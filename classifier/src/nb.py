@@ -59,6 +59,17 @@ ALL_CLASSES = ("escalating", "high_regret_risk", "neutral")
 
 DEFAULT_THRESHOLD = 0.60
 
+# Evidence floor: nudge() refuses to fire below this many matched features,
+# whatever the score. See docs/fixes/evidence-floor-fix.md.
+#
+# This MUST be emitted by to_dict(). It was hand-added to a shipped model once
+# and left out of the trainer, so the next `python3 src/train.py` silently
+# dropped it and the keyboard went back to nudging on "ok" (4 features, score
+# 0.983) with nothing failing loudly. If you re-tune it, the defensible range
+# is 65-110 — above every observed short negative (max 64), below every
+# observed risk message (min 111). TestEvidenceFloor pins both bounds.
+DEFAULT_MIN_MATCHED_FEATURES = 60
+
 
 def read_jsonl(path):
     rows = []
@@ -226,7 +237,7 @@ class InferenceModel:
 
     def nudge(self, text: str, threshold: float = None) -> bool:
         """Return True if the text should trigger a nudge.
-        
+
         Applies the evidence floor: if fewer than min_matched_features are
         present, returns False regardless of score. This prevents short texts
         from producing unreliable high scores based on very few features.
@@ -237,7 +248,7 @@ class InferenceModel:
             n_matched = sum(feats.values())
             if n_matched < self.min_matched_features:
                 return False
-        
+
         # Normal scoring and threshold comparison
         thr = self.threshold if threshold is None else threshold
         return self.score(text) >= thr
@@ -414,7 +425,8 @@ class MultinomialNB:
         self.calibration = (float(a), float(b))
         return self
 
-    def to_dict(self, threshold=DEFAULT_THRESHOLD):
+    def to_dict(self, threshold=DEFAULT_THRESHOLD,
+                min_matched_features=DEFAULT_MIN_MATCHED_FEATURES):
         a, b = self.calibration
         return {
             "schema_version": SCHEMA_VERSION,
@@ -429,6 +441,7 @@ class MultinomialNB:
                 "neutral_class": NEUTRAL_CLASS,
                 "risk_classes": [c for c in RISK_CLASSES if c in self.classes],
                 "threshold": threshold,
+                "min_matched_features": min_matched_features,
                 "calibration": {"method": "platt_logit", "a": a, "b": b},
                 "note": ("raw = sigmoid(mean_per_feature_ll[best risk class] "
                          "- mean_per_feature_ll[neutral]); priors excluded; "
@@ -437,9 +450,12 @@ class MultinomialNB:
             },
         }
 
-    def to_json(self, path, threshold=DEFAULT_THRESHOLD):
+    def to_json(self, path, threshold=DEFAULT_THRESHOLD,
+                min_matched_features=DEFAULT_MIN_MATCHED_FEATURES):
         with open(path, "w", encoding="utf-8") as f:
-            json.dump(self.to_dict(threshold), f, sort_keys=True)
+            json.dump(self.to_dict(threshold, min_matched_features), f,
+                      sort_keys=True)
 
-    def inference(self, threshold=DEFAULT_THRESHOLD) -> InferenceModel:
-        return InferenceModel(self.to_dict(threshold))
+    def inference(self, threshold=DEFAULT_THRESHOLD,
+                  min_matched_features=DEFAULT_MIN_MATCHED_FEATURES) -> InferenceModel:
+        return InferenceModel(self.to_dict(threshold, min_matched_features))

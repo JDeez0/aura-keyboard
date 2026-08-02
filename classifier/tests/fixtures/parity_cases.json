@@ -7809,7 +7809,7 @@
  "generator": "tools/export_parity_fixtures.py",
  "model_file": "models/nb_v0.json",
  "model_schema_version": 2,
- "model_sha256": "b89772cab0d03990185ff12aebd1217166f09829339662390bc4cd93db0d3907",
+ "model_sha256": "4ac347c8b6ca4e267ce3b1511f39084047ef4a81ced03d43d84435c1cbd1386f",
  "notes": [
   "features are the RAW featurizer output, BEFORE closed-vocab filtering.",
   "n_features_in_vocab is the count AFTER dropping features absent from every class's fll; only those contribute to log_scores.",

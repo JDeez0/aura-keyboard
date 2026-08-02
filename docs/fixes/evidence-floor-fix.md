@@ -123,7 +123,7 @@ regenerated parity fixtures:
 | Kotlin | `android/classifier/.../AuraNbModel.kt`, `AuraClassifier.kt` | 74 pass |
 
 `classifier/tests/fixtures/parity_cases.json` was regenerated after the change
-(`tools/export_parity_fixtures.py`); cases that nudge at 0.78 went 15 → 11 as
+(`classifier/tools/export_parity_fixtures.py`); cases that nudge at 0.78 went 15 → 11 as
 the floor suppressed the short ones. The iOS parity test was calling
 `result.score >= threshold` directly and had to be changed to call
 `nudge(text:threshold:)`, or it would have asserted pre-floor behaviour against

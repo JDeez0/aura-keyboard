@@ -49,7 +49,7 @@ That is the whole setup. There are no dependencies to install, deliberately — 
 
 ### Mac setup (needed the day Phase 1 starts)
 1. Xcode (latest) + command line tools.
-2. Apple Developer account signed in — Individual account, founder is Account Holder. The Team ID is **not recorded in this repo**: it lives in `notes/apple-account.local.md` (gitignored), and builds read it from `$(AURA_DEVELOPMENT_TEAM)`. Ask for it; do not paste it into a tracked file.
+2. Apple Developer account signed in — Individual account, founder is Account Holder. The Team ID is **not recorded in this repo**: see `notes/apple-account.md`, which points at the gitignored `apple-account.local.md` holding it. Builds read it from `$(AURA_DEVELOPMENT_TEAM)`. Ask for it; do not paste it into a tracked file.
 3. A physical **iPhone 15** registered for development.
 4. Python 3 with `pip` for the classifier upgrade path (`fasttext`, `onnxruntime`) — ticket C2/C4.
 5. **Do not create the Xcode project by hand.** It is generated from `app-host/ios/project.yml` — which already encodes the targets, the App Group `group.com.jasper.aura` on both, the keyboard `Info.plist` keys, `nb_v0.json` in Bundle Resources, and the Family Controls entitlement gating. Run `tools/xcodeproj/generate.sh`. Editing the generated project in Xcode's UI does not persist.

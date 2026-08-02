@@ -68,8 +68,8 @@ The repo is already cloned on the VM at `~/aura-keyboard`.
 The Team ID is a per-developer secret in this project: `project.yml` resolves it
 from `$(AURA_DEVELOPMENT_TEAM)` precisely so it never lands in a committed file.
 Export it in your shell; do not write it into the spec. Account details live in
-`notes/apple-account.local.md`, which is gitignored and is not distributed —
-ask, don't reconstruct.
+`notes/apple-account.md`, which points at a gitignored `apple-account.local.md`
+that is not distributed — ask, don't reconstruct.
 
 ### Which machine for which job
 
