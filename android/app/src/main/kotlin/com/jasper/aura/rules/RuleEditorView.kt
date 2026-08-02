@@ -88,6 +88,7 @@ class RuleEditorView(
     private val sensitivityGroup: RadioGroup
     private val lengthGroup: RadioGroup
     private val sustainGroup: RadioGroup
+    private val cooldownGroup: RadioGroup
     private val durationGroup: RadioGroup
 
     private val appCheckboxes = mutableListOf<Pair<String, CheckBox>>()
@@ -98,6 +99,14 @@ class RuleEditorView(
         "Straight away — one elevated sample is enough" to SustainCondition.immediate,
         "After a few seconds of it (recommended)" to SustainCondition.default,
         "Only if it keeps up for a minute" to SustainCondition.patient,
+    )
+    private val cooldowns: List<Pair<String, java.time.Duration>> = listOf(
+        "No waiting — fire every time (testing)" to java.time.Duration.ZERO,
+        "5 minutes" to java.time.Duration.ofMinutes(5),
+        "15 minutes (recommended)" to DEFAULT_COOLDOWN,
+        "30 minutes" to java.time.Duration.ofMinutes(30),
+        "1 hour" to java.time.Duration.ofHours(1),
+        "4 hours" to java.time.Duration.ofHours(4),
     )
 
     init {
@@ -162,6 +171,21 @@ class RuleEditorView(
                 .let { if (it < 0) 1 else it },
         )
         root.addView(sustainGroup)
+
+        // --- cooldown -----------------------------------------------------------------------
+        root.addView(label("Once it fires, wait how long before it can fire again?"))
+        root.addView(
+            caption(
+                "Stops one bad conversation from producing six lockouts in a row. Set to " +
+                    "\"no waiting\" only if you're testing — it means every qualifying moment fires.",
+            ),
+        )
+        cooldownGroup = radioGroup(
+            options = cooldowns.map { it.first },
+            selected = cooldowns.indexOfFirst { it.second == (existing?.trigger?.cooldown ?: DEFAULT_COOLDOWN) }
+                .let { if (it < 0) cooldowns.indexOfFirst { d -> d.second == DEFAULT_COOLDOWN } else it },
+        )
+        root.addView(cooldownGroup)
 
         // --- the apps -----------------------------------------------------------------------
         root.addView(label("Which apps should it hold?"))
@@ -295,7 +319,7 @@ class RuleEditorView(
                     levelOverride = existing?.trigger?.levelOverride,
                     minimumLength = LengthBucket.entries[selectedIndex(lengthGroup, fallback = 1)],
                     sustain = sustains[selectedIndex(sustainGroup, fallback = 1)].second,
-                    cooldown = existing?.trigger?.cooldown ?: DEFAULT_COOLDOWN,
+                    cooldown = cooldowns[selectedIndex(cooldownGroup, fallback = 2)].second,
                     activeHours = existing?.trigger?.activeHours,
                 ),
                 shield = ShieldConfig(
@@ -478,10 +502,9 @@ class RuleEditorView(
         const val PADDING = 32
 
         /**
-         * ⚠️ FOUNDER DECISION, defaulted. `Trigger`'s own default is 15 minutes and no control is
-         * offered for it, so this constant is the shipped value for every rule the editor makes.
-         * "Stops one bad conversation producing six lockouts" is the reasoning in `Rule.kt`;
-         * whether 15 minutes is the right number is a product question nobody has answered.
+         * The recommended preset in the cooldown picker, and `Trigger`'s own default for a rule
+         * built by any other path. Matches `Rule.kt`'s reasoning ("stops one bad conversation
+         * producing six lockouts") — now a choice the user makes per rule, not a fixed value.
          */
         val DEFAULT_COOLDOWN: java.time.Duration = java.time.Duration.ofMinutes(15)
     }

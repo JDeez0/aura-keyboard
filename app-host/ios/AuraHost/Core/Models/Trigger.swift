@@ -27,7 +27,7 @@ enum Sensitivity: String, Codable, Sendable, CaseIterable, Identifiable {
     var threshold: Double {
         switch self {
         case .gentle:   return 0.85
-        case .balanced: return 0.70
+        case .balanced: return 0.78  // Matches the model's calibrated threshold (classifier/README.md §Operating point)
         case .strict:   return 0.55
         }
     }

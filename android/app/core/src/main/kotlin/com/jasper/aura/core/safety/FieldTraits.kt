@@ -157,6 +157,24 @@ enum class FieldRejection {
 data class FieldTraits(
     /** `null` when the field is free-form prose Aura may score. Non-null is a suppression. */
     val rejection: FieldRejection?,
+    /**
+     * Whether autocorrect, the suggestion bar, the double-space-period shortcut, and long-press
+     * accents should operate in this field at all — a DIFFERENT question from [permitsScoring].
+     * S4 decides whether the classifier may read this field's content; this decides whether
+     * Aura's ordinary typing-assistance features should touch it. The two agree almost
+     * everywhere (a URL/e-mail/password field shouldn't be silently "corrected" any more than it
+     * should be scored), which is why this defaults to mirroring [rejection] — but they can
+     * diverge: `TYPE_TEXT_FLAG_NO_SUGGESTIONS` can be set on an otherwise-scoreable prose field
+     * (the app is asking for no suggestions, not opting out of the product's core feature), and
+     * that must disable assistance without touching scoring. See [from]'s override at the end.
+     *
+     * Before this existed, none of `refreshSuggestions`, `applyPendingAutocorrectionIfAny`, or
+     * `maybeApplyDoubleSpacePeriod` consulted field type at all — a browser's own address bar
+     * got silently "corrected" mid-URL by the stub lexicon (`news.google.com` -&gt;
+     * `new.google.com`), and a password field got a suggestion bar showing the literal partial
+     * password on screen.
+     */
+    val permitsTextAssistance: Boolean = rejection == null,
 ) {
 
     val permitsScoring: Boolean get() = rejection == null
@@ -187,6 +205,22 @@ data class FieldTraits(
             imeOptions: Int = 0,
             hintText: String? = null,
             autofillHintIsOtp: Boolean = false,
+        ): FieldTraits {
+            val traits = computeBase(inputType, imeOptions, hintText, autofillHintIsOtp)
+            val noSuggestionsRequested =
+                inputType and AndroidInputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
+            return if (noSuggestionsRequested && traits.permitsTextAssistance) {
+                traits.copy(permitsTextAssistance = false)
+            } else {
+                traits
+            }
+        }
+
+        private fun computeBase(
+            inputType: Int,
+            imeOptions: Int,
+            hintText: String?,
+            autofillHintIsOtp: Boolean,
         ): FieldTraits {
             // ---- Secure first, unconditionally. -----------------------------------------
             // Checked before anything else so no later branch can accidentally shadow it,

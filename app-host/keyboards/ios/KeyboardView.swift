@@ -114,11 +114,37 @@ final class KeyboardView: UIView, KeyViewDelegate {
 
     /// Height this view wants for the current width. The controller turns this
     /// into the input view's height constraint.
+    ///
+    /// Includes the safe-area floor, so the requested height grows by whatever
+    /// the home indicator is occupying rather than the bottom row being pushed
+    /// under it.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
         let solved = KeyboardMetrics.metrics(containerWidth: Double(width),
                                              idiom: idiom,
-                                             isLandscape: isLandscape(width: width))
+                                             isLandscape: isLandscape(width: width),
+                                             safeArea: currentSafeArea())
         return CGFloat(solved.totalHeight(rowCount: layoutModel.rows.count))
+    }
+
+    /// `view.safeAreaInsets` as the pure-model value type.
+    ///
+    /// Zero until the view is in a window and has been through a layout pass —
+    /// documented behaviour, and the iOS shape of the first-frame race Android's
+    /// `AuraKeyboardView.onAttachedToWindow` fixes with
+    /// `ViewCompat.requestApplyInsets()`. There is no "ask for a fresh dispatch"
+    /// call on this platform; `safeAreaInsetsDidChange()` below is the arrival
+    /// notification, and re-running the layout and the height there is the whole
+    /// remedy.
+    private func currentSafeArea() -> LayoutEdgeInsets {
+        LayoutEdgeInsets(left: Double(safeAreaInsets.left),
+                         right: Double(safeAreaInsets.right),
+                         bottom: Double(safeAreaInsets.bottom))
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+        invalidateIntrinsicContentSize()
     }
 
     override var intrinsicContentSize: CGSize {
@@ -172,7 +198,8 @@ final class KeyboardView: UIView, KeyViewDelegate {
 
         metrics = KeyboardMetrics.metrics(containerWidth: Double(bounds.width),
                                           idiom: idiom,
-                                          isLandscape: isLandscape(width: bounds.width))
+                                          isLandscape: isLandscape(width: bounds.width),
+                                          safeArea: currentSafeArea())
 
         let capInset = UIEdgeInsets(top: CGFloat(metrics.rowSpacing) * 0.30,
                                     left: CGFloat(metrics.keySpacing) * 0.5,

@@ -73,7 +73,7 @@ public enum SignalLevel: String, Codable, Sendable, Hashable, CaseIterable, Comp
         switch self {
         case .calm:     return nil
         case .watchful: return 0.55
-        case .elevated: return 0.70
+        case .elevated: return 0.78  // Must match Sensitivity.balanced.threshold
         case .high:     return 0.85
         }
     }
@@ -104,7 +104,7 @@ public enum SignalLevel: String, Codable, Sendable, Hashable, CaseIterable, Comp
     public init(quantising probability: Double) {
         guard probability.isFinite else { self = .calm; return }
         if probability >= 0.85 { self = .high }
-        else if probability >= 0.70 { self = .elevated }
+        else if probability >= 0.78 { self = .elevated }  // Must match Sensitivity.balanced.threshold
         else if probability >= 0.55 { self = .watchful }
         else { self = .calm }
     }
@@ -119,12 +119,12 @@ public enum SignalLevel: String, Codable, Sendable, Hashable, CaseIterable, Comp
     ///
     /// For the three thresholds that actually ship this is exact and lossless:
     ///
-    ///     0.55 (Watchful) → .watchful      0.70 (Balanced) → .elevated
+    ///     0.55 (Watchful) → .watchful      0.78 (Balanced) → .elevated
     ///     0.85 (Gentle)   → .high          0.00            → .calm  (everything fires)
     ///
     /// It is lossy only for `Trigger.thresholdOverride`, an advanced escape hatch with no
     /// UI in the app today (grep: the only non-test writer is `Fixture.trigger`). An
-    /// override of 0.62 is honoured as 0.70; an override above 0.85 is honoured as 0.85,
+    /// override of 0.62 is honoured as 0.78; an override above 0.85 is honoured as 0.85,
     /// because the signal has no band above that. Android resolved this by making the
     /// override a `SignalLevel?` outright — see the ISSUES section of the port report.
     public static func atLeast(forThreshold threshold: Double) -> SignalLevel {

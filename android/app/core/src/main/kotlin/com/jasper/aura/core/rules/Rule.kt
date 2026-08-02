@@ -27,6 +27,17 @@ import java.time.ZoneId
  * because `planning/00-v1-scope.md` §A tunes for precision over recall: a missed nudge costs
  * nothing, a false lockout costs trust.
  *
+ * ⚠️ **`STRICT` is the MOST eager and LEAST severe setting, not the opposite** — its own
+ * `title`/`subtitle` say so ("Watchful — Speaks up early. Expect it to be wrong sometimes.") and
+ * mean it. Read it as "strict about *watching*", not "strict about *firing*". This inversion has
+ * already caused real confusion once this session (a design question about "brief but severe"
+ * rules assumed `STRICT` meant that, when the correct composition is actually `GENTLE` +
+ * `LengthBucket.SHORT` + `SustainCondition.immediate`). The constant is NOT renamed to match —
+ * `trigger.sensitivity.name` is serialised verbatim into the rules-document JSON
+ * (`RuleStoring.kt`'s `KEY_SENSITIVITY`), so an existing saved rule literally has the string
+ * `"STRICT"` on disk; renaming the enum would silently reset it to `BALANCED` on next load. If
+ * this is ever revisited, it needs a versioned migration, not a rename.
+ *
  * [probabilityThreshold] is retained even though nothing compares against it any more: it is the
  * definition the IME's quantiser uses to place [EscalationLevel]'s band edges, and
  * `EscalationLevelTest` asserts the two stay consistent.
@@ -42,9 +53,10 @@ enum class Sensitivity(
         "Gentle", "Only when it's clearly heated. Fewest interruptions.",
     ),
     BALANCED(
-        0.70, EscalationLevel.ELEVATED,
+        0.78, EscalationLevel.ELEVATED,
         "Balanced", "Steps in when things are escalating. A good starting point.",
     ),
+    /** See the class KDoc: despite the name, this is the most eager and least severe setting. */
     STRICT(
         0.55, EscalationLevel.WATCHFUL,
         "Watchful", "Speaks up early. Expect it to be wrong sometimes.",
@@ -174,16 +186,25 @@ data class Rule(
         const val DEFAULT_BOT_MESSAGE: String =
             "You set this one up for moments like this. Nothing has to be sent right now."
 
-        /** The rule the first-run flow creates, so a new user leaves onboarding with something real. */
+        /**
+         * The rule the first-run flow creates, so a new user leaves onboarding with something real.
+         *
+         * `minimumLength` matches [Trigger]'s own default ([LengthBucket.MEDIUM], "a couple of
+         * sentences") rather than [LengthBucket.LONG] (200+ characters). It used to be `LONG`, which
+         * silently required a longer message than the rule editor's own UI calls out as
+         * `"(recommended)"` — an ordinary heated text (60-150 characters) never reached it, so the
+         * one rule a new user has out of the box looked like it "didn't react" to exactly the
+         * messages it was named for.
+         */
         fun starter(now: Instant): Rule = Rule(
             id = RuleId.generate(),
-            name = UserAuthoredText("Long, heated messages"),
+            name = UserAuthoredText("Heated messages"),
             trigger = Trigger(
                 userDescription = UserAuthoredText(
-                    "When I'm writing a long, angry message I'll probably regret",
+                    "When I'm writing an angry message I'll probably regret",
                 ),
                 sensitivity = Sensitivity.BALANCED,
-                minimumLength = LengthBucket.LONG,
+                minimumLength = LengthBucket.MEDIUM,
                 sustain = SustainCondition.default,
                 cooldown = Duration.ofMinutes(15),
             ),

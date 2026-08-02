@@ -248,8 +248,8 @@ final class SignalSchemaTests: XCTestCase {
     func testEveryBandBoundaryIsInclusiveBelow() {
         XCTAssertEqual(SignalLevel(quantising: 0.85), .high)
         XCTAssertEqual(SignalLevel(quantising: 0.8499), .elevated)
-        XCTAssertEqual(SignalLevel(quantising: 0.70), .elevated)
-        XCTAssertEqual(SignalLevel(quantising: 0.6999), .watchful)
+        XCTAssertEqual(SignalLevel(quantising: 0.78), .elevated)
+        XCTAssertEqual(SignalLevel(quantising: 0.7799), .watchful)
         XCTAssertEqual(SignalLevel(quantising: 0.55), .watchful)
         XCTAssertEqual(SignalLevel(quantising: 0.5499), .calm)
         XCTAssertEqual(SignalLevel(quantising: 0.0), .calm)

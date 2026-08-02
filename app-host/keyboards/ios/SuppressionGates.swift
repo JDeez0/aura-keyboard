@@ -197,15 +197,52 @@ public struct FieldTraits: Equatable, Sendable {
     public let isSecureTextEntry: Bool
     public let purpose: Purpose
 
-    public init(isSecureTextEntry: Bool = false, purpose: Purpose = .unspecified) {
+    /// Whether autocorrect, the suggestion bar and the double-space-period
+    /// shortcut may operate in this field at all — a DIFFERENT question from
+    /// [permitsScoring].
+    ///
+    /// S4 decides whether the classifier may *read* the field. This decides
+    /// whether Aura's ordinary typing assistance may *write* to it. The two
+    /// agree almost everywhere — a URL, e-mail or password field should not be
+    /// silently "corrected" any more than it should be scored — which is why
+    /// this defaults to mirroring `permitsScoring`. They can diverge in one
+    /// direction: a host can set `autocorrectionType = .no` on an otherwise
+    /// ordinary prose field, which must disable assistance without touching
+    /// scoring. `snapshot(of:)` applies that override; the Android half of this
+    /// decision is `FieldTraits.permitsTextAssistance` /
+    /// `TYPE_TEXT_FLAG_NO_SUGGESTIONS` in
+    /// `android/app/core/src/main/kotlin/com/jasper/aura/core/safety/FieldTraits.kt`.
+    ///
+    /// Before this existed, `updateSuggestions`, the autocorrect-on-space path
+    /// and the double-space-period shortcut consulted nothing but
+    /// `autocorrectionType`: a password field got a suggestion bar showing the
+    /// literal partial password on screen, and a URL field got silently
+    /// "corrected" mid-address by the stub lexicon.
+    public let permitsTextAssistance: Bool
+
+    public init(isSecureTextEntry: Bool = false,
+                purpose: Purpose = .unspecified,
+                permitsTextAssistance: Bool? = nil) {
         self.isSecureTextEntry = isSecureTextEntry
         self.purpose = purpose
+        // Clamped, not merely defaulted: assistance may diverge from scoring
+        // only in the *disabling* direction. A caller cannot hand a password
+        // field an autocorrect permission it was never entitled to.
+        let scores = FieldTraits.scoringPermitted(isSecureTextEntry: isSecureTextEntry,
+                                                  purpose: purpose)
+        self.permitsTextAssistance = (permitsTextAssistance ?? scores) && scores
     }
 
     /// S4. `emailAddress` is on the excluded list even though §0.1 does not name
     /// it: an address field holds an address, never prose, so scoring it can
     /// only ever be a false positive.
     public var permitsScoring: Bool {
+        FieldTraits.scoringPermitted(isSecureTextEntry: isSecureTextEntry, purpose: purpose)
+    }
+
+    /// Exhaustive over `Purpose` on purpose: adding a case forces a decision
+    /// here rather than silently inheriting "score".
+    static func scoringPermitted(isSecureTextEntry: Bool, purpose: Purpose) -> Bool {
         if isSecureTextEntry { return false }
         switch purpose {
         case .unspecified:
@@ -216,6 +253,15 @@ public struct FieldTraits: Equatable, Sendable {
              .paymentCardNumber, .paymentCardSecurityCode:
             return false
         }
+    }
+
+    /// The same traits with assistance turned off, for the host that asked for
+    /// no autocorrection. Never turns assistance back *on*.
+    func withoutTextAssistance() -> FieldTraits {
+        guard permitsTextAssistance else { return self }
+        return FieldTraits(isSecureTextEntry: isSecureTextEntry,
+                           purpose: purpose,
+                           permitsTextAssistance: false)
     }
 }
 
@@ -719,7 +765,21 @@ public extension FieldTraits {
     /// weakest of the four gates for exactly this reason, and it is the one
     /// whose failure is least harmful: the OS already withdraws third-party
     /// keyboards from secure fields.
+    ///
+    /// `permitsTextAssistance` rides along on the same snapshot rather than
+    /// being tracked separately by the controller, so there is exactly one read
+    /// of the field and exactly one place where "may Aura touch this field"
+    /// is decided.
     static func snapshot(of proxy: UITextDocumentProxy) -> FieldTraits {
+        let traits = scoringTraits(of: proxy)
+        // The iOS counterpart of Android's `TYPE_TEXT_FLAG_NO_SUGGESTIONS`: the
+        // host is asking for no autocorrection, which is a statement about
+        // assistance only and must not change whether S4 permits scoring.
+        guard ProxyTraits.autocorrectionType(of: proxy) == .no else { return traits }
+        return traits.withoutTextAssistance()
+    }
+
+    private static func scoringTraits(of proxy: UITextDocumentProxy) -> FieldTraits {
         let secure = boolTrait(named: "isSecureTextEntry", of: proxy) ?? false
 
         var purpose = Purpose.unspecified

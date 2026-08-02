@@ -4,9 +4,11 @@ import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.SystemClock
+import android.text.InputType
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.LinearLayout
 import com.jasper.aura.AuraLog
 import com.jasper.aura.classifier.AuraScorerProvider
 import com.jasper.aura.core.classifier.IntentionPipeline
@@ -17,9 +19,12 @@ import com.jasper.aura.core.safety.AuthorshipLedger
 import com.jasper.aura.core.safety.FieldTraits
 import com.jasper.aura.core.safety.TextRingBuffer
 import com.jasper.aura.core.signal.AuraSignal
+import com.jasper.aura.core.suggest.Suggestion
+import com.jasper.aura.core.suggest.TextEditing
 import com.jasper.aura.intervention.InterventionActivity
 import com.jasper.aura.rules.AuraRules
 import com.jasper.aura.shield.ShieldStateStore
+import com.jasper.aura.suggest.AuraSuggestionProvider
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -120,7 +125,18 @@ class AuraInputMethodService : InputMethodService() {
     private val buffer = TextRingBuffer()
     private var ledger = AuthorshipLedger.empty
     private var fieldTraits: FieldTraits = FieldTraits.unrecognised
-    private var currentEditorKey: EditorKey? = null
+
+    /**
+     * Whether the field currently has a non-empty text selection, per the last
+     * `onUpdateSelection`. A *count*, derived only from the numeric selection bounds the
+     * framework already delivers — never from reading the selected text itself, which would be
+     * the S3 trap. Used only to decide, in [Callbacks.onDeleteBackward], whether backspace is
+     * deleting a selection rather than the one character before the cursor.
+     */
+    private var hasNonEmptySelection = false
+
+    /** See the check in `keyCallbacks.onTextInput` — consumed once, by [applySuggestion]'s space. */
+    private var suppressNextAutocorrectHook = false
 
     private var lastSampleUptimeMillis = 0L
 
@@ -128,6 +144,10 @@ class AuraInputMethodService : InputMethodService() {
 
     private val pipeline by lazy { IntentionPipeline(scorer = AuraScorerProvider.scorer(this)) }
     private val evaluator = RuleEvaluator()
+
+    private val suggestionEngine by lazy { AuraSuggestionProvider.engine(this) }
+    private var suggestionBarView: SuggestionBarView? = null
+    private var keyboardView: AuraKeyboardView? = null
 
     /**
      * Signals still inside the longest sustain window. In RAM, never persisted from here.
@@ -149,21 +169,31 @@ class AuraInputMethodService : InputMethodService() {
         // ViewTreeViewModelStoreOwner and ViewTreeSavedStateRegistryOwner are all attached by
         // hand. That is a real, well-known trap and it is not one to walk into blind from a
         // machine that cannot run the result. See `docs/android/architecture-sketch.md` §2.1.
-        return AuraKeyboardView(this, callbacks = keyCallbacks)
+        val bar = SuggestionBarView(this, onSelected = ::applySuggestion)
+        suggestionBarView = bar
+        val keyboard = AuraKeyboardView(this, callbacks = keyCallbacks)
+        keyboardView = keyboard
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(bar)
+            addView(keyboard)
+        }
     }
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
 
-        val key = EditorKey.from(info)
-
         // Clear point 2 and 3 from TextRingBuffer's list: a different field gained focus, OR the
-        // same field's traits changed. iOS is currently missing the trait-change case (finding
-        // D2); comparing an EditorKey rather than trusting `restarting` closes it.
-        if (key != currentEditorKey) {
-            resetForNewField()
-        }
-        currentEditorKey = key
+        // same field's traits changed. This used to be conditional on `EditorKey` (packageName,
+        // fieldId, inputType, imeOptions) changing — but `fieldId` is the *view's* layout id, not
+        // a per-focus identity, and a browser reuses one omnibox `EditText` across every tab. So
+        // opening a new tab and focusing that same widget looked like "the same field" here, the
+        // reset was skipped, and the previous tab's typed text carried into the new one — both as
+        // the classifier's input and as the autocorrect baseline. Nothing here actually depended
+        // on skipping the reset (`fieldTraits` below is unconditionally overwritten either way),
+        // so the equality check bought nothing and cost correctness. Always reset.
+        resetForNewField()
 
         // S4's input, snapshotted once. `EditorInfo` is a plain value object that the framework
         // always delivers, so unlike iOS there is no `responds(to:)` dance and no failed-read
@@ -171,6 +201,8 @@ class AuraInputMethodService : InputMethodService() {
         // fail-closed. A null `info` (possible in principle) yields `unrecognised`, which
         // suppresses.
         fieldTraits = EditorInfoMapper.traits(info)
+        keyboardView?.setEnterLabel(enterLabelFor(info))
+        keyboardView?.setCapitalizationHint(computeShouldCapitalize())
 
         AuraLog.d("onStartInput")
     }
@@ -178,13 +210,40 @@ class AuraInputMethodService : InputMethodService() {
     override fun onFinishInput() {
         // Clear point 1. Unconditional.
         resetForNewField()
-        currentEditorKey = null
         super.onFinishInput()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        resetForNewField()
+        // Deliberately NOT `resetForNewField()`. Clear the buffer/ledger/suggestions — nothing
+        // typed should persist while the keyboard is hidden — but leave `fieldTraits` alone.
+        // The window can be re-shown for the SAME editor with no
+        // intervening `onStartInput` (the framework calls `onStartInputView` directly in that
+        // case — see its override below), and this used to reset `fieldTraits` to
+        // `unrecognised` with nothing left to restore it: every sample for the rest of that
+        // field's life was then silently S4-suppressed. That included after Aura's OWN
+        // intervention fires, since [launchIntervention] hides the keyboard via
+        // `requestHideSelf` — so a rule could fire at most once per field, ever.
+        buffer.clear()
+        ledger = AuthorshipLedger.empty
+        suggestionEngine.clearSessionState()
+        suggestionBarView?.clearSuggestions()
         super.onFinishInputView(finishingInput)
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+
+        // Re-derive `fieldTraits` and the view-facing hints every time the input view is
+        // actually shown, not just on `onStartInput`. The framework calls this WITHOUT a
+        // preceding `onStartInput` when the window is re-shown for the same editor (see
+        // `onFinishInputView`'s comment), and `keyboardView` doesn't exist yet the very first
+        // time `onStartInput` runs (it's created lazily in `onCreateInputView`), so relying on
+        // `onStartInput` alone left the enter-key label and capitalization hint stuck at their
+        // initial values for that first field.
+        currentInputConnection?.finishComposingText()
+        fieldTraits = EditorInfoMapper.traits(info)
+        keyboardView?.setEnterLabel(enterLabelFor(info))
+        keyboardView?.setCapitalizationHint(computeShouldCapitalize())
     }
 
     override fun onUpdateSelection(
@@ -198,6 +257,8 @@ class AuraInputMethodService : InputMethodService() {
         super.onUpdateSelection(
             oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd,
         )
+
+        hasNonEmptySelection = newSelStart != newSelEnd
 
         // ⚠️ THE S3 TRAP, and it is the single most important comment in this file.
         //
@@ -215,9 +276,22 @@ class AuraInputMethodService : InputMethodService() {
             // confirm would reintroduce the trap above — so it only ever *clears*, never fills.
             buffer.clear()
             ledger = AuthorshipLedger.empty
+            suggestionEngine.clearSessionState()
+            suggestionBarView?.clearSuggestions()
         }
         scheduleSample()
     }
+
+    /**
+     * The platform default returns `true` in landscape (unless the field sets
+     * `IME_FLAG_NO_FULLSCREEN`), which replaces this entire view with the framework's own
+     * full-screen "extract" editor — a completely different, untested code path where
+     * `onUpdateSelection`'s coordinates refer to the extracted text, not the real field, and
+     * every piece of buffer/ledger arithmetic in this file would be reasoning about the wrong
+     * document. Aura draws its own input view at every field; there is no reason to ever hand
+     * control to the framework's extract UI instead.
+     */
+    override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onTrimMemory(level: Int) {
         // Clear point 5. iOS is missing its equivalent (`didReceiveMemoryWarning`, finding D2);
@@ -225,6 +299,7 @@ class AuraInputMethodService : InputMethodService() {
         // Any level, not just the aggressive ones: this buffer is never worth keeping.
         buffer.clear()
         ledger = AuthorshipLedger.empty
+        suggestionEngine.clearSessionState()
         super.onTrimMemory(level)
     }
 
@@ -238,6 +313,8 @@ class AuraInputMethodService : InputMethodService() {
         buffer.clear()
         ledger = AuthorshipLedger.empty
         fieldTraits = FieldTraits.unrecognised
+        suggestionEngine.clearSessionState()
+        suggestionBarView?.clearSuggestions()
     }
 
     // ---------------------------------------------------------------------------------------
@@ -247,23 +324,69 @@ class AuraInputMethodService : InputMethodService() {
     private val keyCallbacks = object : AuraKeyboardView.Callbacks {
 
         override fun onTextInput(text: CharSequence) {
+            // A word-terminating character closes the word before it, so any pending autocorrect
+            // must apply BEFORE this commits — after committing, TextEditing.currentWord would
+            // read the now-empty word past the boundary and find nothing to correct.
+            if (text.length == 1 && TextEditing.commitsAutocorrection(text[0])) {
+                if (suppressNextAutocorrectHook) {
+                    // [applySuggestion]'s trailing space, committed through this same entry
+                    // point. Without this, the word the user just explicitly tapped in the
+                    // suggestion bar gets immediately re-autocorrected to something else —
+                    // tap "news", get "new" — because this hook can't tell "the user typed a
+                    // word ending in a space" from "a suggestion insert ended in a space".
+                    suppressNextAutocorrectHook = false
+                } else {
+                    applyPendingAutocorrectionIfAny()
+                }
+            }
+
             val connection = currentInputConnection ?: return
             connection.commitText(text, 1)
 
             val now = Instant.now()
             buffer.append(text, now)
             ledger = ledger.recordingInsertion(text)
+
+            if (text.toString() == " ") maybeApplyDoubleSpacePeriod()
+
             scheduleSample()
+            refreshSuggestions()
+            keyboardView?.setCapitalizationHint(computeShouldCapitalize())
         }
 
         override fun onDeleteBackward() {
             val connection = currentInputConnection ?: return
+
+            if (hasNonEmptySelection) {
+                // `deleteSurroundingText` does not delete a selection — `BaseInputConnection`
+                // (which an ordinary `EditText`, including a browser's own omnibox, inherits)
+                // computes the selection bounds and deletes `beforeLength` characters BEFORE
+                // them, leaving the selection itself untouched. `commitText` is what actually
+                // replaces a selection. The selection could be anywhere in the document, not
+                // necessarily the buffer's tracked tail, and finding out where would mean
+                // reading the editor's text — the S3 trap. So this doesn't try to patch the
+                // buffer; it treats a selection-delete the same as a paste: the buffer can no
+                // longer be trusted to mirror the document, so it's cleared rather than
+                // silently corrupted (the same failure this is fixing, one call site up).
+                connection.commitText("", 1)
+                hasNonEmptySelection = false
+                buffer.clear()
+                ledger = AuthorshipLedger.empty
+                suggestionEngine.clearSessionState()
+                suggestionBarView?.clearSuggestions()
+                scheduleSample()
+                keyboardView?.setCapitalizationHint(computeShouldCapitalize())
+                return
+            }
+
             connection.deleteSurroundingText(1, 0)
 
             val now = Instant.now()
             buffer.deleteLast(1, now)
             ledger = ledger.recordingDeletion(1)
             scheduleSample()
+            refreshSuggestions()
+            keyboardView?.setCapitalizationHint(computeShouldCapitalize())
         }
 
         override fun onSwitchInputMethod() {
@@ -283,6 +406,102 @@ class AuraInputMethodService : InputMethodService() {
                     ?.switchToNextInputMethod(token, false)
             }
         }
+
+        override fun onEnter() {
+            val info = currentInputEditorInfo
+            val action = (info?.imeOptions ?: EditorInfo.IME_ACTION_NONE) and EditorInfo.IME_MASK_ACTION
+            val noEnterFlag = info != null &&
+                (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+            val hasRealAction = action != EditorInfo.IME_ACTION_NONE &&
+                action != EditorInfo.IME_ACTION_UNSPECIFIED
+
+            if (info != null && hasRealAction && !noEnterFlag) {
+                currentInputConnection?.performEditorAction(action)
+            } else {
+                // Routed back through onTextInput, not a direct commitText call — see the
+                // contract note at the top of AuraKeyboardView.
+                onTextInput("\n")
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Suggestions
+    // ---------------------------------------------------------------------------------------
+
+    /**
+     * Recomputes the suggestion bar from the ring buffer — never from the `InputConnection`.
+     * Same S3 reasoning as the classifier sampling path: the buffer only ever contains characters
+     * that came through [keyCallbacks], so a suggestion built from it can't be built from text the
+     * user didn't author (a paste, an autofill, someone else's quoted message).
+     */
+    private fun refreshSuggestions() {
+        if (!fieldTraits.permitsTextAssistance) {
+            suggestionBarView?.clearSuggestions()
+            return
+        }
+        val word = TextEditing.currentWord(buffer.snapshot())
+        if (word.isEmpty()) {
+            suggestionBarView?.clearSuggestions()
+            return
+        }
+        val suggestions = suggestionEngine.suggestions(word, precedingText = word, limit = 3)
+        suggestionBarView?.setSuggestions(suggestions)
+    }
+
+    /**
+     * Applies a suggestion-bar tap by routing back through [keyCallbacks] — the same
+     * `onDeleteBackward`/`onTextInput` entry points a real keystroke uses, so the authorship
+     * ledger sees an autocorrection as what it is: the user's own word, replaced. Port of the
+     * reasoning in `AuraKeyboardController.replaceCurrentWord` on iOS ("the net authorship is
+     * unchanged in intent but the counts must still track the edit") — Android can satisfy it
+     * more directly, by reusing the one path that is already allowed to touch the buffer and the
+     * `InputConnection`, rather than accounting for the edit a second way.
+     */
+    private fun applySuggestion(suggestion: Suggestion) {
+        val word = TextEditing.currentWord(buffer.snapshot())
+        if (suggestion.kind == Suggestion.Kind.LITERAL) {
+            suggestionEngine.rememberUserChoice(word)
+            suggestionBarView?.clearSuggestions()
+            return
+        }
+        val plan = TextEditing.replacementPlan(precedingText = buffer.snapshot(), replacement = suggestion.text)
+        repeat(plan.deleteCount) { keyCallbacks.onDeleteBackward() }
+        keyCallbacks.onTextInput(plan.insert)
+        suppressNextAutocorrectHook = true
+        keyCallbacks.onTextInput(" ")
+        suggestionBarView?.clearSuggestions()
+    }
+
+    /**
+     * The actual autocorrect-on-space/punctuation behaviour, as opposed to the suggestion bar's
+     * tap-to-apply corrections. Silent by design — same reasoning as [applySuggestion], routed
+     * through [keyCallbacks] rather than a second commit path.
+     */
+    private fun applyPendingAutocorrectionIfAny() {
+        if (!fieldTraits.permitsTextAssistance) return
+        val word = TextEditing.currentWord(buffer.snapshot())
+        if (word.isEmpty()) return
+        val correction = suggestionEngine.autocorrection(word) ?: return
+        val matched = com.jasper.aura.core.suggest.LexiconSuggestionEngine.matchCase(word, correction.text)
+        repeat(word.length) { keyCallbacks.onDeleteBackward() }
+        keyCallbacks.onTextInput(matched)
+    }
+
+    /**
+     * "word.  " -> "word. " — the standard double-space-for-period shortcut. Pattern-matched
+     * against the buffer rather than timed against the two space key-presses: simpler, and this
+     * project's own buffer already exists as the trusted record of what was actually typed.
+     */
+    private fun maybeApplyDoubleSpacePeriod() {
+        if (!fieldTraits.permitsTextAssistance) return
+        val snapshot = buffer.snapshot()
+        if (snapshot.length < 3) return
+        if (snapshot[snapshot.length - 1] != ' ' || snapshot[snapshot.length - 2] != ' ') return
+        if (!snapshot[snapshot.length - 3].isLetter()) return
+        keyCallbacks.onDeleteBackward()
+        keyCallbacks.onDeleteBackward()
+        keyCallbacks.onTextInput(". ")
     }
 
     // ---------------------------------------------------------------------------------------
@@ -465,25 +684,58 @@ class AuraInputMethodService : InputMethodService() {
     }
 
     /**
-     * Identifies "which field is this", for the clear-on-change rule.
-     *
-     * `fieldId` alone is not enough — it is unique within a window, not across apps — so
-     * `packageName` is part of the key.
-     *
-     * ⚠️ `packageName` is used HERE, transiently, for an equality check, and it is never stored,
-     * never logged, and never attached to a signal. `AuraSignal` has no field that could hold it
-     * and `SignalSchemaTest.signalCarriesNoHostPackageName` fails the build if one appears.
+     * Whether the next letter typed should be capitalized, per the field's own declared
+     * capitalization flags — never a guess, only what `EditorInfo.inputType` actually says.
+     * Recomputed after every mutation rather than cached, same reasoning as the rules-store read
+     * in [handleSignal]: the source of truth is cheap to re-check and a stale cache is a bug
+     * waiting for the user to switch fields.
      */
-    private data class EditorKey(
-        val packageName: String?,
-        val fieldId: Int,
-        val inputType: Int,
-        val imeOptions: Int,
-    ) {
-        companion object {
-            fun from(info: EditorInfo?): EditorKey? = info?.let {
-                EditorKey(it.packageName, it.fieldId, it.inputType, it.imeOptions)
-            }
+    private fun computeShouldCapitalize(): Boolean {
+        val inputType = currentInputEditorInfo?.inputType ?: return false
+        if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
+
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        val neverCapitalized = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+            variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
+            variation == InputType.TYPE_TEXT_VARIATION_URI
+        if (neverCapitalized) return false
+
+        val flags = inputType and (
+            InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
+                InputType.TYPE_TEXT_FLAG_CAP_WORDS or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            )
+        if (flags == 0) return false
+        if (flags and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0) return true
+
+        val text = buffer.snapshot()
+        if (text.isEmpty()) return true // start of field
+
+        if (flags and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0) {
+            return text.last() == ' '
+        }
+
+        // CAP_SENTENCES: capitalize at the start of the field or after ". "/"! "/"? ".
+        if (text.last() != ' ') return false
+        val trimmed = text.trimEnd(' ')
+        return trimmed.isEmpty() || trimmed.last() in ".!?"
+    }
+
+    /** The enter key's label/action, read from the field rather than always showing a bare glyph. */
+    private fun enterLabelFor(info: EditorInfo?): String {
+        if (info == null) return "⏎"
+        if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) return "⏎"
+        return when (info.imeOptions and EditorInfo.IME_MASK_ACTION) {
+            EditorInfo.IME_ACTION_GO -> "Go"
+            EditorInfo.IME_ACTION_SEARCH -> "Search"
+            EditorInfo.IME_ACTION_SEND -> "Send"
+            EditorInfo.IME_ACTION_NEXT -> "Next"
+            EditorInfo.IME_ACTION_DONE -> "Done"
+            EditorInfo.IME_ACTION_PREVIOUS -> "Prev"
+            else -> "⏎"
         }
     }
 

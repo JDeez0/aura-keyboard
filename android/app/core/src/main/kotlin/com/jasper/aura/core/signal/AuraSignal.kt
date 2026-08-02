@@ -43,7 +43,7 @@ import java.time.temporal.ChronoUnit
  * ## Four cases, where the audit says three
  *
  * `privacy-security-audit.md` B1 prescribes a 3-case enum. Three bands cannot express the
- * product's three user-selectable sensitivities: `Sensitivity` has thresholds 0.85 / 0.70 /
+ * product's three user-selectable sensitivities: `Sensitivity` has thresholds 0.85 / 0.78 /
  * 0.55, and distinguishing "above the strict threshold" from "above the balanced threshold"
  * from "above the gentle threshold" requires four bands (below all three, and above each).
  *
@@ -77,7 +77,7 @@ enum class EscalationLevel {
         fun of(probability: Double): EscalationLevel = when {
             !probability.isFinite() -> CALM
             probability >= 0.85 -> HIGH
-            probability >= 0.70 -> ELEVATED
+            probability >= 0.78 -> ELEVATED  // Must match Sensitivity.BALANCED.probabilityThreshold
             probability >= 0.55 -> WATCHFUL
             else -> CALM
         }

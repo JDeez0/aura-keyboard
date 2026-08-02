@@ -53,15 +53,22 @@ struct Rule: Codable, Sendable, Hashable, Identifiable {
 
     /// The rule the first-run flow creates, so a new user leaves onboarding with
     /// something real rather than an empty list.
+    ///
+    /// `minimumMessageLength` matches `Trigger`'s own default (60, "a couple of sentences")
+    /// rather than 120 (which rounds up to `LengthBucket.long`, 200+ characters — see
+    /// `SignalLevel.swift`'s `LengthBucket(containing:)`). It used to be 120, which silently
+    /// required a longer message than the rule editor calls out as recommended, so the one rule
+    /// a new user has out of the box looked like it "didn't react" to an ordinary heated text.
+    /// Kept in parity with Android's `Rule.starter` — see that file's comment.
     static func starter(now: Date) -> Rule {
         Rule(
-            name: UserAuthoredText(literal: "Long, heated messages"),
+            name: UserAuthoredText(literal: "Heated messages"),
             trigger: Trigger(
                 userDescription: UserAuthoredText(
-                    literal: "When I'm writing a long, angry message I'll probably regret"
+                    literal: "When I'm writing an angry message I'll probably regret"
                 ),
                 sensitivity: .balanced,
-                minimumMessageLength: 120,
+                minimumMessageLength: 60,
                 sustain: .default,
                 cooldown: 15 * 60
             ),

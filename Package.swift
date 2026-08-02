@@ -23,6 +23,13 @@ import PackageDescription
 
 let package = Package(
     name: "Aura",
+    // Without this, SwiftPM defaults to a pre-10.15 macOS deployment target, and every
+    // `async`/`await` declaration in Core/Reflection and Core/Safety fails to compile
+    // with "concurrency is only available in macOS 10.15.0 or newer" — a real macOS
+    // toolchain hits this immediately; it was invisible from Linux, where availability
+    // isn't gated by an Apple OS version at all. .v13 covers concurrency with margin and
+    // matches Sonoma, the oldest macOS this was ever actually built and run on.
+    platforms: [.macOS(.v13)],
     products: [
         .library(name: "AuraSignalKit", targets: ["AuraSignalKit"]),
         .library(name: "AuraSafetyKit", targets: ["AuraSafetyKit"]),
