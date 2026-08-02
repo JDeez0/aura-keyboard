@@ -3,7 +3,9 @@
 > **How this project is built.** Read this before touching code.
 > **Precedence:** `planning/00-v1-scope.md` decides *what* we build · `planning/03-build-plan.md` decides *when* · this file decides *how*. If this file conflicts with another doc on process, this one wins.
 >
-> Last updated 2026-07-26. Update it in the same commit as the process change it describes.
+> Last updated 2026-08-02. Update it in the same commit as the process change it describes.
+>
+> **Getting code onto a phone — iOS and Android — is [DEVICE-BRINGUP.md](DEVICE-BRINGUP.md).** This file is process; that file is machines, access and deployment.
 
 ---
 
@@ -12,7 +14,7 @@
 | Question | Answer |
 |---|---|
 | What is this? | An iOS keyboard extension that scores typed text for regret-risk on-device, nudges, optionally shields apps, and explains itself via an on-device LLM in a host app |
-| What state is it in? | Pre-build. Nothing has been compiled or run on an iPhone. A v0 classifier that doesn't meet its own bar, no test suite, no CI, no Xcode project committed |
+| What state is it in? | Building. The iOS app is generated, signed and installed on a physical iPhone (2026-08-02); test suites exist in all three languages (Python 175, Swift 21, Kotlin 74) and CI runs the Linux gate. Still open: the v0 classifier does not meet its own bar, and on-device behaviour is unmeasured |
 | What's the plan? | `planning/03-build-plan.md`. **Read §8 first** — five unresolved decisions govern everything |
 | What do I work on? | `planning/07-phase1-tasks.md`, one ticket per branch |
 | What can I break irreversibly? | The privacy guarantee. See §7 |
@@ -21,7 +23,7 @@
 
 ## 2. Environment: what runs where
 
-This is the constraint that shapes everything. **The Linux dev environment cannot build or run any iOS code.**
+This is the constraint that shapes everything. **The Linux dev environment cannot compile, sign or run an iOS app.** Two things that sound Mac-only are not: `Aura.xcodeproj` is *generated* on Linux by XcodeGen (`tools/xcodeproj/generate.sh`), and the Swift classifier's own tests run on Linux against a hand-built sysroot (`scripts/swift_test.sh`). Anything touching UIKit, signing or the extension is Mac-only. Machines, access and deployment: [DEVICE-BRINGUP.md](DEVICE-BRINGUP.md).
 
 | Work | Linux dev env | Mac + iPhone | Notes |
 |---|---|---|---|
@@ -47,17 +49,11 @@ That is the whole setup. There are no dependencies to install, deliberately — 
 
 ### Mac setup (needed the day Phase 1 starts)
 1. Xcode (latest) + command line tools.
-2. Apple Developer account signed in — Individual, Team `3X37886R5C`, founder is Account Holder.
+2. Apple Developer account signed in — Individual account, founder is Account Holder. The Team ID is **not recorded in this repo**: it lives in `notes/apple-account.local.md` (gitignored), and builds read it from `$(AURA_DEVELOPMENT_TEAM)`. Ask for it; do not paste it into a tracked file.
 3. A physical **iPhone 15** registered for development.
 4. Python 3 with `pip` for the classifier upgrade path (`fasttext`, `onnxruntime`) — ticket C2/C4.
-5. Create the Xcode project (it is **not** in the repo yet):
-   - Host app target `Aura`, bundle ID `com.jasperdeen.aura`.
-   - Keyboard extension target `AuraKeyboard`, bundle ID `com.jasperdeen.aura.keyboard`.
-   - **App Group `group.com.jasper.aura` on both targets**, plus Keychain Sharing.
-   - Keyboard `Info.plist`: `RequestsOpenAccess = YES`, `NSExtensionPointIdentifier = com.apple.keyboard-service`, `NSExtensionPrincipalClass = …AuraKeyboardController`.
-   - Add `nb_v0.json` to the keyboard target's Bundle Resources.
-   - Add the `Aura.entitlements` Family Controls key **only after** the entitlement is granted, or signing fails.
-6. Run on the device, enable the keyboard and Full Access in Settings, type in Notes.
+5. **Do not create the Xcode project by hand.** It is generated from `app-host/ios/project.yml` — which already encodes the targets, the App Group `group.com.jasper.aura` on both, the keyboard `Info.plist` keys, `nb_v0.json` in Bundle Resources, and the Family Controls entitlement gating. Run `tools/xcodeproj/generate.sh`. Editing the generated project in Xcode's UI does not persist.
+6. Build, install and enable the keyboard: [DEVICE-BRINGUP.md](DEVICE-BRINGUP.md) §4.
 
 > Bundle ID and App Group are `com.jasperdeen.aura` / `group.com.jasper.aura`. Some archived documents use `io.aura.apphost` / `group.io.aura` — those are **wrong**; they came from a template guide. A mismatched App Group fails **silently**, which is why K4/A6 require a startup round-trip check.
 
@@ -114,9 +110,10 @@ cp classifier/models/nb_v0.json app-host/keyboards/ios/nb_v0.json
 - **The bias audit is a ship-blocker** and is only meaningful with real per-example dialect labels. A run where everything is labelled `mixed` measures nothing.
 
 ### Tests
-There is **no test suite and no CI** yet; the first test files are only now appearing. Building both out is ticket Q5, and it is Phase-1 gating, not cleanup. Standards:
+All three ports have suites now (Python 175, Swift 21, Kotlin 74) and CI runs the Linux gate; broadening coverage is still ticket Q5 and still Phase-1 gating. Standards:
 - Python: `unittest` from the stdlib (`python3 -m unittest discover -s classifier -p 'test_*.py'`). No pytest — it cannot be installed here.
-- Swift: XCTest, run on the Mac.
+- Swift: XCTest. The classifier suite runs on Linux via `scripts/swift_test.sh`; the `model_sha256` check skips there (no CryptoKit) and only counts on a Mac. Anything touching UIKit is Mac-only.
+- Kotlin: `gradle :core:test :classifier:test`, no Android SDK required.
 - **Every privacy invariant in §7 gets a test.** An untested privacy guarantee is a marketing claim.
 - Every bug fixed gets a regression test naming the `KNOWN-` ID.
 
