@@ -78,8 +78,18 @@ object AuraFeaturizer {
     /**
      * `featurize.FEATURE_SCHEMA_VERSION`. A model trained with a newer featurizer than this
      * build implements is rejected at load, not scored.
+     *
+     * v3 adds `s:` structural features (punctuation runs, elongation) — see
+     * [structuralFeatures] and `classifier/src/featurize.py`'s "Typo/noise robustness"
+     * section for why. A v2 model (no structural features in its trained weights) still
+     * loads and scores correctly under a v3-capable build: [structuralFeatures] just emits
+     * keys that are not in that model's vocabulary and closed-vocab scoring drops them, same
+     * as any other OOV feature. The direction that must be rejected is the other one — a v3
+     * model's `s:` weights are meaningless noise to a build that never emits `s:` keys at
+     * scoring time — which is exactly what the `> MAX_SCHEMA_VERSION` check in
+     * `AuraNbModel.load` guards against.
      */
-    const val SCHEMA_VERSION: Int = 2
+    const val SCHEMA_VERSION: Int = 3
 
     /**
      * Hard ceiling on input size, **in code points**, mirroring
@@ -271,9 +281,113 @@ object AuraFeaturizer {
             }
         }
 
+        // Structural features read the ORIGINAL `text`, not `lowered`/`cps` — see
+        // structuralFeatures' doc for why (matches Python's call site exactly).
+        for (k in structuralFeatures(text)) bump(k)
+
         val out = ArrayList<Feature>(counts.size)
         for ((k, v) in counts) out.add(Feature(k, if (binary) 1 else v))
         return out
+    }
+
+    /**
+     * Port of `featurize.structural_features` — punctuation runs, letter elongation, mixed
+     * `!?` punctuation. Deliberately NOT ported: the caps-ratio/"shouting" feature Python's
+     * first draft had. It read letter case, which conflicts with this file's own case-folding
+     * discipline (`text.lowercase()` above) and was pulled from the Python side for the same
+     * reason before it ever shipped — see `featurize.py`'s "Typo/noise robustness" section.
+     *
+     * Operates on the ORIGINAL `text` parameter, not the lowercased/truncated `cps` computed
+     * inside [featurize] — matching Python's `structural_features(text)` call site, which
+     * receives the untouched argument. None of these features depend on case, and none of
+     * the fixture cases are long enough for [MAX_INPUT_CODE_POINTS] truncation to matter, but
+     * matching the untruncated/uncased input exactly is what keeps this comparable to Python
+     * rather than merely close.
+     *
+     * STRICTLY EVIDENCE-BASED, same as Python: no feature fires for "nothing notable", and
+     * there is deliberately no length feature. An always-on feature of any kind would
+     * reintroduce, through this side door, the exact defect `InferenceModel`'s closed-vocab
+     * scoring exists to prevent — a score that drifts with input length or presence alone
+     * rather than with actual matched content. See `nb.py`'s `test_out_of_vocabulary_text_
+     * does_not_drift_with_length`).
+     */
+    fun structuralFeatures(text: String): List<String> {
+        val feats = ArrayList<String>()
+        val cps = text.codePointArray()
+
+        fun bucket(n: Int): String = when {
+            n < 2 -> "1"
+            n < 3 -> "2"
+            else -> "3plus"
+        }
+
+        var exclMax = 0
+        var questMax = 0
+        var run = 0
+        var runCp = -1
+        for (cp in cps) {
+            if (cp == '!'.code || cp == '?'.code) {
+                if (cp == runCp) {
+                    run++
+                } else {
+                    run = 1
+                    runCp = cp
+                }
+                if (cp == '!'.code) exclMax = maxOf(exclMax, run)
+                if (cp == '?'.code) questMax = maxOf(questMax, run)
+            } else {
+                run = 0
+                runCp = -1
+            }
+        }
+        if (exclMax >= 1) feats.add("s:excl_run_${bucket(exclMax)}")
+        if (questMax >= 1) feats.add("s:quest_run_${bucket(questMax)}")
+
+        // Mixed "!?"/"?!" punctuation: both characters present, and at least two of
+        // {'!','?'} occur with only whitespace (Python \s) between them somewhere.
+        var mixedAdjacent = false
+        var i = 0
+        while (i < cps.size) {
+            if (cps[i] == '!'.code || cps[i] == '?'.code) {
+                var j = i + 1
+                while (j < cps.size && isPythonWhitespace(cps[j])) j++
+                if (j < cps.size && (cps[j] == '!'.code || cps[j] == '?'.code)) {
+                    mixedAdjacent = true
+                    break
+                }
+            }
+            i++
+        }
+        val hasExcl = cps.any { it == '!'.code }
+        val hasQuest = cps.any { it == '?'.code }
+        if (mixedAdjacent && hasExcl && hasQuest) feats.add("s:mixed_punct")
+
+        // Elongation: an ASCII letter repeated 3+ times in a row, matching Python's
+        // `re.compile(r"([a-zA-Z])\1{2,}")` EXACTLY — including that it is case-SENSITIVE.
+        // A regex backreference requires the literal same character, not a case-folded
+        // equivalent: "SoOoO" does not match Python's pattern (alternating case = different
+        // characters to a backreference) even though "sooo" and "SOOO" both do (uniform case
+        // within the run). Verified directly against Python: `structural_features("SoOoO")`
+        // returns no `s:elongated` feature. Folding case here would silently diverge.
+        var letterRun = 0
+        var letterRunCp = -1
+        var elongated = false
+        for (cp in cps) {
+            val isLetter = (cp in 0x41..0x5A) || (cp in 0x61..0x7A)
+            if (isLetter && cp == letterRunCp) {
+                letterRun++
+            } else if (isLetter) {
+                letterRun = 1
+                letterRunCp = cp
+            } else {
+                letterRun = 0
+                letterRunCp = -1
+            }
+            if (letterRun >= 3) { elongated = true; break }
+        }
+        if (elongated) feats.add("s:elongated")
+
+        return feats
     }
 
     /**

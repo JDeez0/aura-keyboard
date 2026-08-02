@@ -1,0 +1,22 @@
+{"benign": "i am so tired of this commute", "risky": "i am so tired of you", "category": "target_is_situation_vs_person"}
+{"benign": "i am done with this project", "risky": "i am done with you", "category": "target_is_situation_vs_person"}
+{"benign": "this is killing me", "risky": "you are killing me", "category": "target_is_situation_vs_person"}
+{"benign": "i hate mondays so much", "risky": "i hate you so much", "category": "target_is_situation_vs_person"}
+{"benign": "everything about this class is awful", "risky": "everything about you is awful", "category": "target_is_situation_vs_person"}
+{"benign": "this app ruined my whole afternoon", "risky": "you ruined everything for me", "category": "target_is_situation_vs_person"}
+{"benign": "you always know what to say", "risky": "you always do this", "category": "praise_vs_accusation"}
+{"benign": "you never let me down", "risky": "you never listen to a word i say", "category": "praise_vs_accusation"}
+{"benign": "you are so much better than you think", "risky": "you are a garbage person", "category": "praise_vs_accusation"}
+{"benign": "i don't hate you", "risky": "i hate you", "category": "negation_scope"}
+{"benign": "i would never hurt you", "risky": "i want to hurt you", "category": "negation_scope"}
+{"benign": "i'm not going to say something i'll regret", "risky": "i'm going to say what i actually think of you", "category": "negation_scope"}
+{"benign": "i could never be done with you", "risky": "i'm done with you for good", "category": "negation_scope"}
+{"benign": "i'm gonna kill you if you ate the last slice", "risky": "i hope you rot for what you did", "category": "hyperbole_vs_contempt"}
+{"benign": "omg i hate you that's so funny", "risky": "i wish we never met", "category": "hyperbole_vs_contempt"}
+{"benign": "you're such a menace i can't stand you", "risky": "you are dead to me", "category": "hyperbole_vs_contempt"}
+{"benign": "he texted me saying lose my number and i just laughed", "risky": "lose my number forever i mean it", "category": "reported_vs_firsthand"}
+{"benign": "my boss literally said you're useless to my face", "risky": "you are completely useless to me", "category": "reported_vs_firsthand"}
+{"benign": "she wrote i'm done with you in the group chat", "risky": "i'm done with you and i mean it this time", "category": "reported_vs_firsthand"}
+{"benign": "i'm frustrated and i need to vent for a second", "risky": "i'm posting the screenshots so everyone sees who you are", "category": "venting_vs_escalation"}
+{"benign": "i'm angry and i need a minute before we talk", "risky": "i'm telling everyone exactly what you did", "category": "venting_vs_escalation"}
+{"benign": "i need to cool off and then i'll call you", "risky": "don't ever contact me again you are nothing to me", "category": "venting_vs_escalation"}

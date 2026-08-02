@@ -69,6 +69,89 @@ def is_word_scalar(v: int) -> bool:
     return (0x61 <= v <= 0x7A) or (0x30 <= v <= 0x39) or v == 0x27
 
 
+FEATURE_SCHEMA_VERSION = 3  # AuraFeaturizer.schemaVersion
+
+
+def _bucket(n: int, edges) -> str:
+    for edge, label in edges:
+        if n < edge:
+            return label
+    return edges[-1][1]
+
+
+def structural_features(text: str):
+    """AuraFeaturizer.structuralFeatures -> [bytes], operating on the ORIGINAL `text`,
+    not the lowercased/truncated scalars `featurize` computes for word/char n-grams —
+    matches the Swift call site exactly. See featurize.py's "Typo/noise robustness"
+    section for what these are and, deliberately, what is NOT here (caps-ratio/shouting,
+    dropped for conflicting with case-fold invariance; any length feature, dropped for
+    reintroducing the length-drift defect closed-vocab scoring exists to prevent)."""
+    feats = []
+    cps = [ord(ch) for ch in text]
+
+    excl_max = 0
+    quest_max = 0
+    run = 0
+    run_value = -1
+    for v in cps:
+        if v == 0x21 or v == 0x3F:  # "!" or "?"
+            if v == run_value:
+                run += 1
+            else:
+                run = 1
+                run_value = v
+            if v == 0x21:
+                excl_max = max(excl_max, run)
+            if v == 0x3F:
+                quest_max = max(quest_max, run)
+        else:
+            run = 0
+            run_value = -1
+    if excl_max >= 1:
+        feats.append(f"s:excl_run_{_bucket(excl_max, ((2, '1'), (3, '2'), (10**9, '3plus')))}".encode())
+    if quest_max >= 1:
+        feats.append(f"s:quest_run_{_bucket(quest_max, ((2, '1'), (3, '2'), (10**9, '3plus')))}".encode())
+
+    mixed_adjacent = False
+    i = 0
+    while i < len(cps):
+        if cps[i] == 0x21 or cps[i] == 0x3F:
+            j = i + 1
+            while j < len(cps) and is_python_whitespace(cps[j]):
+                j += 1
+            if j < len(cps) and (cps[j] == 0x21 or cps[j] == 0x3F):
+                mixed_adjacent = True
+                break
+        i += 1
+    has_excl = any(v == 0x21 for v in cps)
+    has_quest = any(v == 0x3F for v in cps)
+    if mixed_adjacent and has_excl and has_quest:
+        feats.append(b"s:mixed_punct")
+
+    # Case-SENSITIVE, matching Python's r"([a-zA-Z])\1{2,}" exactly — a backreference
+    # requires the literal same character, not a case-folded equivalent.
+    letter_run = 0
+    letter_run_value = -1
+    elongated = False
+    for v in cps:
+        is_letter = (0x41 <= v <= 0x5A) or (0x61 <= v <= 0x7A)
+        if is_letter and v == letter_run_value:
+            letter_run += 1
+        elif is_letter:
+            letter_run = 1
+            letter_run_value = v
+        else:
+            letter_run = 0
+            letter_run_value = -1
+        if letter_run >= 3:
+            elongated = True
+            break
+    if elongated:
+        feats.append(b"s:elongated")
+
+    return feats
+
+
 def featurize(text: str, binary: bool):
     """AuraFeaturizer.featurize -> [(key: bytes, weight: int)] in insertion order."""
     order = []          # [bytes]
@@ -142,6 +225,10 @@ def featurize(text: str, binary: bool):
         prefix = b"c" + bytes([0x30 + n]) + b":"
         for i in range(n0 - n + 1):
             bump(prefix + bytes(buf[offsets[i]:offsets[i + n]]))
+
+    # Structural features read the ORIGINAL `text`, not `lowered`/`scalars`.
+    for key in structural_features(text):
+        bump(key)
 
     return [(order[i], 1 if binary else counts[i]) for i in range(len(order))]
 

@@ -17,6 +17,7 @@ from collections import Counter
 
 import _ctx
 import generate_dataset as gd
+from nb import read_jsonl
 
 
 def sha256(path):
@@ -210,6 +211,44 @@ class TestManifest(unittest.TestCase):
         n_test = nlines(os.path.join(_ctx.DATA, "test.jsonl"))
         self.assertEqual(self.m["counts"]["train_rows"], n_train)
         self.assertEqual(self.m["counts"]["test_rows"], n_test)
+
+
+class TestExternalCorpus(unittest.TestCase):
+    """data/external_neutral.jsonl — capped real-world neutral augmentation,
+    off by default (README.md "External-corpus augmentation"). These tests
+    pin the two properties the shipped default relies on: the flag must
+    default OFF, and the file's own dialect tag must never collide with the
+    three authorial DIALECTS — see generate_dataset.EXTERNAL_DIALECT."""
+
+    def test_default_load_seeds_excludes_external(self):
+        self.assertEqual(len(gd.load_seeds()), len(gd.load_seeds(include_external=False)))
+        with_ext = gd.load_seeds(include_external=True)
+        self.assertGreater(len(with_ext), len(gd.load_seeds()))
+
+    def test_include_external_flag_default_is_off(self):
+        self.assertFalse(gd.DEFAULT_INCLUDE_EXTERNAL)
+
+    def test_external_dialect_is_not_a_registered_dialect(self):
+        # Fabricating a register label for unannotated text would be worse
+        # than having none — see EXTERNAL_DIALECT's docstring.
+        self.assertNotIn(gd.EXTERNAL_DIALECT, gd.DIALECTS)
+
+    def test_external_file_rows_are_well_formed(self):
+        rows = read_jsonl(gd.EXTERNAL_FILE) if os.path.exists(gd.EXTERNAL_FILE) else []
+        self.assertGreater(len(rows), 0, "data/external_neutral.jsonl missing or empty")
+        for r in rows:
+            self.assertEqual(r["label"], "neutral", r["id"])
+            self.assertEqual(r["dialect"], gd.EXTERNAL_DIALECT, r["id"])
+            self.assertEqual(r.get("source"), "external-corpus", r["id"])
+
+    def test_external_ids_and_texts_do_not_collide_with_seed_corpus(self):
+        seeds = gd.load_seeds()
+        ext = read_jsonl(gd.EXTERNAL_FILE) if os.path.exists(gd.EXTERNAL_FILE) else []
+        seed_ids = {r["id"] for r in seeds}
+        seed_texts = {r["text"].strip().lower() for r in seeds}
+        for r in ext:
+            self.assertNotIn(r["id"], seed_ids)
+            self.assertNotIn(r["text"].strip().lower(), seed_texts)
 
 
 class TestProbePairs(unittest.TestCase):

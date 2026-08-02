@@ -187,7 +187,14 @@ enum AuraFeaturizer {
     static let padChar      = " "
     /// `featurize.FEATURE_SCHEMA_VERSION`. A model trained with a newer featurizer than
     /// this build implements must be rejected, not scored.
-    static let schemaVersion = 2
+    ///
+    /// v3 adds `s:` structural features (punctuation runs, elongation) — see
+    /// `structuralFeatures` and `classifier/src/featurize.py`'s "Typo/noise robustness"
+    /// section. A v2 model still loads and scores correctly under this build: `structural
+    /// Features` just emits keys absent from that model's vocabulary, dropped by closed-
+    /// vocab filtering like any other OOV feature. The rejected direction is the other one —
+    /// see the `unsupportedFeatureConfig` check in `AuraNBModel.init`.
+    static let schemaVersion = 3
 
     /// Hard ceiling on input size in Unicode scalars; longer input is truncated to its
     /// first `maxInputScalars` scalars before featurization.
@@ -242,6 +249,94 @@ enum AuraFeaturizer {
     @inline(__always)
     static func appendUTF8(_ scalar: Unicode.Scalar, to out: inout [UInt8]) {
         UTF8.encode(scalar) { out.append($0) }
+    }
+
+    /// Port of `featurize.structural_features` — punctuation runs, letter elongation, mixed
+    /// `!?` punctuation. Deliberately NOT ported: Python's caps-ratio/"shouting" feature,
+    /// pulled before it shipped because reading letter case conflicts with this file's own
+    /// case-folding discipline (`text.lowercased()` below) — see `featurize.py`'s "Typo/noise
+    /// robustness" section.
+    ///
+    /// Operates on the scalars of the ORIGINAL `text` argument, not the lowercased/truncated
+    /// `scalars` computed inside `featurize` — matching Python's `structural_features(text)`
+    /// call site, which receives the untouched parameter. None of these features depend on
+    /// case, and the fixture cases are all short enough that `maxInputScalars` truncation
+    /// never applies, but matching the untruncated/uncased input exactly is what keeps this
+    /// comparable to Python rather than merely close.
+    ///
+    /// STRICTLY EVIDENCE-BASED, same as Python: nothing fires for "nothing notable", and
+    /// there is deliberately no length feature — either would reintroduce, through this side
+    /// door, the exact defect closed-vocab scoring exists to prevent (a score that drifts
+    /// with input length/presence alone rather than with matched content). See nb.py's
+    /// `test_out_of_vocabulary_text_does_not_drift_with_length`.
+    static func structuralFeatures(_ text: String) -> [AuraFeatureKey] {
+        var feats: [AuraFeatureKey] = []
+        let cps = Array(text.unicodeScalars)
+
+        func bucket(_ n: Int) -> String {
+            if n < 2 { return "1" }
+            if n < 3 { return "2" }
+            return "3plus"
+        }
+        func key(_ s: String) -> AuraFeatureKey { Array(s.utf8) }
+
+        var exclMax = 0, questMax = 0
+        var run = 0, runValue: UInt32 = 0
+        for s in cps {
+            if s.value == 0x21 || s.value == 0x3F {           // "!" or "?"
+                if s.value == runValue { run += 1 } else { run = 1; runValue = s.value }
+                if s.value == 0x21 { exclMax = max(exclMax, run) }
+                if s.value == 0x3F { questMax = max(questMax, run) }
+            } else {
+                run = 0; runValue = 0
+            }
+        }
+        if exclMax >= 1 { feats.append(key("s:excl_run_\(bucket(exclMax))")) }
+        if questMax >= 1 { feats.append(key("s:quest_run_\(bucket(questMax))")) }
+
+        // Mixed "!?"/"?!": both characters present, and two of {!, ?} separated by only
+        // Python-whitespace somewhere.
+        var mixedAdjacent = false
+        var i = 0
+        while i < cps.count {
+            if cps[i].value == 0x21 || cps[i].value == 0x3F {
+                var j = i + 1
+                while j < cps.count, isPythonWhitespace(cps[j].value) { j += 1 }
+                if j < cps.count, cps[j].value == 0x21 || cps[j].value == 0x3F {
+                    mixedAdjacent = true
+                    break
+                }
+            }
+            i += 1
+        }
+        let hasExcl = cps.contains { $0.value == 0x21 }
+        let hasQuest = cps.contains { $0.value == 0x3F }
+        if mixedAdjacent, hasExcl, hasQuest { feats.append(key("s:mixed_punct")) }
+
+        // Elongation: an ASCII letter repeated 3+ times in a row, matching Python's
+        // `re.compile(r"([a-zA-Z])\1{2,}")` EXACTLY — including that it is case-SENSITIVE.
+        // A regex backreference requires the literal same character, not a case-folded
+        // equivalent: "SoOoO" does not match (alternating case = different characters to a
+        // backreference) even though "sooo"/"SOOO" both do (uniform case within the run).
+        // Folding case here would silently diverge from Python.
+        var letterRun = 0
+        var letterRunValue: UInt32 = 0
+        var elongated = false
+        for s in cps {
+            let v = s.value
+            let isLetter = (v >= 0x41 && v <= 0x5A) || (v >= 0x61 && v <= 0x7A)
+            if isLetter, v == letterRunValue {
+                letterRun += 1
+            } else if isLetter {
+                letterRun = 1; letterRunValue = v
+            } else {
+                letterRun = 0; letterRunValue = 0
+            }
+            if letterRun >= 3 { elongated = true; break }
+        }
+        if elongated { feats.append(key("s:elongated")) }
+
+        return feats
     }
 
     /// Ordered feature multiset — `(key, weight)` in Python dict insertion order.
@@ -357,6 +452,10 @@ enum AuraFeaturizer {
             }
         }
 
+        // Structural features read the ORIGINAL `text`, not `lowered`/`scalars` — see
+        // structuralFeatures' doc for why (matches Python's call site exactly).
+        for key in structuralFeatures(text) { bump(key) }
+
         var out: [(key: AuraFeatureKey, weight: Int)] = []
         out.reserveCapacity(order.count)
         for i in order.indices {
@@ -466,6 +565,10 @@ struct AuraNBModel {
     /// `scoring.calibration` — Platt-in-logit-space parameters. (1, 0) is identity.
     let calibrationA: Double
     let calibrationB: Double
+    /// `scoring.min_matched_features` — evidence floor. Texts producing fewer matched
+    /// features than this never nudge, regardless of score. 0 (the default for models that
+    /// predate the field) disables the floor. See the classifier false-positive report.
+    let minMatchedFeatures: Int
 
     // MARK: JSON shape
 
@@ -502,6 +605,7 @@ struct AuraNBModel {
         let neutralClass: String?
         let riskClasses: [String]?
         let threshold: Double?
+        let minMatchedFeatures: Int?
         let calibration: RawCalibration?
 
         enum CodingKeys: String, CodingKey {
@@ -509,6 +613,7 @@ struct AuraNBModel {
             case neutralClass = "neutral_class"
             case riskClasses  = "risk_classes"
             case threshold
+            case minMatchedFeatures = "min_matched_features"
             case calibration
         }
     }
@@ -658,6 +763,7 @@ struct AuraNBModel {
         self.threshold     = raw.scoring?.threshold ?? 0.60
         self.calibrationA  = raw.scoring?.calibration?.a ?? 1.0
         self.calibrationB  = raw.scoring?.calibration?.b ?? 0.0
+        self.minMatchedFeatures = raw.scoring?.minMatchedFeatures ?? 0
     }
 }
 
@@ -881,8 +987,19 @@ final class AuraClassifier: EscalationDetecting {
     }
 
     /// `InferenceModel.nudge`.
+    ///
+    /// Applies the evidence floor first: if fewer than `model.minMatchedFeatures` matched
+    /// features are present, returns `false` regardless of score. This mirrors `nb.py`'s
+    /// `InferenceModel.nudge` and stops short/prefix texts from producing unreliable high
+    /// scores on very few features — the dominant cause of mid-typing false positives.
     func nudge(text: String, threshold: Double? = nil) -> Bool {
-        score(text: text) >= (threshold ?? model.threshold)
+        // Evidence floor: short texts with few matched features cannot be scored reliably.
+        if model.minMatchedFeatures > 0 {
+            let feats = features(text)
+            let nMatched = feats.reduce(0) { $0 + $1.weight }
+            if nMatched < model.minMatchedFeatures { return false }
+        }
+        return score(text: text) >= (threshold ?? model.threshold)
     }
 
     /// Debug/analytics view. Non-optional: once the model has loaded, classification of

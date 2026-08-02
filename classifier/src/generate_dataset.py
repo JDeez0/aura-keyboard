@@ -47,17 +47,28 @@ from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nb import read_jsonl, write_jsonl  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+import noise as _noise  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.abspath(os.path.join(HERE, "..", "data"))
 SEED_FILE = os.path.join(DATA, "seed_exemplars.jsonl")
 CFA_FILE = os.path.join(DATA, "seed_exemplars_cfa.jsonl")
+EXTERNAL_FILE = os.path.join(DATA, "external_neutral.jsonl")
 PROBE_FILE = os.path.join(DATA, "probe_pairs.jsonl")
 MANIFEST = os.path.join(DATA, "DATASET_MANIFEST.json")
 
 GLOBAL_SEED = 42
 TEST_FRACTION = 0.20
 MAX_VARIANTS = 4
+
+# Off by default, like every other knob on this page — see
+# tools/prepare_external_corpus.py's module docstring for the measured
+# before/after (macro-F1 0.697 -> 0.727, no escalating-recall collapse at this
+# cap) and why an unbounded dump of the same source collapsed escalating
+# recall 0.707 -> 0.087. `--include-external` on generate_dataset.py/train.py/
+# threshold_sweep.py/bias_audit.py re-enables it.
+DEFAULT_INCLUDE_EXTERNAL = False
 
 # Augmentation is OFF by default. Measured, not assumed: at a matched neutral
 # false-nudge rate of 10% on 5-fold out-of-fold CV over the 270-seed corpus
@@ -71,8 +82,47 @@ MAX_VARIANTS = 4
 # after any corpus change — these numbers move.
 DEFAULT_AUGMENT = False
 
+# Noise augmentation is a SEPARATE mechanism from the templated `--augment`
+# above, added later, and off by default for the same reason: measure before
+# shipping. It exists to close a real, confirmed gap — the corpus was 100%
+# correctly-spelled and the model's own n-gram vocabulary had therefore never
+# seen a typo'd token, even though `tools/noise.py`-simulated noise showed the
+# TRAINED model degrades gracefully at inference time anyway (95% -> 90% risk
+# recall from 0% to 20% simulated char error, well above the ~1-8% real
+# mobile-typing error rates in the HCI literature). This adds noisy variants
+# to TRAIN only, never TEST, matching the existing augmentation's split
+# policy — `expand()`'s test call is hardcoded `augment=False` regardless.
+NOISE_RATES = (0.05, 0.10)
+
+
+def noisy_variants(text: str, seed_id: str, rates=NOISE_RATES) -> list:
+    """One noisy variant per rate in `rates`, deterministic per seed id."""
+    rng = _rng_for(f"noise:{seed_id}")
+    out = []
+    for rate in rates:
+        v = _noise.inject(text, rate, rng)
+        if v and v != text:
+            out.append(v)
+    return list(dict.fromkeys(out))
+
 LABELS = ("neutral", "escalating", "high_regret_risk")
+# The three AUTHORIAL register tags on the hand-authored seed corpus. Kept at
+# exactly these three on purpose — tests/test_dataset.py asserts every
+# (label, dialect) cell in DIALECTS is populated and balanced across the seed
+# corpus, and probe_pairs.jsonl carries one variant per DIALECTS entry, so
+# this tuple is "the registers the hand-authored corpus deliberately covers",
+# not "every dialect tag that appears anywhere in the pipeline".
 DIALECTS = ("sae", "aave", "internet-casual")
+
+# data/external_neutral.jsonl (real-world text, no register annotation at
+# all — see tools/prepare_external_corpus.py) is tagged with this instead of
+# a DIALECTS member: labeling it "internet-casual" or any other register
+# would be a fabricated annotation, not a recovered one. It is validated
+# against this constant, not against DIALECTS, and bias_audit.py's REGISTERS
+# tuple deliberately excludes it too — those rows train and cross-validate
+# normally but never enter a fairness stratification they have no annotation
+# to support.
+EXTERNAL_DIALECT = "unlabeled"
 
 # Augmentation operators. Each is (name, weight, fn). Weights are honoured
 # because we draw from a weighted list — v0 declared weights by repeating ""
@@ -126,7 +176,8 @@ def variants(text: str, seed_id: str, k: int = MAX_VARIANTS) -> list:
     return list(dict.fromkeys(out))
 
 
-def load_seeds(path=SEED_FILE, cfa_path=CFA_FILE):
+def load_seeds(path=SEED_FILE, cfa_path=CFA_FILE, external_path=EXTERNAL_FILE,
+                include_external=DEFAULT_INCLUDE_EXTERNAL):
     """Load the 252 hand-authored seeds and, if present, merge in
     `data/seed_exemplars_cfa.jsonl` — hand-authored register counterfactuals
     (issue #16: bias gate fail, AAVE under-triggering). Each counterfactual
@@ -135,7 +186,13 @@ def load_seeds(path=SEED_FILE, cfa_path=CFA_FILE):
     with it. `path` is never rewritten; the counterfactual set lives in its
     own file so provenance stays visible (`source` field on every row: seeds
     from `path` are tagged `author-original` if untagged, rows from
-    `cfa_path` are tagged `hand-authored-counterfactual`)."""
+    `cfa_path` are tagged `hand-authored-counterfactual`).
+
+    If `include_external` is set, also merges `external_path` — capped,
+    real-world neutral text from a third-party corpus (see
+    tools/prepare_external_corpus.py). Off by default; every consumer of
+    this function exposes `--include-external` to opt in, measured before
+    shipping like every other knob in this pipeline."""
     rows = read_jsonl(path)
     for r in rows:
         r.setdefault("source", "author-original")
@@ -144,6 +201,23 @@ def load_seeds(path=SEED_FILE, cfa_path=CFA_FILE):
         for r in cfa_rows:
             r.setdefault("source", "hand-authored-counterfactual")
         rows = rows + cfa_rows
+    for r in rows:
+        if r["label"] not in LABELS:
+            raise SystemExit(f"bad label {r['label']!r} on {r['id']}")
+        if r["dialect"] not in DIALECTS:
+            raise SystemExit(f"bad dialect {r['dialect']!r} on {r['id']}")
+    ext_rows = []
+    if include_external and external_path and os.path.exists(external_path):
+        ext_rows = read_jsonl(external_path)
+        for r in ext_rows:
+            r.setdefault("source", "external-corpus")
+            if r["label"] not in LABELS:
+                raise SystemExit(f"bad label {r['label']!r} on {r['id']}")
+            if r["dialect"] != EXTERNAL_DIALECT:
+                raise SystemExit(
+                    f"external row {r['id']} has dialect {r['dialect']!r}, "
+                    f"expected {EXTERNAL_DIALECT!r}")
+    rows = rows + ext_rows
     ids = [r["id"] for r in rows]
     if len(set(ids)) != len(ids):
         dupes = [i for i, n in Counter(ids).items() if n > 1]
@@ -152,11 +226,6 @@ def load_seeds(path=SEED_FILE, cfa_path=CFA_FILE):
     if len(set(texts)) != len(texts):
         dupes = [t for t, n in Counter(texts).items() if n > 1]
         raise SystemExit(f"duplicate seed texts: {dupes}")
-    for r in rows:
-        if r["label"] not in LABELS:
-            raise SystemExit(f"bad label {r['label']!r} on {r['id']}")
-        if r["dialect"] not in DIALECTS:
-            raise SystemExit(f"bad dialect {r['dialect']!r} on {r['id']}")
     # canonical order: by id, so downstream is independent of file order
     return sorted(rows, key=lambda r: r["id"])
 
@@ -179,7 +248,7 @@ def split_seeds(seeds, test_fraction=TEST_FRACTION):
     return sorted(train_ids), sorted(test_ids)
 
 
-def expand(seeds, ids, augment=True):
+def expand(seeds, ids, augment=True, augment_noise=False):
     by_id = {r["id"]: r for r in seeds}
     rows = []
     for sid in sorted(ids):
@@ -191,6 +260,10 @@ def expand(seeds, ids, augment=True):
             for j, v in enumerate(variants(s["text"], sid)):
                 rows.append({"text": v, "label": s["label"], "dialect": s["dialect"],
                              "sid": sid, "origin": f"aug{j}"})
+        if augment_noise:
+            for j, v in enumerate(noisy_variants(s["text"], sid)):
+                rows.append({"text": v, "label": s["label"], "dialect": s["dialect"],
+                             "sid": sid, "origin": f"noise{j}"})
     return rows
 
 
@@ -202,11 +275,12 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def build(augment=DEFAULT_AUGMENT, test_fraction=TEST_FRACTION, quiet=False):
-    seeds = load_seeds()
+def build(augment=DEFAULT_AUGMENT, augment_noise=False, test_fraction=TEST_FRACTION, quiet=False,
+          include_external=DEFAULT_INCLUDE_EXTERNAL):
+    seeds = load_seeds(include_external=include_external)
     train_ids, test_ids = split_seeds(seeds, test_fraction)
-    train = expand(seeds, train_ids, augment=augment)
-    test = expand(seeds, test_ids, augment=False)  # never augment the holdout
+    train = expand(seeds, train_ids, augment=augment, augment_noise=augment_noise)
+    test = expand(seeds, test_ids, augment=False, augment_noise=False)  # never augment the holdout
 
     write_jsonl(os.path.join(DATA, "train.jsonl"), train)
     write_jsonl(os.path.join(DATA, "test.jsonl"), test)
@@ -215,6 +289,9 @@ def build(augment=DEFAULT_AUGMENT, test_fraction=TEST_FRACTION, quiet=False):
         "global_seed": GLOBAL_SEED,
         "test_fraction": test_fraction,
         "augment_train": augment,
+        "augment_noise_train": augment_noise,
+        "noise_rates": list(NOISE_RATES) if augment_noise else [],
+        "include_external": include_external,
         "max_variants": MAX_VARIANTS,
         "augment_test": False,
         "counts": {
@@ -233,6 +310,7 @@ def build(augment=DEFAULT_AUGMENT, test_fraction=TEST_FRACTION, quiet=False):
         "sha256": {
             "seed_exemplars.jsonl": sha256_file(SEED_FILE),
             "seed_exemplars_cfa.jsonl": sha256_file(CFA_FILE) if os.path.exists(CFA_FILE) else None,
+            "external_neutral.jsonl": sha256_file(EXTERNAL_FILE) if os.path.exists(EXTERNAL_FILE) else None,
             "probe_pairs.jsonl": sha256_file(PROBE_FILE) if os.path.exists(PROBE_FILE) else None,
             "train.jsonl": sha256_file(os.path.join(DATA, "train.jsonl")),
             "test.jsonl": sha256_file(os.path.join(DATA, "test.jsonl")),
@@ -266,7 +344,9 @@ def check():
     with open(MANIFEST, encoding="utf-8") as f:
         old = json.load(f)
     new = build(augment=old.get("augment_train", DEFAULT_AUGMENT),
-                test_fraction=old.get("test_fraction", TEST_FRACTION), quiet=True)
+                augment_noise=old.get("augment_noise_train", False),
+                test_fraction=old.get("test_fraction", TEST_FRACTION),
+                include_external=old.get("include_external", DEFAULT_INCLUDE_EXTERNAL), quiet=True)
     ok = True
     for k, v in sorted(old["sha256"].items()):
         got = new["sha256"].get(k)
@@ -284,10 +364,16 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--augment", action="store_true",
                     help="enable templated augmentation (off by default; measured to add nothing)")
+    ap.add_argument("--augment-noise", action="store_true",
+                    help="add simulated-typo variants of train rows (off by default; see NOISE_RATES)")
+    ap.add_argument("--include-external", action="store_true",
+                    help="merge data/external_neutral.jsonl (capped real-world neutral text; "
+                         "off by default, see tools/prepare_external_corpus.py)")
     ap.add_argument("--test-fraction", type=float, default=TEST_FRACTION)
     ap.add_argument("--check", action="store_true",
                     help="regenerate and verify sha256 against DATASET_MANIFEST.json")
     a = ap.parse_args()
     if a.check:
         sys.exit(check())
-    build(augment=a.augment, test_fraction=a.test_fraction)
+    build(augment=a.augment, augment_noise=a.augment_noise, test_fraction=a.test_fraction,
+          include_external=a.include_external)

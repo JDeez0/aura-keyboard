@@ -145,6 +145,7 @@ class InferenceModel:
         self.neutral_class = sc.get("neutral_class", NEUTRAL_CLASS)
         self.risk_classes = list(sc.get("risk_classes", RISK_CLASSES))
         self.threshold = float(sc.get("threshold", DEFAULT_THRESHOLD))
+        self.min_matched_features = int(sc.get("min_matched_features", 0))
         cal = sc.get("calibration") or {}
         self.cal_a = float(cal.get("a", 1.0))
         self.cal_b = float(cal.get("b", 0.0))
@@ -224,6 +225,20 @@ class InferenceModel:
         return best, p[best]
 
     def nudge(self, text: str, threshold: float = None) -> bool:
+        """Return True if the text should trigger a nudge.
+        
+        Applies the evidence floor: if fewer than min_matched_features are
+        present, returns False regardless of score. This prevents short texts
+        from producing unreliable high scores based on very few features.
+        """
+        # Apply evidence floor first
+        if self.min_matched_features > 0:
+            feats = self.features(text)
+            n_matched = sum(feats.values())
+            if n_matched < self.min_matched_features:
+                return False
+        
+        # Normal scoring and threshold comparison
         thr = self.threshold if threshold is None else threshold
         return self.score(text) >= thr
 
@@ -245,7 +260,10 @@ class InferenceModel:
             "raw_score": raw,
             "score": sc,
             "threshold": thr,
-            "nudge": sc >= thr,
+            # Consistent with `nudge()`: applies the evidence floor. `sc >= thr` alone
+            # would re-introduce the short-text false positives the floor exists to stop,
+            # and would make `explain`/`nudge` disagree — a foot-gun for every port.
+            "nudge": self.nudge(text, threshold),
         }
 
 
@@ -263,7 +281,45 @@ class MultinomialNB:
         self.default_ll = {}
         self.vocab = []
 
-    def fit(self, rows):
+    def fit(self, rows, prune_register_correlated=0.0, class_mass_balance=False):
+        """`prune_register_correlated`: drop this fraction of features (0.0-1.0),
+        ranked by chi-square correlation with `rows[i]["dialect"]`, before the
+        vocabulary is finalized. Requires `dialect` on every row when > 0.
+
+        Measured (not assumed — see classifier/README.md "Register-invariant
+        pruning"): at 0.10, this halves the signed AAVE score deviation on the
+        paired-probe audit (-0.042 -> -0.023) with no measured cost to macro-F1
+        or risk recall, and it shrinks the model. It does not close either bias
+        gate on its own — the corpus is too small for that (see README) — but
+        it is a real, free improvement on the metric it touches, not a claim.
+
+        `class_mass_balance`: rescale every class's feature counts to a COMMON
+        total mass before smoothing, so `denom` (and therefore `default_ll`) is
+        identical across classes. OFF by default.
+
+        Why this exists (measured 2026-07-31, README "What actually goes wrong
+        when external neutral rows are added"). log P(f|c) is
+        log((n + a) / (mass_c + a(V+1))), so a class that gains documents has
+        every one of its features' log-probabilities pushed DOWN by the growth
+        in its own denominator. When added data is class-imbalanced this becomes
+        a systematic, content-independent shift in the risk-vs-neutral log-odds
+        of every feature the new data does NOT contain. Adding the 100
+        `data/external_neutral.jsonl` rows takes the neutral class's feature mass
+        18,671 -> 43,339 (2.32x) while both risk classes are untouched, which
+        shifts every external-uncovered feature by exactly
+            d(log-denom neutral) - d(log-denom risk) = 0.6302 - 0.1836 = +0.4466
+        nats toward "risk" — verified numerically, and it is why the top ~2,000
+        most-shifted features all move by the identical amount rather than by
+        anything to do with their meaning. A message absorbs that shift in
+        proportion to the fraction of ITS features the new data fails to cover,
+        which is why the register the external corpus covers least
+        (internet-casual, 57.8% covered, vs sae 62.8%) takes the largest hit.
+
+        This flag removes that artifact at its source. It is training-side only:
+        the model JSON schema, `InferenceModel`, and therefore the Swift/Kotlin
+        parity contract are all untouched. Measured effect is a real trade, not
+        a free win — see the README table before enabling it.
+        """
         from collections import defaultdict, Counter
         feat_counts = defaultdict(Counter)
         class_doc_count = Counter()
@@ -274,21 +330,85 @@ class MultinomialNB:
             for feat, cnt in featurize(r["text"], binary=self.binary).items():
                 feat_counts[c][feat] += cnt
                 vocab.add(feat)
+
+        pruned = set()
+        if prune_register_correlated > 0:
+            pruned = self._register_correlated_features(rows, vocab, prune_register_correlated)
+
         self.classes = sorted(class_doc_count)
         total_docs = sum(class_doc_count.values())
-        V = len(vocab)
+        V = len(vocab) - len(pruned)
+        masses = {c: sum(n for f, n in feat_counts[c].items() if f not in pruned)
+                  for c in self.classes}
+        # Common target mass = the mean of the observed class masses, so the
+        # count-to-alpha ratio (i.e. the effective smoothing strength) stays in
+        # the same range as the unbalanced fit rather than being rescaled by an
+        # arbitrary constant.
+        target = sum(masses.values()) / len(masses) if masses else 0.0
         for c in self.classes:
             self.log_prior[c] = math.log(class_doc_count[c] / total_docs)
-            total_feat_count = sum(feat_counts[c].values())
+            if class_mass_balance:
+                scale = (target / masses[c]) if masses[c] else 1.0
+                total_feat_count = target
+            else:
+                scale = 1.0
+                total_feat_count = masses[c]
             # +1 reserves one smoothing bucket for out-of-vocabulary mass. Kept
             # from v0 for schema/behaviour continuity; with closed_vocab
             # inference it is a ~1/V rounding effect, not a modelling choice.
             denom = total_feat_count + self.alpha * (V + 1)
-            self.fll[c] = {f: math.log((n + self.alpha) / denom)
-                           for f, n in sorted(feat_counts[c].items())}
+            self.fll[c] = {f: math.log((n * scale + self.alpha) / denom)
+                           for f, n in sorted(feat_counts[c].items()) if f not in pruned}
             self.default_ll[c] = math.log(self.alpha / denom)
-        self.vocab = sorted(vocab)
+        self.vocab = sorted(vocab - pruned)
         return self
+
+    @staticmethod
+    def _register_correlated_features(rows, vocab, drop_fraction):
+        """Chi-square of (feature present/absent) vs. `dialect`, over the whole
+        fit corpus (not per-class — register correlates with label by
+        construction in a labeled corpus this small, and the goal is removing
+        features that track *register*, not features that track the class they
+        happen to co-occur with). Returns the set of feature keys to drop.
+        """
+        from collections import defaultdict
+        dialects = sorted({r["dialect"] for r in rows})
+        if len(dialects) < 2:
+            return set()
+
+        presence = defaultdict(lambda: defaultdict(int))  # feat -> dialect -> count
+        dialect_totals = defaultdict(int)
+        feats_by_row = []
+        for r in rows:
+            feats = set(featurize(r["text"], binary=True))
+            feats_by_row.append(feats)
+            dialect_totals[r["dialect"]] += 1
+            for f in feats:
+                presence[f][r["dialect"]] += 1
+
+        n = len(rows)
+        scores = {}
+        for f in vocab:
+            observed_present = presence.get(f, {})
+            total_present = sum(observed_present.values())
+            if total_present == 0 or total_present == n:
+                continue  # constant feature; no dialect signal to measure
+            chi2 = 0.0
+            for d in dialects:
+                d_total = dialect_totals[d]
+                present_in_d = observed_present.get(d, 0)
+                for present, row_total, col_total in (
+                    (present_in_d, d_total, total_present),
+                    (d_total - present_in_d, d_total, n - total_present),
+                ):
+                    expected = row_total * col_total / n
+                    if expected > 0:
+                        chi2 += (present - expected) ** 2 / expected
+            scores[f] = chi2
+
+        ranked = sorted(scores, key=lambda f: scores[f], reverse=True)
+        cutoff = int(len(ranked) * drop_fraction)
+        return set(ranked[:cutoff])
 
     def set_calibration(self, a, b):
         self.calibration = (float(a), float(b))
