@@ -122,8 +122,8 @@ final class KeyboardView: UIView, KeyViewDelegate {
     }
 
     override var intrinsicContentSize: CGSize {
-        CGSize(width: UIView.noIntrinsicMetric,
-               height: preferredHeight(forWidth: bounds.width > 0 ? bounds.width : 375))
+        let width = bounds.width > 0 ? bounds.width : UIScreen.main.bounds.width
+        return CGSize(width: UIView.noIntrinsicMetric, height: preferredHeight(forWidth: width))
     }
 
     // MARK: Building

@@ -160,11 +160,24 @@ final class AuraKeyboardController: UIInputViewController {
         loadSuggestionEngine()
         loadClassifier()
 
-        // Height is applied in viewWillAppear, once the view has a real width.
-        // Setting it here produces the classic keyboard-extension constraint
-        // conflict, because the system's own height constraint is not installed
-        // until the input view is attached.
-        let constraint = view.heightAnchor.constraint(equalToConstant: 260)
+        // The host can sample this constraint's value before view.bounds is
+        // populated, so the constant is computed for real here rather than
+        // left at a guessed placeholder — view.bounds.width can't be trusted
+        // yet this early, but the extension is always full-width, so the
+        // screen width is already known and correct.
+        //
+        // The constraint itself is NOT activated here, on purpose: the
+        // system's own height constraint is not installed until the input
+        // view is attached, and activating this one before that produces the
+        // classic keyboard-extension constraint conflict. Activation happens
+        // in viewWillAppear, once that attachment has occurred — this only
+        // makes sure the constant is already correct at that point instead of
+        // needing a second layout pass to converge on it.
+        let screenWidth = UIScreen.main.bounds.width
+        let constraint = view.heightAnchor.constraint(
+            equalToConstant: topBandHeight(forWidth: screenWidth)
+                + keyboardView.preferredHeight(forWidth: screenWidth)
+        )
         constraint.priority = UILayoutPriority(999)
         heightConstraint = constraint
     }
@@ -446,8 +459,13 @@ final class AuraKeyboardController: UIInputViewController {
     }
 
     private func updateHeightConstraint() {
-        guard let constraint = heightConstraint, keyboardView != nil else { return }
-        let width = view.bounds.width > 0 ? view.bounds.width : 375
+        // No fallback width here: a guessed width feeds directly into the
+        // computed height (KeyboardMetrics scales row height by width), so a
+        // wrong guess produces a visibly wrong height rather than a merely
+        // stale one. Skipping until bounds is real matches the same guard in
+        // viewDidLayoutSubviews below.
+        guard let constraint = heightConstraint, keyboardView != nil, view.bounds.width > 0 else { return }
+        let width = view.bounds.width
         let target = topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width)
         if abs(constraint.constant - target) > 0.5 {
             constraint.constant = target
