@@ -2,8 +2,9 @@
 //  KeyboardLayoutTests.swift
 //  KeyboardTests
 //
-//  NOT RUN IN THIS REPO — no Swift toolchain here. UIKit-free: the solver works
-//  in `LayoutRect` (plain Doubles), not CGRect, precisely so these run on Linux.
+//  UIKit-free: the solver works in `LayoutRect` (plain Doubles), not CGRect,
+//  precisely so these run on Linux via `scripts/swift_test.sh` as well as in
+//  Xcode on a Mac.
 //
 
 import XCTest

@@ -2,7 +2,8 @@
 //  KeyboardModeMachineTests.swift
 //  KeyboardTests
 //
-//  NOT RUN IN THIS REPO — no Swift toolchain here. UIKit-free by design.
+//  UIKit-free by design, so this runs on Linux via `scripts/swift_test.sh` as
+//  well as in Xcode on a Mac.
 //
 
 import XCTest

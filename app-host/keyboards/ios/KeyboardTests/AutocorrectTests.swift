@@ -2,7 +2,8 @@
 //  AutocorrectTests.swift
 //  KeyboardTests
 //
-//  NOT RUN IN THIS REPO — no Swift toolchain here. UIKit-free.
+//  UIKit-free, so this runs on Linux via `scripts/swift_test.sh` (Package.swift's
+//  AuraKeyboardTests target) as well as in Xcode on a Mac.
 //
 
 import XCTest

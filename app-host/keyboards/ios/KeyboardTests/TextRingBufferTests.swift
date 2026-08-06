@@ -2,10 +2,8 @@
 //  TextRingBufferTests.swift
 //  KeyboardTests
 //
-//  NOT RUN IN THIS REPO — there is no Swift toolchain on the dev box. These
-//  are written to be run by Xcode on a Mac, and to be runnable by
-//  swift-corelibs-XCTest on Linux CI once a Package.swift exists (see
-//  README.md → "Getting these tests onto CI"). No UIKit.
+//  No UIKit. Runs on Linux via `scripts/swift_test.sh` (Package.swift's
+//  AuraKeyboardTests target) as well as in Xcode on a Mac.
 //
 
 import XCTest

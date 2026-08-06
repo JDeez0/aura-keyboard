@@ -2,7 +2,7 @@
 //  FullAccessGateTests.swift
 //  KeyboardTests
 //
-//  NOT RUN IN THIS REPO — no Swift toolchain here.
+//  Runs on Linux via `scripts/swift_test.sh` as well as in Xcode on a Mac.
 //
 //  These pin the two-mode contract from planning/00-v1-scope.md §A.0. If one of
 //  them starts failing, the App Store submission requirement has been broken.

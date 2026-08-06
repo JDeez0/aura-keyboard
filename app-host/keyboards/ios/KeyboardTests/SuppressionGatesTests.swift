@@ -4,11 +4,9 @@
 //
 //  The four hard suppressions from `docs/design/failure-and-edge-cases.md` §0.1.
 //
-//  NOT RUN IN THIS REPO — there is no Swift toolchain on the dev box. Written to
-//  be run by Xcode on a Mac and by swift-corelibs-XCTest on Linux CI once a
-//  Package.swift exists (see README.md → "Getting these tests onto CI"). No
-//  UIKit anywhere in this file, deliberately: the whole gating matrix is a value
-//  computation.
+//  No UIKit anywhere in this file, deliberately: the whole gating matrix is a
+//  value computation. Runs on Linux via `scripts/swift_test.sh` (Package.swift's
+//  AuraKeyboardTests target) as well as in Xcode on a Mac.
 //
 //  Read `testCrisisSuppressionIsNotACard` and
 //  `testQuotedAbuseIsNotScored` first. Those two are the reason this file exists.

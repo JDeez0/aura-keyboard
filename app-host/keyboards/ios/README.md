@@ -215,36 +215,20 @@ How it is enforced structurally rather than by policy:
    application `Aura`. Add `KeyboardTests/*.swift` to it, and add the pure-Swift sources
    (`KeyboardMode`, `KeyboardLayout`, `TextRingBuffer`, `SignalEmitter`, `FullAccessGate`,
    `Autocorrect`) to the test target's compile sources as well.
-   The test files say `@testable import AuraKeyboard` — change the module name if the target
-   is named differently, or extract the pure files into an `AuraKeyboardCore` framework
-   shared by both targets (cleaner, and the prerequisite for Linux CI below).
+   The test files say `@testable import AuraKeyboard` — change the module name if the Xcode
+   target is named differently. (Linux CI does not depend on this: it exercises the same
+   files through the root `Package.swift`'s own `AuraKeyboard` target instead — see below.)
 8. Run on a **physical iPhone** — the simulator lies about extension memory. Enable
    AuraKeyboard in Settings, test with Full Access **off first**, then on.
 
 ### Getting these tests onto CI
 
-`KeyboardTests/` deliberately imports no UIKit, so it can run under
-swift-corelibs-XCTest on Linux. What is missing is a `Package.swift`. The shape:
-
-```swift
-// swift-tools-version:5.9
-import PackageDescription
-let package = Package(
-    name: "AuraKeyboardCore",
-    targets: [
-        .target(name: "AuraKeyboardCore", path: ".", sources: [
-            "KeyboardMode.swift", "KeyboardLayout.swift", "TextRingBuffer.swift",
-            "SignalEmitter.swift", "FullAccessGate.swift", "Autocorrect.swift",
-        ]),
-        .testTarget(name: "KeyboardTests", dependencies: ["AuraKeyboardCore"],
-                    path: "KeyboardTests"),
-    ]
-)
-```
-
-It is not committed because (a) it would need the test files' `@testable import` renamed to
-`AuraKeyboardCore`, and (b) the SwiftPM layout and the Xcode target layout would then both
-need maintaining. Decide before wiring CI. Tracked as an issue.
+Done. The repo root's `Package.swift` defines an `AuraKeyboard` library target (the UIKit-free
+subset of this directory, listed there file-by-file) and an `AuraKeyboardTests` test target
+covering all of `KeyboardTests/` — no separate `AuraKeyboardCore` module, so the test files'
+existing `@testable import AuraKeyboard` needed no changes. Run it with `scripts/swift_test.sh`;
+`.github/workflows/swift.yml`'s `spm` job runs the same thing in CI, gated on `Package.swift`
+being present.
 
 ---
 
