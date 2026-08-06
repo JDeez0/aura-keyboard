@@ -46,6 +46,13 @@ python3 -c "import sys; print(sys.prefix)"
 That is the whole setup. There are no dependencies to install, deliberately — see §4.
 
 ### Mac setup (needed the day Phase 1 starts)
+
+**This already exists — it is not a gap to plan around.** A full macOS VM, running on the
+founder's own hardware (no rented/cloud Mac), with USB passthrough to a physical iPhone. It has
+already been used to build and sideload AuraKeyboard onto a real device. That means every ❌ row
+in the table above — memory/thermal measurement, Screen Time/FamilyControls, on-device MLX,
+physical XCTest runs — is reachable today; none of it is blocked on finding Mac access.
+
 1. Xcode (latest) + command line tools.
 2. Apple Developer account signed in — Individual, Team `3X37886R5C`, founder is Account Holder.
 3. A physical **iPhone 15** registered for development.
