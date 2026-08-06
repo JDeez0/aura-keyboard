@@ -55,9 +55,12 @@ let package = Package(
 
         // MARK: - Keyboard extension, pure-logic subset
         //
-        // `app-host/keyboards/ios/README.md` claims these six files are UIKit-free.
-        // Verified against the source; `AuraClassifier.swift` is added because its
-        // Apple-only bits already sit behind `#if canImport(os)`.
+        // Every file below is UIKit-free by its own file header, verified against
+        // the source rather than taken on faith — this is the one place that
+        // claim is actually enforced, since a stray `import UIKit` here fails the
+        // Linux build immediately instead of silently going unbuilt.
+        // `AuraClassifier.swift` is included too because its Apple-only bits
+        // already sit behind `#if canImport(os)`.
         .target(
             name: "AuraKeyboard",
             dependencies: ["AuraSignalKit", "AuraSafetyKit"],
@@ -92,6 +95,7 @@ let package = Package(
                 // which this target links, so gate S1 resolves.
                 "SuppressionGates.swift",
                 "TextRingBuffer.swift",
+                "TouchDecoder.swift",
             ],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
