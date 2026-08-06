@@ -129,6 +129,25 @@ final class AuraKeyboardController: UIInputViewController {
     private var lastSpaceInsertedAt: Date?
     private var nextKeyboardControlIsWired = false
 
+    /// Set the instant `insertSpace()` silently applies an autocorrection, so
+    /// a backspace in the very next key event can undo the whole correction
+    /// instead of just deleting the space. Consumed unconditionally by every
+    /// `didActivate` call regardless of which key it was — after that it
+    /// describes a correction that is no longer "the thing that just
+    /// happened", so it must not survive to misfire on a later, unrelated
+    /// backspace. In-memory only, cleared on dismissal — same rule as
+    /// `Autocorrect.swift`'s `sessionWords`: this is user text.
+    ///
+    /// Deliberately NOT cleared from `selectionDidChange`: `insertText`'s own
+    /// selection-change side effects are not something this file can verify
+    /// the ordering of without a device, and clearing it there risks wiping
+    /// the flag before the user ever gets to use it. The residual gap this
+    /// leaves — an external cursor move between the correction and the
+    /// backspace still reverts the word — is a rare sequence with a
+    /// recoverable failure mode (an extra backspace fixes it), which is a
+    /// better trade than guessing at unverified callback ordering.
+    private var pendingRevertibleCorrection: (literal: String, corrected: String)?
+
     // MARK: - Views
 
     private var keyboardView: KeyboardView!
@@ -253,6 +272,7 @@ final class AuraKeyboardController: UIInputViewController {
         hideReflectCard(animated: false)
         nudge.reset()
         suggestionBar?.clearSuggestions()
+        pendingRevertibleCorrection = nil
     }
 
     // MARK: - Configuration
@@ -575,6 +595,23 @@ final class AuraKeyboardController: UIInputViewController {
         return true
     }
 
+    /// Undo a just-applied autocorrection: delete the triggering space and
+    /// the corrected word, then type the literal back. One user-visible
+    /// backspace, not `corrected.count + 1` of them — this must feel like a
+    /// single undo, not a delete-and-retype.
+    private func revertCorrection(_ correction: (literal: String, corrected: String)) {
+        modeMachine.handle(.backspaced)
+        let deleteCount = correction.corrected.count + 1   // +1 for the space
+        for _ in 0..<deleteCount { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(correction.literal)
+        authorship.recordDeletion(characterCount: deleteCount)
+        authorship.recordInsertion(correction.literal)
+        // The user just told us this correction was wrong — same signal as
+        // rejecting it from the suggestion bar.
+        suggestionEngine?.rememberUserChoice(correction.literal)
+        rebuildLayout()
+    }
+
     // MARK: - Sampling
 
     private func startSampling() {
@@ -791,6 +828,11 @@ extension AuraKeyboardController: KeyboardViewDelegate {
     }
 
     func keyboardView(_ keyboard: KeyboardView, didActivate spec: KeySpec, isRepeat: Bool) {
+        // Consumed here, unconditionally, before the switch even looks at
+        // what key this is — see the property's own comment for why.
+        let revertibleCorrection = pendingRevertibleCorrection
+        pendingRevertibleCorrection = nil
+
         switch spec.action {
 
         case let .insert(text):
@@ -800,12 +842,19 @@ extension AuraKeyboardController: KeyboardViewDelegate {
             insertSpace()
 
         case .backspace:
-            // Mode event first, then the edit — see `insertCharacter`.
-            modeMachine.handle(.backspaced)
-            textDocumentProxy.deleteBackward()
-            authorship.recordDeletion()
-            if isRepeat { feedback?.deleteKey(isRepeat: true) }
-            rebuildLayout()
+            // A held-down/repeating backspace is the fast-delete path, not a
+            // single deliberate tap — it must never trigger a whole-word
+            // revert instead of the character it looks like it deleted.
+            if let revertibleCorrection, !isRepeat {
+                revertCorrection(revertibleCorrection)
+            } else {
+                // Mode event first, then the edit — see `insertCharacter`.
+                modeMachine.handle(.backspaced)
+                textDocumentProxy.deleteBackward()
+                authorship.recordDeletion()
+                if isRepeat { feedback?.deleteKey(isRepeat: true) }
+                rebuildLayout()
+            }
 
         case .newline:
             modeMachine.handle(.characterInserted("\n"))
@@ -880,14 +929,18 @@ extension AuraKeyboardController: KeyboardViewDelegate {
 
         // Autocorrect commits on space, and only when the engine marks the
         // candidate as the default. The literal is always still in slot 1 of
-        // the bar, so nothing is unrecoverable.
+        // the bar, so nothing is unrecoverable — and a backspace in the very
+        // next instant reverts the whole word, not just the space; see
+        // `pendingRevertibleCorrection`.
         if autocorrectEnabled, let engine = suggestionEngine {
             let word = TextEditing.currentWord(before: before)
             if !word.isEmpty,
                let correction = engine.autocorrection(for: word),
                correction.isDefault {
-                replaceCurrentWord(with: LexiconSuggestionEngine.matchCase(of: word,
-                                                                          to: correction.text))
+                let corrected = LexiconSuggestionEngine.matchCase(of: word, to: correction.text)
+                if replaceCurrentWord(with: corrected) {
+                    pendingRevertibleCorrection = (literal: word, corrected: corrected)
+                }
             }
         }
 
@@ -904,6 +957,10 @@ extension AuraKeyboardController: KeyboardViewDelegate {
 extension AuraKeyboardController: SuggestionBarViewDelegate {
 
     func suggestionBar(_ bar: SuggestionBarView, didSelect suggestion: Suggestion) {
+        // Whatever the bar just did supersedes any pending backspace-revert
+        // from an earlier autocorrection.
+        pendingRevertibleCorrection = nil
+
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let word = TextEditing.currentWord(before: before)
 
