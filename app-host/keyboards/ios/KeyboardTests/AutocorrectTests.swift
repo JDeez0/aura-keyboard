@@ -238,6 +238,21 @@ final class AutocorrectTests: XCTestCase {
         XCTAssertFalse(TextEditing.commitsAutocorrection("a"))
     }
 
+    func testRevertPlanDeletesTheCorrectionAndTheTriggeringSpace() {
+        // "im" -> "I'm" committed by a space: 3 characters for the correction
+        // plus 1 for the space that isn't part of either word.
+        let plan = TextEditing.revertPlan(literal: "im", corrected: "I'm")
+        XCTAssertEqual(plan.deleteCount, 4)
+        XCTAssertEqual(plan.insert, "im")
+    }
+
+    func testRevertPlanWhenCorrectedIsShorterThanLiteral() {
+        // A typo with an extra letter corrected down to something shorter.
+        let plan = TextEditing.revertPlan(literal: "helllo", corrected: "hello")
+        XCTAssertEqual(plan.deleteCount, 6)
+        XCTAssertEqual(plan.insert, "helllo")
+    }
+
     // MARK: Loader
 
     func testLoaderSkipsCommentsAndBlanks() {

@@ -484,6 +484,17 @@ public enum TextEditing {
         character == " " || character == "\n" || character == "." || character == ","
             || character == "!" || character == "?" || character == ";" || character == ":"
     }
+
+    /// How many `deleteBackward()` calls and what text to insert, to undo an
+    /// autocorrection that silently replaced `literal` with `corrected` and was
+    /// then followed by the space that committed it. The `+1` accounts for
+    /// that space — the caller deletes it along with the correction and puts
+    /// the literal back with no trailing space, so the user can keep typing
+    /// or add their own.
+    public static func revertPlan(literal: String,
+                                  corrected: String) -> (deleteCount: Int, insert: String) {
+        (deleteCount: corrected.count + 1, insert: literal)
+    }
 }
 
 // MARK: - UIKit extras

@@ -601,14 +601,14 @@ final class AuraKeyboardController: UIInputViewController {
     /// single undo, not a delete-and-retype.
     private func revertCorrection(_ correction: (literal: String, corrected: String)) {
         modeMachine.handle(.backspaced)
-        let deleteCount = correction.corrected.count + 1   // +1 for the space
-        for _ in 0..<deleteCount { textDocumentProxy.deleteBackward() }
-        textDocumentProxy.insertText(correction.literal)
-        authorship.recordDeletion(characterCount: deleteCount)
-        authorship.recordInsertion(correction.literal)
+        let plan = TextEditing.revertPlan(literal: correction.literal, corrected: correction.corrected)
+        for _ in 0..<plan.deleteCount { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(plan.insert)
+        authorship.recordDeletion(characterCount: plan.deleteCount)
+        authorship.recordInsertion(plan.insert)
         // The user just told us this correction was wrong — same signal as
         // rejecting it from the suggestion bar.
-        suggestionEngine?.rememberUserChoice(correction.literal)
+        suggestionEngine?.rememberUserChoice(plan.insert)
         rebuildLayout()
     }
 
