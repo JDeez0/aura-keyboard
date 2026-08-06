@@ -12,7 +12,7 @@ Requires `gh` on PATH and authenticated (`gh auth status`).
 Creates any missing labels first. Idempotent on title: skips if an open issue with
 the exact same title already exists.
 """
-import json, subprocess, sys, os, argparse
+import json, subprocess, sys, os, argparse, datetime
 
 GH = os.path.expanduser("~/.local/bin/gh")
 
@@ -98,7 +98,8 @@ def main():
             labels.append(it["priority"])
         body = it["body"].rstrip()
         if it.get("source"):
-            body += f"\n\n---\n_Filed from the {it['source']} audit, 2026-07-26._"
+            today = datetime.date.today().isoformat()
+            body += f"\n\n---\n_Filed from the {it['source']} audit, {today}._"
         print(f"  + {title}  [{','.join(labels)}]")
         if not a.dry_run:
             cmd = [GH, "issue", "create", "--repo", a.repo,
