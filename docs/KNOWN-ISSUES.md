@@ -276,3 +276,41 @@ call, which would have been just as wrong under an active selection. The merge r
 `!hasNonEmptySelection` as a third guard alongside `!isRepeat` before taking the revert path — this
 was not a pre-existing bug in either branch alone, only in the naive combination of both, and was
 caught during reconciliation rather than on a device. Still unverified either way.
+
+---
+
+## ~~KNOWN-10 — Keyboard reserved home-indicator space twice, leaving a large dead gap above the system row~~ FIXED
+
+Founder screenshot (a live device, 2026-08-06) showed a large empty gap between Aura's own bottom
+key row and the system globe/dictation dock row below it, with the keyboard's total height visibly
+too tall. `KeyboardMetrics.metrics` (`KeyboardLayout.swift`) computed `bottomInset` as
+`max(baseRowSpacing * 0.5 * scale, safeArea.bottom)` — the file's own prior comment had explicitly
+flagged this as `[VERIFY-ON-DEVICE]`, unable to determine from documentation alone "which of the two
+[behaviors] actually happens for a keyboard extension": whether `view.safeAreaInsets.bottom` being
+nonzero means the view genuinely extends under the home indicator (needing internal padding to
+clear it) or whether iOS already positions/sizes the extension's view to sit above that obstruction
+regardless (making internal padding pure waste).
+
+**The screenshot settles it: the latter.** `safeAreaInsets.bottom` reports the real ~34pt home-
+indicator height, but the extension's view is already correctly positioned above the system dock
+row on its own — so honouring that value as an internal floor reserved the same space twice,
+producing a large dead zone with no keys in it.
+
+**Fixed:** `bottomInset` no longer reads `safeArea` at all — same shape as `topInset` now. Verified
+on Linux (this specific piece of math is UIKit-free and testable, unlike most of this file's
+history): `testTheHomeIndicatorInsetIsNeverHonouredAtTheBottom` pins `bottomInset` as unaffected by
+`safeArea.bottom` at both a realistic (34pt) and an extreme (500pt) value.
+
+**Still open:** `horizontalInset` reads `safeArea.horizontal` (the sensor-housing/Dynamic-Island
+case, landscape only) via the identical pattern, and has NOT been touched — only the bottom case has
+real-device evidence. It carries the same open question until landscape is actually tested; do not
+assume it is fixed by association. `AuraKeyboardController`'s own separate `sideInset` handling
+(`viewDidLayoutSubviews`/`topBandHeight`, for the suggestion bar and reflect card) uses the same
+`view.safeAreaInsets.left/right` pattern and is equally unconfirmed.
+
+**Not yet re-verified:** whether this fix actually closes the gap on the device that showed it — the
+math is proven consistent with itself, not with the screen. Next device check should confirm the gap
+is gone and, separately, whether "the keyboard takes up way too much screen in total" was fully
+explained by this one mechanism or has an additional contributor (row height/scale was not
+implicated by this investigation and is a candidate to check next if a smaller, but still-present,
+excess remains).

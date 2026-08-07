@@ -264,9 +264,9 @@ final class KeyboardLayoutTests: XCTestCase {
 
     // MARK: Safe area
 
-    /// The floor rule. Where the container reports no obstruction — which is
-    /// what a configuration in which the system has already reserved the home
-    /// indicator outside this view looks like — nothing changes at all.
+    /// Where the container reports no horizontal obstruction, nothing changes —
+    /// still true for the bottom case too, now that it never reads `safeArea` at
+    /// all (see the next test).
     func testAZeroSafeAreaChangesNothing() {
         let plain = KeyboardMetrics.metrics(containerWidth: 390, idiom: .phone, isLandscape: false)
         let explicit = KeyboardMetrics.metrics(containerWidth: 390, idiom: .phone,
@@ -274,20 +274,26 @@ final class KeyboardLayoutTests: XCTestCase {
         XCTAssertEqual(plain, explicit)
     }
 
-    /// The home indicator. The requested height grows by the obstruction rather
-    /// than the bottom row being pushed under it.
-    func testTheHomeIndicatorInsetIsHonouredAsAFloor() {
+    /// **RESOLVED ON DEVICE, 2026-08-06** — this used to assert the opposite:
+    /// that a nonzero bottom safe area grew `bottomInset` as a floor. On a
+    /// physical device that produced a large, visibly wrong gap between the
+    /// last key row and the system dock row below it, because iOS already
+    /// positions the extension's view to sit above that row — honouring
+    /// `safeArea.bottom` inside the view's own content reserved the space
+    /// twice. Pinning the fix: the bottom inset must be perfectly indifferent
+    /// to `safeArea.bottom`, at any value.
+    func testTheHomeIndicatorInsetIsNeverHonouredAtTheBottom() {
         let base = KeyboardMetrics.metrics(containerWidth: 390, idiom: .phone, isLandscape: false)
         let inset = KeyboardMetrics.metrics(containerWidth: 390, idiom: .phone, isLandscape: false,
                                             safeArea: LayoutEdgeInsets(bottom: 34))
-        XCTAssertEqual(inset.bottomInset, 34, accuracy: epsilon)
-        XCTAssertGreaterThan(inset.totalHeight(rowCount: 4), base.totalHeight(rowCount: 4))
-        // A floor, not an addition: rows are untouched.
-        XCTAssertEqual(inset.rowHeight, base.rowHeight, accuracy: epsilon)
-        // …and an inset smaller than the metric's own padding never shrinks it.
-        let tiny = KeyboardMetrics.metrics(containerWidth: 390, idiom: .phone, isLandscape: false,
-                                           safeArea: LayoutEdgeInsets(bottom: 1))
-        XCTAssertEqual(tiny.bottomInset, base.bottomInset, accuracy: epsilon)
+        XCTAssertEqual(inset.bottomInset, base.bottomInset, accuracy: epsilon)
+        XCTAssertEqual(inset.totalHeight(rowCount: 4), base.totalHeight(rowCount: 4), accuracy: epsilon)
+
+        // Not even an enormous one — this is "ignored", not "a floor with a
+        // high ceiling".
+        let huge = KeyboardMetrics.metrics(containerWidth: 390, idiom: .phone, isLandscape: false,
+                                           safeArea: LayoutEdgeInsets(bottom: 500))
+        XCTAssertEqual(huge.bottomInset, base.bottomInset, accuracy: epsilon)
     }
 
     /// The sensor housing in landscape. Applied symmetrically, so the keyboard

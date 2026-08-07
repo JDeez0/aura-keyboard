@@ -517,14 +517,22 @@ public struct KeyboardMetrics: Equatable, Sendable {
     /// The base numbers are eyeballed against the system keyboard and are the
     /// one part of this file that genuinely needs on-device verification.
     ///
-    /// `safeArea` is the container's own unobstructed-area inset, and it is
-    /// applied as a **floor**, never as an addition: `max(base, safeArea)`. On a
-    /// configuration where the system has already reserved the home indicator
-    /// (or the sensor housing in landscape) outside this view, the inset the
-    /// view reports is zero and nothing changes; where it has not, the keys move
-    /// off the obstruction. Both readings of an API this repo cannot run are
-    /// therefore safe. [VERIFY-ON-DEVICE] — which of the two actually happens
-    /// for a keyboard extension is not settled by documentation.
+    /// `safeArea` is the container's own unobstructed-area inset. **RESOLVED ON
+    /// DEVICE, 2026-08-06:** the bottom case honoured it as an internal floor —
+    /// `max(base, safeArea.bottom)` — on the theory that the view might extend
+    /// under the home indicator / system dock row and need to pad itself away
+    /// from it. On a physical device this produced a large, visibly wrong gap
+    /// between the last key row and the system row below it: `view.safeAreaInsets
+    /// .bottom` reports the real ~34pt home-indicator height even though iOS
+    /// already positions and sizes the extension's view to sit above that row on
+    /// its own — so honouring it *inside* the view's own content reserved that
+    /// space twice. Bottom no longer reads `safeArea` at all; the inset here is
+    /// ordinary row-spacing padding, same shape as `topInset`.
+    ///
+    /// `horizontalInset` still reads `safeArea.horizontal` (the sensor-housing /
+    /// Dynamic-Island case in landscape) and has NOT been confirmed either way —
+    /// only the bottom case has been exercised on real hardware so far. Treat it
+    /// as carrying the same open question until landscape is actually tested.
     public static func metrics(containerWidth: Double,
                                idiom: DeviceIdiom,
                                isLandscape: Bool,
@@ -565,7 +573,7 @@ public struct KeyboardMetrics: Equatable, Sendable {
         return KeyboardMetrics(
             horizontalInset: max(baseHorizontalInset * scale, safeArea.horizontal),
             topInset: baseRowSpacing * 0.5 * scale,
-            bottomInset: max(baseRowSpacing * 0.5 * scale, safeArea.bottom),
+            bottomInset: baseRowSpacing * 0.5 * scale,
             rowSpacing: baseRowSpacing * scale,
             keySpacing: baseKeySpacing * scale,
             rowHeight: baseRowHeight * heightScale
