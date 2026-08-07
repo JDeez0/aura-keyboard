@@ -617,7 +617,7 @@ final class AuraKeyboardController: UIInputViewController {
         } else {
             log.debug("[height] updateHeightConstraint: unchanged")
         }
-        syncSystemHeightConstraint(to: target)
+        syncSystemHeightConstraint()
     }
 
     /// UIKit adds its own height constraint to `view`, identified
@@ -627,20 +627,29 @@ final class AuraKeyboardController: UIInputViewController {
     /// class creates or otherwise controls -- on-device logging (KNOWN-12)
     /// proved `heightConstraint`'s own `constant` never actually changes
     /// across repeated appearances, which rules it out as the source of the
-    /// reported growth. This system constraint is the next, and only other,
-    /// thing in the view's constraint list that determines rendered height,
-    /// so every pass through `updateHeightConstraint()` also forces it to
-    /// agree with the same target instead of leaving it free to retain
-    /// whatever value a prior appearance's transition left it at.
-    private func syncSystemHeightConstraint(to target: CGFloat) {
+    /// reported growth.
+    ///
+    /// A first version of this method matched the system constraint's
+    /// `constant` to our own target on every pass. Live syslog capture during
+    /// a repro proved that doesn't stick: `"already matched"` never fired --
+    /// zero times out of nine checks -- meaning something else rewrites this
+    /// constraint's value between every one of our checks, faster than we can
+    /// observe convergence. Overwriting a value that something else is
+    /// actively re-driving just loses the race. Deactivating it instead
+    /// removes it from Auto Layout's solving entirely, so nothing --
+    /// including whatever was re-driving its `constant` -- can make an
+    /// inactive constraint affect rendered height. Only needs to happen once
+    /// per instance; deactivating an already-inactive constraint is a no-op,
+    /// so the unconditional call here is fine to leave on every pass.
+    private func syncSystemHeightConstraint() {
         var found = false
         for constraint in view.constraints where constraint.identifier == "UIView-Encapsulated-Layout-Height" {
             found = true
-            if abs(constraint.constant - target) > 0.5 {
-                constraint.constant = target
-                log.debug("[height] system constraint: corrected")
+            if constraint.isActive {
+                constraint.isActive = false
+                log.debug("[height] system constraint: deactivated")
             } else {
-                log.debug("[height] system constraint: already matched")
+                log.debug("[height] system constraint: already inactive")
             }
         }
         if !found {
