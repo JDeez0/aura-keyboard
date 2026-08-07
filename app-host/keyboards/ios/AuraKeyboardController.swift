@@ -197,6 +197,19 @@ final class AuraKeyboardController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
+        // `view` gets an explicit height constraint below. Leaving this `true`
+        // (the default) means UIKit *also* synthesizes its own required-priority
+        // constraint from the view's live frame on every layout pass, on top of
+        // ours -- Apple's documented rule is that a view carrying explicit
+        // constraints must opt out of this. Left enabled, the synthesized
+        // constraint outranks our priority-999 one and pins to whatever the
+        // frame happened to render as (including transition-animation
+        // overshoot) rather than what `updateHeightConstraint()` asks for, and
+        // that captured height becomes the new floor for the *next* appearance
+        // -- a one-way ratchet that only unwinds when the extension process
+        // itself is killed. This is that fix.
+        view.translatesAutoresizingMaskIntoConstraints = false
+
         view.backgroundColor = theme.keyboardBackground
 
         let idiom = DeviceIdiom(traitCollection.userInterfaceIdiom)

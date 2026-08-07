@@ -308,12 +308,13 @@ assume it is fixed by association. `AuraKeyboardController`'s own separate `side
 (`viewDidLayoutSubviews`/`topBandHeight`, for the suggestion bar and reflect card) uses the same
 `view.safeAreaInsets.left/right` pattern and is equally unconfirmed.
 
-**Not yet re-verified:** whether this fix actually closes the gap on the device that showed it — the
-math is proven consistent with itself, not with the screen. Next device check should confirm the gap
-is gone and, separately, whether "the keyboard takes up way too much screen in total" was fully
-explained by this one mechanism or has an additional contributor (row height/scale was not
-implicated by this investigation and is a candidate to check next if a smaller, but still-present,
-excess remains).
+**Re-verified on device, 2026-08-06, and this fix was necessary but not sufficient:** the founder
+installed the build with this fix and reported the bottom gap was still present, and — new detail
+not visible in the original screenshot — *growing* on every keyboard dismiss/reopen (not static).
+That dynamic behavior is a distinct mechanism from the one this entry fixes; see KNOWN-12 below for
+the actual cause of the founder-visible growth. This entry's fix (the `bottomInset` double-reservation)
+remains correct and stays in — it is real, Linux-verified math that was wrong regardless of whether it
+fully explained the screenshot.
 
 **Row height itself is a live open question, not yet touched:** `design-system.md` §5.2 now carries
 an addendum flagging that its own prose ("converge `baseRowHeight`/`baseRowSpacing` to 44+10=54")
@@ -321,6 +322,58 @@ contradicts its own §11 table ("these values match the community figures and sh
 two different comparisons of the same numbers reaching opposite conclusions. No code change was made
 for this reason; it needs a device measurement (or a decision between the two readings) before
 touching `KeyboardLayout.swift`'s base metrics, not a guess made to close out this issue.
+
+---
+
+## ~~KNOWN-12 — Input view height ratchets upward on every keyboard dismiss/reopen cycle~~ FIXED
+
+Founder report (device, 2026-08-06, after installing the KNOWN-10 fix): the bottom gap was still
+there, and additionally *grew* every time the keyboard was dismissed and reopened within the same
+host-app session — "the keyboard app takes up more and more of the screen in a glitchy way." Two
+details pinned the mechanism down: (1) the gap is present from the very first appearance too, not
+only after cycling, and (2) force-closing and relaunching the host app resets it back to that
+original (still-wrong, but not-yet-grown) baseline — the growth does not survive a process restart.
+
+That combination — present at the start, compounds across dismiss/reopen, discarded on process
+death — rules out anything in `KeyboardLayout.swift`'s metrics math (confirmed still correctly free
+of `safeArea.bottom` per KNOWN-10, and otherwise purely computed from stateless inputs, so it cannot
+compound) and anything in `KeyboardView`'s view-recycling (`setLayout`/`rebuildKeyViews` were read in
+full: the reuse path never allocates, the rebuild path always empties `keyViews` before
+repopulating — no leaked views to accumulate height). It also rules out `ReflectCardView` (its
+height is prompt-text-driven via `sizeThatFits`, not something typing grows) and `SuggestionBarView`
+(hard-clamped to `[38, 68]`pt, and its fonts are rebuilt from a fresh `UIFont.systemFont` literal
+every call rather than re-scaling an already-scaled font, so no compounding Dynamic Type drift
+either).
+
+**Root cause:** `AuraKeyboardController.viewDidLoad()` adds an explicit `heightAnchor` constraint
+(`priority 999`, deliberately below `.required` per KNOWN-10's own history, to avoid a hard conflict
+with the system's own height constraint) to `view` — but never sets
+`view.translatesAutoresizingMaskIntoConstraints = false`. Apple's documented rule is that a view
+carrying explicit constraints must opt out of autoresizing-mask translation; left at its default
+`true`, UIKit *also* synthesizes its own `.required`-priority constraint from the view's live,
+already-rendered frame on every layout pass. That synthesized constraint outranks our 999-priority
+one, so the effective height on any given pass is whatever the frame most recently rendered as
+(including any overshoot from the system's own show/hide transition animation), not what
+`updateHeightConstraint()` asked for. That rendered height then gets captured again as the new
+`.required` floor the next time the keyboard reappears — a one-way ratchet that only unwinds when the
+extension process is killed, which is exactly the reset-on-force-close behavior reported. It also
+explains "present from the start": the synthesized and explicit constraints can already disagree on
+the very first layout pass, before any cycling has happened.
+
+**Fixed:** `view.translatesAutoresizingMaskIntoConstraints = false`, set at the top of `viewDidLoad`
+before the explicit constraint is created. This makes the priority-999 `heightConstraint` the only
+thing governing `view`'s height — no synthesized competing constraint, so no floor for it to ratchet
+against. `keyboardView`, `suggestionBar`, and `reflectCard` are unaffected and intentionally left at
+the default: none of them carry explicit constraints (all three are positioned by direct `.frame =`
+assignment in `viewDidLayoutSubviews`), which is the normal, supported way to mix manual frame layout
+with a parent that has no constraints referencing that subview.
+
+**Not yet re-verified on device** — this diagnosis is internally consistent with every symptom
+reported (present-from-start, compounds on dismiss/reopen, resets on force-close) and passes the
+Linux gate (`swift-parse-check`, full `swift test`), but the mechanism itself is UIKit constraint
+resolution, which nothing in this repo's Linux toolchain can execute. Next device pass must confirm:
+the gap is gone on first appearance, and stays gone (does not grow) after repeatedly dismissing and
+reopening the keyboard several times in the same app session.
 
 ---
 
