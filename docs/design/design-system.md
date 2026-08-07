@@ -191,7 +191,8 @@ treated as the source of truth for keys, with two notes:
   return/send key. **Correct — keep it.** Aura's teal must not appear on a key.
 - Its `cardAccent` `#297380` / `#73CCDB` is close to §4.2's `accent` but not equal. **Converge on
   §4.2's values** so the breath ring in the keyboard and the breath ring in the app are the same
-  colour.
+  colour. **Done, 2026-08-06** — `KeyboardTheme.swift`'s `cardAccent` now uses `#1F6B7A`/`#6FC3D2`
+  exactly.
 
 ---
 
@@ -264,11 +265,26 @@ total row height, **including insets**" — so the *visible* key box is `rowHeig
 > exactly Apple's minimum tap target. There is no slack; do not shave the key height to buy space
 > for anything of Aura's.
 
+**Key corner radius, converged 2026-08-06:** `KeyboardView.swift`'s phone value is now **9pt**,
+matching the iOS 26 Liquid Glass column. (The pad value, 7pt, is untouched — no iOS 26 iPad figure
+exists in this table to converge it against.)
+
 `app-host/keyboards/ios/KeyboardLayout.swift` currently uses `baseRowHeight 46`, `baseRowSpacing 11`,
 `baseKeySpacing 6`, `baseHorizontalInset 3`. Reading `rowHeight = 46 + 11 = 57` against KeyboardKit's
 54, and `keySpacing 6` against 2 × 3 = 6: **the horizontal model matches; the vertical model is
 ~3 pt tall per row, i.e. ~12 pt over four rows.** Recommend converging on 44 + 10 = 54. The file
 should also carry a comment noting these are unverified against a device.
+
+> **Contradicts §11's own table, which says these same four values "match the community figures in
+> §5.2 and should be kept."** Both cannot be right. The likely reconciliation: §11's comparison reads
+> `baseRowHeight`/`baseRowSpacing` against this table's *`Visible key height`* (44/46) and *twice the
+> vertical button inset* (10) — a closer match — while this paragraph compares their **sum** (57)
+> against *`Row height (incl. insets)`* (54) directly, a different pairing of the same numbers.
+> Whichever reading is right, **do not resolve this by guessing.** A row-height change also interacts
+> with the "no slack below the 44pt tap-target floor" warning above it, and this document's own
+> figures for the correct floor disagree with each other by exactly the margin in question. **This
+> needs either a device measurement or a decision from whoever wrote §11, not a code change made to
+> satisfy one paragraph over the other.**
 
 ### 5.3 Hard constraints on the extension
 
@@ -589,8 +605,9 @@ Reported, not changed — those files are owned by other agents.
 
 | File | Observation |
 |---|---|
-| `keyboards/ios/KeyboardTheme.swift` | `cardAccent` (`#297380` / `#73CCDB`) is close to but not equal to §4.2's `accent`. Converge. |
-| `keyboards/ios/KeyboardLayout.swift` | `baseRowHeight 46 / baseRowSpacing 11 / baseKeySpacing 6 / baseHorizontalInset 3` match the community figures in §5.2 and should be kept — but should be commented as unverified against a device. |
+| `keyboards/ios/KeyboardTheme.swift` | ~~`cardAccent` (`#297380` / `#73CCDB`) is close to but not equal to §4.2's `accent`. Converge.~~ **Done, 2026-08-06.** |
+| `keyboards/ios/KeyboardView.swift` | ~~Key corner radius was 5pt on phone, matching iOS 13-era stock, not the 9pt iOS 26 Liquid Glass figure in §5.2.~~ **Done, 2026-08-06** — phone converged to 9pt; pad (7pt) untouched, no iOS 26 iPad figure to converge against. |
+| `keyboards/ios/KeyboardLayout.swift` | `baseRowHeight 46 / baseRowSpacing 11 / baseKeySpacing 6 / baseHorizontalInset 3`. **This row and §5.2's own prose contradict each other** (§5.2, 2026-08-06 addendum) — this row says these values "match the community figures... and should be kept," §5.2's prose says they run ~12pt tall over four rows and recommends converging on 44+10=54. Not resolved here; needs a device measurement or a decision between the two readings, not a guess. |
 | `keyboards/ios/ReflectCard.swift` | `ringDiameter 40`, `dismissSize 32`, `horizontalPadding 12`, `verticalPadding 10`. Two problems: **`dismissSize 32` is below the 44 pt minimum target** (§3), and it is the most-used control in the product (`ux-flows.md` §7). The ring at 40 pt belongs to a card sized for the collapsed strip, whereas §6.1 puts the 56 pt ring in the *expanded* state only. Recommend: collapsed strip has **no ring at all**; the ring exists only when expanded. |
 | `keyboards/ios/ReflectCard.swift` | `preferredHeight(forWidth:)` grows the card with text height, which means a long rule string changes the keyboard height on a false positive. §6 forbids this — truncate instead. |
 | `keyboards/ios/AuraKeyboardController.swift` | `AuraSignal.appBundleID` — see `ux-flows.md` §13.3. |

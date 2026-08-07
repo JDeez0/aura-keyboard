@@ -314,3 +314,41 @@ is gone and, separately, whether "the keyboard takes up way too much screen in t
 explained by this one mechanism or has an additional contributor (row height/scale was not
 implicated by this investigation and is a candidate to check next if a smaller, but still-present,
 excess remains).
+
+**Row height itself is a live open question, not yet touched:** `design-system.md` §5.2 now carries
+an addendum flagging that its own prose ("converge `baseRowHeight`/`baseRowSpacing` to 44+10=54")
+contradicts its own §11 table ("these values match the community figures and should be kept") —
+two different comparisons of the same numbers reaching opposite conclusions. No code change was made
+for this reason; it needs a device measurement (or a decision between the two readings) before
+touching `KeyboardLayout.swift`'s base metrics, not a guess made to close out this issue.
+
+---
+
+## KNOWN-11 — Three visual-design changes landed together, none device-verified
+
+`KeyboardTheme.swift`'s `cardAccent` (converged to `design-system.md` §4.2's exact `accent` token,
+closing a divergence that doc had flagged since before this session), `KeyboardView.swift`'s phone key
+corner radius (5pt → 9pt, matching §5.2's iOS 26 reference), and `KeyView.swift`'s touch-release color
+fade (new — a 120ms `easeOut` `CABasicAnimation` on `capLayer.backgroundColor`, applied only on
+release, deliberately not on touch-down; see the code's own comment on why touch-down must stay
+instant) all landed 2026-08-06, following up on founder-visible device evidence (KNOWN-10) and design
+research saved to `design-system.md` §4/§5/§9.
+
+**None of these three files are Linux-testable** — `KeyboardTheme.swift`, `KeyboardView.swift`, and
+`KeyView.swift` all import UIKit and are excluded from `Package.swift`'s Linux target, so nothing
+here has been run, only read carefully and cross-checked against design-system.md's own already-
+computed contrast ratios (§4.3, for the cardAccent color) and motion tokens (§9.2, for the fade
+timing). The corner-radius and fade changes in particular have zero precedent in this codebase to
+compare against, since no prior commit has touched key-press animation.
+
+**Explicitly deferred, not forgotten:** shadow softening (`shadowRadius: 0 → ~2`, cheap and not
+blocked by the memory-ceiling's blur-material rule, but lower-confidence than the three above since
+it has no design-system.md backing, only general external research) and any change to
+`accentKeyBackground`/`accentKeyHighlight` — §4.4 explicitly says the return/send key's system-blue
+is **correct, keep it, Aura's teal must not appear on a key**, directly contradicting an earlier,
+uncorrected recommendation in this session's own research artifact. Do not "fix" the accent key color
+without re-reading that section first.
+
+Resolution: on the next device pass (the same one checking KNOWN-10), also check — does the new
+corner radius look right at 9pt, does the release-fade feel responsive rather than laggy, does the
+cardAccent shift read as intended in both light and dark.

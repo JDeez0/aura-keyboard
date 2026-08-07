@@ -104,7 +104,11 @@ public struct KeyboardTheme {
         subduedForeground:      UIColor(white: 0.00, alpha: 0.45),
         cardBackground:         UIColor(red: 0.95, green: 0.96, blue: 0.97, alpha: 1.00),
         cardForeground:         UIColor(white: 0.10, alpha: 1.00),
-        cardAccent:             UIColor(red: 0.16, green: 0.45, blue: 0.52, alpha: 1.00)
+        // #1F6B7A — design-system.md §4.2's `accent` token, exactly. Was
+        // #297380: close but not equal, flagged in §4.4 and §11 as a
+        // divergence to converge so the breath ring reads as the same
+        // colour in the keyboard and in the host app.
+        cardAccent:             UIColor(red: 0.12, green: 0.42, blue: 0.48, alpha: 1.00)
     )
 
     public static let dark = KeyboardTheme(
@@ -125,7 +129,9 @@ public struct KeyboardTheme {
         subduedForeground:      UIColor(white: 1.00, alpha: 0.55),
         cardBackground:         UIColor(white: 0.20, alpha: 1.00),
         cardForeground:         UIColor(white: 0.96, alpha: 1.00),
-        cardAccent:             UIColor(red: 0.45, green: 0.80, blue: 0.86, alpha: 1.00)
+        // #6FC3D2 — design-system.md §4.2's `accent` token (dark), exactly.
+        // Was #73CCDB. See the light palette's cardAccent comment.
+        cardAccent:             UIColor(red: 0.44, green: 0.76, blue: 0.82, alpha: 1.00)
     )
 
     // MARK: Per-style lookups

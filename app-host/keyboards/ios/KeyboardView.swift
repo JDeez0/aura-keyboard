@@ -205,7 +205,12 @@ final class KeyboardView: UIView, KeyViewDelegate {
                                     left: CGFloat(metrics.keySpacing) * 0.5,
                                     bottom: CGFloat(metrics.rowSpacing) * 0.30,
                                     right: CGFloat(metrics.keySpacing) * 0.5)
-        let cornerRadius: CGFloat = idiom == .pad ? 7 : 5
+        // 9pt on phone matches iOS 26 "Liquid Glass"'s own key corner radius
+        // (design-system.md §5.2) — up from 5pt, which was iOS 13-era.
+        // The pad value is untouched: no iOS-26 iPad figure exists to
+        // converge it against, only the same unverified-since-community-
+        // sourced 7pt this file already carried.
+        let cornerRadius: CGFloat = idiom == .pad ? 7 : 9
 
         let frames = KeyboardLayoutSolver.solve(
             layout: layoutModel,

@@ -193,12 +193,30 @@ final class KeyView: UIControl {
     override var isHighlighted: Bool {
         didSet {
             guard isHighlighted != oldValue else { return }
-            // No implicit CALayer animation — a 0.25 s fade on a key press
-            // reads as lag.
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            refreshColors()
-            CATransaction.commit()
+            if isHighlighted {
+                // Touch-DOWN stays instant, deliberately. This is the one
+                // moment any perceived delay directly reads as the keyboard
+                // lagging behind a finger — see the history this comment
+                // used to carry: "a 0.25 s fade on a key press reads as lag."
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                refreshColors()
+                CATransaction.commit()
+            } else {
+                // Touch-UP has no latency cost — the tap already registered —
+                // so this is design-system.md §9.2's `motion.micro` token
+                // (120 ms, easeOut) applied for real: a settle back to rest
+                // instead of an instant snap. `easeOut`, no spring, matches
+                // §9.1's "no bounce, no overshoot" rule.
+                let highlightedColor = capLayer.backgroundColor
+                refreshColors()
+                let fade = CABasicAnimation(keyPath: "backgroundColor")
+                fade.fromValue = highlightedColor
+                fade.toValue = capLayer.backgroundColor
+                fade.duration = 0.12
+                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                capLayer.add(fade, forKey: "releaseFade")
+            }
         }
     }
 
