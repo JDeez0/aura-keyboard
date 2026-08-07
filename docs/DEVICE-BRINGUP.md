@@ -8,6 +8,10 @@ As of 2026-08-02 the iOS chain is verified end to end — generate, build, sign,
 install — on a physical iPhone. On-device *behaviour* is a separate question and
 is not yet systematically measured; see §5.
 
+**Doing an actual test pass — the runbook a fresh Claude session should follow, including what to
+do if it can't reach the VM/phone directly — is [DEVICE-TEST-PASS.md](DEVICE-TEST-PASS.md).** This
+file is the reference for the machines and the mechanics; that one is the procedure.
+
 ---
 
 ## 1. The machines

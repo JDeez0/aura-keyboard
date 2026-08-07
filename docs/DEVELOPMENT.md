@@ -6,6 +6,7 @@
 > Last updated 2026-08-02. Update it in the same commit as the process change it describes.
 >
 > **Getting code onto a phone — iOS and Android — is [DEVICE-BRINGUP.md](DEVICE-BRINGUP.md).** This file is process; that file is machines, access and deployment.
+> **Actually running a device test pass — for a cold Claude session picking this up with no prior context — is [DEVICE-TEST-PASS.md](DEVICE-TEST-PASS.md).**
 
 ---
 
