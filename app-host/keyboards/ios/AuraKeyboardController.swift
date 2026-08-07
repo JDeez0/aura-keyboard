@@ -197,18 +197,19 @@ final class AuraKeyboardController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        // `view` gets an explicit height constraint below. Leaving this `true`
-        // (the default) means UIKit *also* synthesizes its own required-priority
-        // constraint from the view's live frame on every layout pass, on top of
-        // ours -- Apple's documented rule is that a view carrying explicit
-        // constraints must opt out of this. Left enabled, the synthesized
-        // constraint outranks our priority-999 one and pins to whatever the
-        // frame happened to render as (including transition-animation
-        // overshoot) rather than what `updateHeightConstraint()` asks for, and
-        // that captured height becomes the new floor for the *next* appearance
-        // -- a one-way ratchet that only unwinds when the extension process
-        // itself is killed. This is that fix.
-        view.translatesAutoresizingMaskIntoConstraints = false
+        // REVERTED 2026-08-06: `view.translatesAutoresizingMaskIntoConstraints
+        // = false` was tried here as a fix for KNOWN-12 (the growing bottom
+        // gap). On-device it did not fix the gap, and it also left the root
+        // view with no width/position constraints (only the explicit height
+        // one below), which correlates with a new regression -- keys stopped
+        // registering touches at all. Reverted. Diagnostic logging (below and
+        // in `updateHeightConstraint`) proved separately that our own
+        // `heightConstraint` never actually changes its `constant` across
+        // repeated appearances, which rules out this file's layout math as
+        // the source of the growth -- see KNOWN-12 for the live-device log
+        // that showed this, and the follow-up fix that targets the system's
+        // own `UIView-Encapsulated-Layout-Height` constraint instead.
+
         // TEMP DIAGNOSTIC (KNOWN-12 follow-up) — static marker, no interpolated
         // value (PG008). `viewDidLoad` fires exactly once per controller
         // *instance*, so a second occurrence in the same session's log is
@@ -615,6 +616,35 @@ final class AuraKeyboardController: UIInputViewController {
             log.debug("[height] updateHeightConstraint: changed")
         } else {
             log.debug("[height] updateHeightConstraint: unchanged")
+        }
+        syncSystemHeightConstraint(to: target)
+    }
+
+    /// UIKit adds its own height constraint to `view`, identified
+    /// `"UIView-Encapsulated-Layout-Height"`, as part of embedding an input
+    /// view controller's view into the host's keyboard container. It exists
+    /// independently of `heightConstraint` above and is not something this
+    /// class creates or otherwise controls -- on-device logging (KNOWN-12)
+    /// proved `heightConstraint`'s own `constant` never actually changes
+    /// across repeated appearances, which rules it out as the source of the
+    /// reported growth. This system constraint is the next, and only other,
+    /// thing in the view's constraint list that determines rendered height,
+    /// so every pass through `updateHeightConstraint()` also forces it to
+    /// agree with the same target instead of leaving it free to retain
+    /// whatever value a prior appearance's transition left it at.
+    private func syncSystemHeightConstraint(to target: CGFloat) {
+        var found = false
+        for constraint in view.constraints where constraint.identifier == "UIView-Encapsulated-Layout-Height" {
+            found = true
+            if abs(constraint.constant - target) > 0.5 {
+                constraint.constant = target
+                log.debug("[height] system constraint: corrected")
+            } else {
+                log.debug("[height] system constraint: already matched")
+            }
+        }
+        if !found {
+            log.debug("[height] system constraint: not found")
         }
     }
 

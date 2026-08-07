@@ -325,7 +325,7 @@ touching `KeyboardLayout.swift`'s base metrics, not a guess made to close out th
 
 ---
 
-## ~~KNOWN-12 — Input view height ratchets upward on every keyboard dismiss/reopen cycle~~ FIXED
+## KNOWN-12 — Input view height ratchets upward on every keyboard dismiss/reopen cycle
 
 Founder report (device, 2026-08-06, after installing the KNOWN-10 fix): the bottom gap was still
 there, and additionally *grew* every time the keyboard was dismissed and reopened within the same
@@ -360,20 +360,42 @@ extension process is killed, which is exactly the reset-on-force-close behavior 
 explains "present from the start": the synthesized and explicit constraints can already disagree on
 the very first layout pass, before any cycling has happened.
 
-**Fixed:** `view.translatesAutoresizingMaskIntoConstraints = false`, set at the top of `viewDidLoad`
-before the explicit constraint is created. This makes the priority-999 `heightConstraint` the only
-thing governing `view`'s height — no synthesized competing constraint, so no floor for it to ratchet
-against. `keyboardView`, `suggestionBar`, and `reflectCard` are unaffected and intentionally left at
-the default: none of them carry explicit constraints (all three are positioned by direct `.frame =`
-assignment in `viewDidLayoutSubviews`), which is the normal, supported way to mix manual frame layout
-with a parent that has no constraints referencing that subview.
+**First attempted fix (2026-08-06, reverted) — `view.translatesAutoresizingMaskIntoConstraints =
+false`:** the theory above was internally consistent with every symptom reported at the time, but
+device testing after installing it showed the gap was unchanged, and a new regression alongside it —
+keys stopped registering touches at all. Reverted. The `translatesAutoresizingMaskIntoConstraints`
+theory itself is not necessarily *wrong* as written (a synthesized frame-derived constraint at
+`.required` really would outrank a `999`-priority one, if it existed) — it was never actually
+confirmed against the system's real constraint list, only reasoned about from documentation. Setting
+`false` with no compensating width/position constraints of our own most likely left `view`
+under-constrained in a different way, which is the more likely explanation for the unresponsive keys.
 
-**Not yet re-verified on device** — this diagnosis is internally consistent with every symptom
-reported (present-from-start, compounds on dismiss/reopen, resets on force-close) and passes the
-Linux gate (`swift-parse-check`, full `swift test`), but the mechanism itself is UIKit constraint
-resolution, which nothing in this repo's Linux toolchain can execute. Next device pass must confirm:
-the gap is gone on first appearance, and stays gone (does not grow) after repeatedly dismissing and
-reopening the keyboard several times in the same app session.
+**Real diagnostic data, not just reasoning:** rather than guess a third time, `AuraKeyboardController`
+now carries static (non-interpolated — PG008 forbids the keyboard log from carrying any runtime
+value, geometry included) `log.debug` markers at every lifecycle hook and inside
+`updateHeightConstraint()`, and `pymobiledevice3 syslog live --match "[height]"` captured them from
+the actual device during a repro. The result: **`updateHeightConstraint`'s own `heightConstraint`
+logged "unchanged" on every single call across six full appear/disappear cycles.** Our height math
+never once changed the constraint we control. That rules out this file's layout arithmetic and
+`KeyboardView`/`KeyboardLayout`'s metrics as the source of the reported growth outright — not by
+inference this time, by direct observation of the running process.
+
+**Current fix, on-device verification pending:** with our own constraint's `constant` confirmed
+stable, the only other thing left in `view`'s constraint list that can determine rendered height is
+UIKit's own automatically-added constraint, identified `"UIView-Encapsulated-Layout-Height"` — added
+by the system as part of embedding an input view controller's view into the host's keyboard
+container, independent of anything this class creates. `updateHeightConstraint()` now also calls
+`syncSystemHeightConstraint(to:)`, which finds that constraint by identifier and forces its `constant`
+to agree with the same target every pass, instead of leaving it free to hold whatever a prior
+appearance's transition left it at. Detection is logged too (`"system constraint: not found"` /
+`"already matched"` / `"corrected"`), so the next device pass will show directly whether this
+constraint exists at all on this iOS version and whether it was ever out of sync — confirming or
+refuting the theory from the same kind of real data, rather than another round of static reasoning.
+
+**Not yet re-verified on device.** Passes the Linux gate (`swift-parse-check`, full `swift test`,
+privacy guard). Next pass needs: the gap gone on first appearance and staying gone across repeated
+dismiss/reopen cycles, keys responding normally again, and the `[height]` log lines read to confirm
+which branch `syncSystemHeightConstraint` actually took.
 
 ---
 
