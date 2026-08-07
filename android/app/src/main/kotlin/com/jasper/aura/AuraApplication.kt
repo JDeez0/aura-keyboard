@@ -2,8 +2,6 @@ package com.jasper.aura
 
 import android.app.Application
 import android.content.Context
-import android.os.Build
-import android.os.StrictMode
 import com.jasper.aura.ime.EditorInfoMapper
 import com.jasper.aura.shield.CriticalAppResolver
 
@@ -50,27 +48,13 @@ class AuraApplication : Application() {
             // until an instrumented test exists. See EditorInfoMapper.
             EditorInfoMapper.assertTranscribedConstantsMatchPlatform()
 
-            // 2. Detect blocked background activity launches.
-            //
-            // The entire Android product thesis rests on the IME's BAL exemption
-            // (`docs/android/feasibility.md` §1.2 and the citation block in
-            // AuraInputMethodService). When a launch is refused the platform's default behaviour
-            // is to DROP IT SILENTLY — no exception, no log, nothing. On a device where the
-            // exemption does not hold, Aura would appear to work and simply never intervene.
-            //
-            // `detectBlockedBackgroundActivityLaunches` is API 35+
-            // (`StrictMode.VmPolicy.Builder`), and it is the instrument spike A is specified to
-            // use. `penaltyLog` rather than `penaltyDeath`: a crash in the IME process takes the
-            // user's keyboard down mid-message, which is not an acceptable debug behaviour even
-            // in a debug build.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                StrictMode.setVmPolicy(
-                    StrictMode.VmPolicy.Builder()
-                        .detectBlockedBackgroundActivityLaunches()
-                        .penaltyLog()
-                        .build(),
-                )
-            }
+            // `StrictMode.VmPolicy.Builder.detectBlockedBackgroundActivityLaunches()` does not
+            // exist on any Android SDK level (checked against android-35's android.jar) — the
+            // platform's default behaviour on a refused background-activity launch is to drop it
+            // silently, with no StrictMode hook to observe. Spike A's actual signal is the
+            // platform's own logcat line (tag ActivityTaskManager, "Background activity start
+            // denied") when the IME attempts the launch — observe that directly with `adb logcat`
+            // rather than through in-process instrumentation.
         }
     }
 

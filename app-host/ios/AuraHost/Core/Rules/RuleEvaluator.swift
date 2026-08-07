@@ -89,7 +89,7 @@ struct RuleEvaluator: RuleEvaluating {
 
         // Both evidence gates compare against the *signal's* resolution, not the rule's.
         //
-        // A rule is authored in exact units — "at least 120 characters", "score 0.70" —
+        // A rule is authored in exact units — "at least 120 characters", "score 0.78" —
         // because that is the vocabulary the user's own settings are written in. A signal
         // no longer carries either number (privacy audit B1, B2), so the rule's bar is
         // quantised to the nearest representable one at comparison time. Both helpers
@@ -98,7 +98,7 @@ struct RuleEvaluator: RuleEvaluating {
         // states ("a missed nudge costs nothing, a false lockout costs trust").
         //
         // For every configuration the product actually ships this is exact and lossless —
-        // 0.85/0.70/0.55 are the band edges, and 60/120 are the bucket boundaries. See
+        // 0.85/0.78/0.55 are the band edges, and 60/120 are the bucket boundaries. See
         // `SignalLevel.atLeast(forThreshold:)` and
         // `LengthBucket.atLeast(forMinimumCharacters:)`.
         let minimumBucket = LengthBucket.atLeast(forMinimumCharacters: rule.trigger.minimumMessageLength)

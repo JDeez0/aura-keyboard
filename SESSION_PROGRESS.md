@@ -68,7 +68,7 @@ A dated record of **decisions, gates and material changes**. Newest first.
 
 ## 2026-07-23/24 — Foundations
 
-Apple Individual developer account confirmed (Team `3X37886R5C`, founder is Account Holder) · bundle ID `com.jasper.aura` locked · Phase-1 iOS keyboard skeleton added · Family Controls entitlement walkthrough, FDA-lawyer briefing, privacy posture and spike runbooks written · original pitch deck preserved verbatim and critically analysed; the headline "real-time content → disable apps" feature found impossible on consumer iOS after a nine-path investigation, and the product re-scoped around the in-keyboard surface.
+Apple Individual developer account confirmed (Team ID in `notes/apple-account.md`, not this repo — founder is Account Holder) · bundle ID `com.jasper.aura` locked · Phase-1 iOS keyboard skeleton added · Family Controls entitlement walkthrough, FDA-lawyer briefing, privacy posture and spike runbooks written · original pitch deck preserved verbatim and critically analysed; the headline "real-time content → disable apps" feature found impossible on consumer iOS after a nine-path investigation, and the product re-scoped around the in-keyboard surface.
 **Evidence:** commits `eb56e0a`, `ef7e625`, `394b10a`, `3d640d3`.
 
 ---

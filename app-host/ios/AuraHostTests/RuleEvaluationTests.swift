@@ -50,7 +50,7 @@ final class RuleEvaluationTests: XCTestCase {
     // MARK: Evidence gates
 
     func testBelowThresholdDoesNotFire() {
-        let rule = Fixture.rule(trigger: Fixture.trigger(sensitivity: .balanced))   // 0.70
+        let rule = Fixture.rule(trigger: Fixture.trigger(sensitivity: .balanced))   // 0.78
         let signals = Fixture.burst(count: 3, score: 0.69)
 
         XCTAssertEqual(reason(of: evaluator.evaluate(rules: [rule], newSignals: signals, context: Fixture.context())),
@@ -214,10 +214,10 @@ final class RuleEvaluationTests: XCTestCase {
     }
 
     func testScoreExactlyOnThresholdFires() {
-        let rule = Fixture.rule(trigger: Fixture.trigger(threshold: 0.70, sustain: .immediate))
+        let rule = Fixture.rule(trigger: Fixture.trigger(threshold: 0.78, sustain: .immediate))
         let decisions = evaluator.evaluate(
             rules: [rule],
-            newSignals: [Fixture.signal(score: 0.70)],
+            newSignals: [Fixture.signal(score: 0.78)],
             context: Fixture.context()
         )
         XCTAssertNotNil(decisions.first?.firing)
@@ -271,13 +271,14 @@ final class RuleEvaluationTests: XCTestCase {
 
     /// The starter rule is the configuration that matters most — it is the only rule most
     /// users will ever have — so pin what it quantises to. These are the values Android
-    /// picked by hand for its own starter rule (`Sensitivity.BALANCED`, `LengthBucket.LONG`),
-    /// reached here from iOS's existing numbers, which is the check that the two ports
-    /// really do describe the same product.
+    /// picked by hand for its own starter rule (`Sensitivity.BALANCED`, `LengthBucket.MEDIUM`
+    /// — matching `Trigger`'s own default, "a couple of sentences", not the stricter `.long`
+    /// the starter rule used to require), reached here from iOS's existing numbers, which is
+    /// the check that the two ports really do describe the same product.
     func testTheStarterRuleQuantisesToTheSameBarsAsAndroids() {
         let starter = Rule.starter(now: Fixture.now).trigger
         XCTAssertEqual(SignalLevel.atLeast(forThreshold: starter.effectiveThreshold), .elevated)
-        XCTAssertEqual(LengthBucket.atLeast(forMinimumCharacters: starter.minimumMessageLength), .long)
+        XCTAssertEqual(LengthBucket.atLeast(forMinimumCharacters: starter.minimumMessageLength), .medium)
     }
 
     // MARK: Pooling

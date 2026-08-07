@@ -142,9 +142,19 @@ val copyClassifierModel by tasks.registering(Copy::class) {
     into(generatedAssets)
 }
 
+val copyLexicon by tasks.registering(Copy::class) {
+    group = "build"
+    description = "Copies the canonical suggestion-bar lexicon into assets. No committed duplicate."
+    from("$auraRepoRoot/app-host/keyboards/ios/lexicon-en.txt")
+    into(generatedAssets)
+}
+
 android.sourceSets.getByName("main").assets.srcDir(generatedAssets)
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
-    .configureEach { dependsOn(copyClassifierModel) }
+    .configureEach {
+        dependsOn(copyClassifierModel)
+        dependsOn(copyLexicon)
+    }
 
 dependencies {
     // The safety-critical logic. Everything in here is tested on the JVM.

@@ -491,6 +491,68 @@ final class SuppressionGatesTests: XCTestCase {
         }
     }
 
+    // MARK: - S4's second question: may Aura's autocorrect touch this field?
+
+    /// `permitsScoring` answers "may the classifier read this field".
+    /// `permitsTextAssistance` answers "may Aura write into it". They agree by
+    /// default, and the default is the one that matters: before it existed, the
+    /// suggestion bar and the autocorrect-on-space path consulted the field type
+    /// nowhere at all, so a password field got a bar showing the literal partial
+    /// password and a URL field got silently rewritten mid-address.
+    func testTextAssistanceMirrorsScoringByDefault() {
+        for purpose in FieldTraits.Purpose.allCases {
+            let field = FieldTraits(purpose: purpose)
+            XCTAssertEqual(field.permitsTextAssistance, field.permitsScoring,
+                           "\(purpose) disagrees about assistance vs scoring")
+        }
+        XCTAssertFalse(FieldTraits(isSecureTextEntry: true).permitsTextAssistance)
+    }
+
+    /// The one permitted divergence, and its direction. A host that sets
+    /// `autocorrectionType = .no` on an ordinary prose field is asking for no
+    /// suggestions — it is not opting out of the product. (Android's
+    /// `TYPE_TEXT_FLAG_NO_SUGGESTIONS` branch in `FieldTraits.from`.)
+    func testAHostCanDisableAssistanceWithoutDisablingScoring() {
+        let field = FieldTraits(purpose: .unspecified, permitsTextAssistance: false)
+        XCTAssertTrue(field.permitsScoring, "no-suggestions must not silence the classifier")
+        XCTAssertFalse(field.permitsTextAssistance)
+
+        let text = "you are being completely unreasonable and i am done with this"
+        XCTAssertEqual(gates.evaluate(typedByUser(text, field: field)), .score)
+    }
+
+    /// …and never the other direction. A refused field cannot be handed an
+    /// autocorrect permission it was never entitled to, whether by a caller
+    /// passing `true` or by a later `withoutTextAssistance()` round trip.
+    func testAssistanceCanNeverExceedScoring() {
+        for purpose in FieldTraits.Purpose.allCases {
+            for secure in [false, true] {
+                let forced = FieldTraits(isSecureTextEntry: secure,
+                                         purpose: purpose,
+                                         permitsTextAssistance: true)
+                if !forced.permitsScoring {
+                    XCTAssertFalse(forced.permitsTextAssistance,
+                                   "\(purpose) secure=\(secure) was granted assistance it may not have")
+                }
+                XCTAssertFalse(forced.withoutTextAssistance().permitsTextAssistance)
+            }
+        }
+    }
+
+    /// The concrete cases the fix was written for.
+    func testSecureAndAddressFieldsGetNoAutocorrectOrSuggestionBar() {
+        let refused: [FieldTraits] = [
+            FieldTraits(isSecureTextEntry: true),
+            FieldTraits(purpose: .url),
+            FieldTraits(purpose: .emailAddress),
+            FieldTraits(purpose: .oneTimeCode),
+            FieldTraits(purpose: .paymentCardNumber),
+        ]
+        for field in refused {
+            XCTAssertFalse(field.permitsTextAssistance, "assistance permitted in \(field)")
+        }
+    }
+
     // MARK: - Composition
 
     func testSuppressionIsSilenceNotALowerScore() {

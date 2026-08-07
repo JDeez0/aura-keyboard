@@ -31,10 +31,11 @@ from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nb import (MultinomialNB, InferenceModel, read_jsonl, ALL_CLASSES,  # noqa: E402
-                RISK_CLASSES, DEFAULT_THRESHOLD, calibrate_platt, _apply_platt)
+                RISK_CLASSES, DEFAULT_THRESHOLD, calibrate_platt, _apply_platt,
+                SCHEMA_VERSION)
 import generate_dataset as gd  # noqa: E402
 import metrics as M  # noqa: E402
-from featurize import feature_type_mass  # noqa: E402
+from featurize import feature_type_mass, FEATURE_SCHEMA_VERSION  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.abspath(os.path.join(HERE, "..", "data"))
@@ -52,7 +53,9 @@ def fold_of(seed_id: str, n_folds=N_FOLDS) -> int:
     return int.from_bytes(h[:4], "big") % n_folds
 
 
-def cross_validate(seeds, alpha, binary, closed_vocab, augment, n_folds=N_FOLDS):
+def cross_validate(seeds, alpha, binary, closed_vocab, augment, augment_noise=False,
+                    prune_register_correlated=0.0, n_folds=N_FOLDS,
+                    class_mass_balance=False):
     """Stratified-ish k-fold by seed id. Train folds are augmented (if enabled);
     the held-out fold is always raw authored seeds. Returns out-of-fold
     predictions and scores for every seed."""
@@ -70,9 +73,11 @@ def cross_validate(seeds, alpha, binary, closed_vocab, augment, n_folds=N_FOLDS)
     for k in range(n_folds):
         tr_ids = [r["id"] for r in seeds if assign[r["id"]] != k]
         te = [r for r in seeds if assign[r["id"]] == k]
-        tr_rows = gd.expand(seeds, tr_ids, augment=augment)
-        m = MultinomialNB(alpha=alpha, binary=binary,
-                          closed_vocab=closed_vocab).fit(tr_rows)
+        tr_rows = gd.expand(seeds, tr_ids, augment=augment, augment_noise=augment_noise)
+        m = MultinomialNB(alpha=alpha, binary=binary, closed_vocab=closed_vocab).fit(
+            tr_rows, prune_register_correlated=prune_register_correlated,
+            class_mass_balance=class_mass_balance,
+        )
         inf = m.inference()
         for r in te:
             pred, prob = inf.predict(r["text"])
@@ -133,6 +138,61 @@ def nudge_report(rows, threshold):
     return sweep
 
 
+def authored_only(rows):
+    """The subset of `rows` carrying one of the three authorial register tags.
+
+    Rows from data/external_neutral.jsonl are tagged
+    `generate_dataset.EXTERNAL_DIALECT` ("unlabeled") rather than a DIALECTS
+    member, so this is exactly "drop the external corpus, keep the seeds"."""
+    return [r for r in rows if r.get("dialect") in gd.DIALECTS]
+
+
+def matched_denominator_report(oof, threshold):
+    """Re-report the headline numbers on the AUTHORED seeds only.
+
+    WHY THIS EXISTS (measured 2026-07-31 — README "The reported win is partly a
+    denominator effect"). `--include-external` adds 100 rows to the `neutral`
+    class, taking it from 92 rows to 192. Every neutral-side metric is then
+    computed over a pool that is 52% external text, and `pick_operating_point`
+    chooses the threshold under a `neutral FNR < 10%` constraint evaluated on
+    that same diluted pool — so the threshold is allowed to fall much further
+    than the authored corpus alone would license. Measured: at the threshold
+    --include-external selects, the neutral false-nudge rate is 9.9% over all
+    192 neutral rows but 14.1% over the 92 AUTHORED neutral seeds, i.e. the
+    project's own <10% acceptance criterion is breached and the dilution hides
+    it. This is defect #2's exact shape ("test set was augmented ... inflation
+    of apparent sample size carrying no extra independent information"), so it
+    gets reported rather than assumed away.
+
+    A no-op (and silent) when there are no external rows in `oof`."""
+    auth = authored_only(oof)
+    if len(auth) == len(oof):
+        return None
+    print(f"\n=== MATCHED DENOMINATOR — the same {len(auth)} authored seeds the "
+          f"no-external run is scored on ===")
+    print(f"  ({len(oof) - len(auth)} external rows excluded from the METRICS only; "
+          f"they still trained the model)")
+    gold = [r["label"] for r in auth]
+    pred = [r["pred"] for r in auth]
+    _, macro, _ = M.prf(gold, pred, LABELS)
+    lo_, hi_ = M.bootstrap_ci(gold, pred, LABELS, "macro_f1")[1:]
+    print(f"  macro F1   {macro:.3f}   95% CI [{lo_:.3f}, {hi_:.3f}]")
+    sw = nudge_report(auth, threshold)
+    print(f"\n  NOTE: compare THESE numbers, not the diluted ones above, against a")
+    print(f"  run without --include-external. The threshold itself was selected on")
+    print(f"  the diluted pool — see this function's docstring.")
+    grid = [round(0.01 * i, 2) for i in range(1, 100)]
+    asweep = M.threshold_sweep(auth, [r["score"] for r in auth], RISK_CLASSES, grid)
+    aop, amet = pick_operating_point(asweep)
+    print(f"\n  operating point re-selected on the authored seeds alone: "
+          f"{aop['threshold']:.2f} "
+          f"({'meets' if amet else 'DOES NOT meet'} the acceptance criteria)")
+    print(f"    risk precision {aop['precision']:.3f}   risk recall {aop['recall']:.3f}   "
+          f"high_regret recall {aop['high_regret_recall']:.3f}   "
+          f"neutral FNR {aop['neutral_false_nudge_rate']:.3f}")
+    return {"macro_f1": macro, "nudge": sw, "reselected": aop, "n": len(auth)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--alpha", type=float, default=1.0)
@@ -140,6 +200,22 @@ def main():
                     help="override the auto-selected operating point")
     ap.add_argument("--augment", action="store_true",
                     help="enable templated augmentation (off by default)")
+    ap.add_argument("--augment-noise", action="store_true",
+                    help="add simulated-typo train variants (off by default; see generate_dataset.NOISE_RATES)")
+    ap.add_argument("--include-external", action="store_true",
+                    help="merge data/external_neutral.jsonl, capped real-world neutral text "
+                         "(off by default; see tools/prepare_external_corpus.py)")
+    ap.add_argument("--prune-register-correlated", type=float, default=0.0,
+                    help="drop this fraction of features by chi-square correlation with dialect "
+                         "(0.0-1.0; off by default). See MultinomialNB.fit's docstring — measured "
+                         "to roughly halve the AAVE paired-probe deviation at 0.10 with no cost "
+                         "to macro-F1 or risk recall.")
+    ap.add_argument("--class-mass-balance", action="store_true",
+                    help="rescale every class's feature counts to a common total before "
+                         "smoothing, so class-imbalanced training data cannot induce a "
+                         "content-independent shift in the risk-vs-neutral log-odds "
+                         "(off by default). See MultinomialNB.fit's docstring and the "
+                         "README's external-corpus section for the measured trade.")
     ap.add_argument("--counts", action="store_true", help="raw counts instead of binary")
     ap.add_argument("--open-vocab", action="store_true", help="score OOV feats at default_ll")
     ap.add_argument("--alpha-sweep", action="store_true")
@@ -150,12 +226,18 @@ def main():
         a.threshold = DEFAULT_THRESHOLD
 
     augment = a.augment
+    augment_noise = a.augment_noise
+    prune = a.prune_register_correlated
+    balance = a.class_mass_balance
     binary = not a.counts
     closed = not a.open_vocab
 
-    seeds = gd.load_seeds()
+    seeds = gd.load_seeds(include_external=a.include_external)
     print(f"config: alpha={a.alpha} binary={binary} closed_vocab={closed} "
-          f"augment_train={augment} folds={N_FOLDS}")
+          f"augment_train={augment} augment_noise_train={augment_noise} "
+          f"include_external={a.include_external} "
+          f"prune_register_correlated={prune} class_mass_balance={balance} "
+          f"folds={N_FOLDS}")
     print(f"seeds: {len(seeds)}  "
           f"labels={dict(sorted(Counter(r['label'] for r in seeds).items()))}  "
           f"dialects={dict(sorted(Counter(r['dialect'] for r in seeds).items()))}")
@@ -164,7 +246,8 @@ def main():
         print("\n=== ALPHA SWEEP (5-fold CV macro-F1 over all seeds) ===")
         print("  alpha   macroF1   neutral_FNR@0.60")
         for al in (0.1, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0):
-            oof = cross_validate(seeds, al, binary, closed, augment)
+            oof = cross_validate(seeds, al, binary, closed, augment, augment_noise, prune,
+                                 class_mass_balance=balance)
             _, macro, _ = M.prf([r["label"] for r in oof], [r["pred"] for r in oof], LABELS)
             sw = M.threshold_sweep(oof, [r["score"] for r in oof], RISK_CLASSES,
                                    [a.threshold])[0]
@@ -180,7 +263,8 @@ def main():
           f"word feats {(tt-char_types)/tt:.1%}")
 
     # --- cross-validation: the headline number ---
-    oof = cross_validate(seeds, a.alpha, binary, closed, augment)
+    oof = cross_validate(seeds, a.alpha, binary, closed, augment, augment_noise, prune,
+                         class_mass_balance=balance)
     cv_macro, cv_ci, _ = report_block(f"{N_FOLDS}-FOLD CV, out-of-fold, raw seeds", oof)
 
     is_risky = [r["label"] in RISK_CLASSES for r in oof]
@@ -215,13 +299,16 @@ def main():
     print(f"  selected operating threshold: {threshold:.2f}")
 
     cv_sweep = nudge_report(oof, threshold)
+    matched = matched_denominator_report(oof, threshold)
 
     # --- fixed holdout, for the shipped model + golden tests ---
-    gd.build(augment=augment, quiet=True)
+    gd.build(augment=augment, augment_noise=augment_noise, quiet=True,
+             include_external=a.include_external)
     train_rows = read_jsonl(os.path.join(DATA, "train.jsonl"))
     test_rows = read_jsonl(os.path.join(DATA, "test.jsonl"))
     model = (MultinomialNB(alpha=a.alpha, binary=binary, closed_vocab=closed)
-             .fit(train_rows).set_calibration(cal_a, cal_b))
+             .fit(train_rows, prune_register_correlated=prune,
+                  class_mass_balance=balance).set_calibration(cal_a, cal_b))
     inf = model.inference(threshold)
 
     for r in train_rows:
@@ -240,10 +327,14 @@ def main():
         model.to_json(out, threshold)
         sz = os.path.getsize(out)
         print(f"\nwrote {out}  ({sz/1024:.1f} KB, vocab_size={len(model.vocab)}, "
-              f"schema_version=2)")
+              f"model_schema_version={SCHEMA_VERSION}, feature_schema_version={FEATURE_SCHEMA_VERSION})")
         summary = {
             "config": {"alpha": a.alpha, "binary": binary, "closed_vocab": closed,
-                       "augment_train": augment, "threshold": threshold,
+                       "augment_train": augment, "augment_noise_train": augment_noise,
+                       "include_external": a.include_external,
+                       "prune_register_correlated": prune,
+                       "class_mass_balance": balance,
+                       "threshold": threshold,
                        "folds": N_FOLDS,
                        "calibration": {"a": round(cal_a, 6), "b": round(cal_b, 6)},
                        "acceptance_met": met},
@@ -251,6 +342,13 @@ def main():
             "cv_macro_f1_ci95": [round(cv_ci[0], 4), round(cv_ci[1], 4)],
             "cv_nudge": {k: (round(v, 4) if isinstance(v, float) else v)
                          for k, v in cv_sweep.items()},
+            "cv_matched_denominator": (None if matched is None else {
+                "n_authored": matched["n"],
+                "macro_f1": round(matched["macro_f1"], 4),
+                "nudge": {k: (round(v, 4) if isinstance(v, float) else v)
+                          for k, v in matched["nudge"].items()},
+                "reselected_threshold": matched["reselected"]["threshold"],
+            }),
             "holdout_nudge": {k: (round(v, 4) if isinstance(v, float) else v)
                               for k, v in ho_sweep.items()},
             "calibration": {"brier": round(brier, 4), "ece": round(ece, 4),

@@ -380,10 +380,25 @@ public final class LexiconSuggestionEngine: SuggestionProviding {
         }
     }
 
-    /// Drop everything derived from the user's typing or contacts.
+    /// Drop everything derived from the user's typing or contacts. Called on
+    /// dismissal, when the buffer is dropped for any reason, and on memory
+    /// pressure.
     public func clearSessionState() {
         sessionWords.removeAll(keepingCapacity: false)
         supplementary.removeAll(keepingCapacity: false)
+    }
+
+    /// Drop only what the user's typing in *this* field taught the engine: the
+    /// words they refused a correction for.
+    ///
+    /// Deliberately NOT `clearSessionState()`. The supplementary entries are
+    /// the OS's own text replacements and contact names, requested once per
+    /// appearance in `requestSupplementaryLexicon`; nothing re-requests them
+    /// when focus merely moves to another field, so clearing them there would
+    /// silently disable text replacements ("omw") for the rest of the session.
+    /// They are not field state and they are not this field's user text.
+    public func clearFieldSessionState() {
+        sessionWords.removeAll(keepingCapacity: false)
     }
 
     // MARK: Case

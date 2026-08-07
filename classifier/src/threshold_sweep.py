@@ -38,8 +38,11 @@ GRID = [round(0.01 * i, 2) for i in range(1, 100)]
 
 
 def oof_scores(seeds, alpha=1.0, binary=True, closed=True, augment=False,
-               calibrate=True):
-    oof = cross_validate(seeds, alpha, binary, closed, augment)
+               prune_register_correlated=0.0, calibrate=True,
+               class_mass_balance=False):
+    oof = cross_validate(seeds, alpha, binary, closed, augment,
+                          prune_register_correlated=prune_register_correlated,
+                          class_mass_balance=class_mass_balance)
     is_risky = [r["label"] in RISK_CLASSES for r in oof]
     raw = [r["raw_score"] for r in oof]
     if calibrate:
@@ -65,10 +68,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--compare", action="store_true")
     ap.add_argument("--target-fnr", type=float, default=ACCEPT_MAX_NEUTRAL_FNR)
+    ap.add_argument("--include-external", action="store_true",
+                    help="merge data/external_neutral.jsonl, capped real-world neutral text "
+                         "(off by default; see tools/prepare_external_corpus.py)")
+    ap.add_argument("--class-mass-balance", action="store_true",
+                    help="see MultinomialNB.fit's docstring (off by default)")
     a = ap.parse_args()
 
-    seeds = gd.load_seeds()
+    seeds = gd.load_seeds(include_external=a.include_external)
 
+    print(f"seeds: {len(seeds)}  include_external={a.include_external}")
     if a.compare:
         configs = [
             ("baseline (alpha=1.0, binary, closed, no aug)", dict()),
@@ -86,6 +95,8 @@ def main():
         print(f"  {'config':<44}{'macroF1':>9}{'thr':>7}{'P':>8}{'R':>8}"
               f"{'neutFNR':>10}{'hrrRec':>9}")
         for name, kw in configs:
+            kw = dict(kw)
+            kw.setdefault("class_mass_balance", a.class_mass_balance)
             oof, _ = oof_scores(seeds, **kw)
             _, macro, _ = M.prf([r["label"] for r in oof],
                                 [r["pred"] for r in oof], LABELS)
@@ -101,7 +112,7 @@ def main():
                   f"{row['high_regret_recall']:>9.3f}")
         return
 
-    oof, (ca, cb) = oof_scores(seeds)
+    oof, (ca, cb) = oof_scores(seeds, class_mass_balance=a.class_mass_balance)
     sweep = M.threshold_sweep(oof, [r["score"] for r in oof], RISK_CLASSES, GRID)
     print(f"Platt calibration a={ca:.4f} b={cb:.4f}")
     print(f"\nFull threshold sweep (out-of-fold, n={len(seeds)}):")

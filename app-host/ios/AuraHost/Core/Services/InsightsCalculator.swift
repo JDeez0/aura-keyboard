@@ -115,17 +115,21 @@ enum InsightsCalculator {
             $0[$1.ruleID] = $1.ruleNameSnapshot
         }
 
-        let perRule = perRuleCounts
-            .map { ruleID, count in
-                RuleCount(
-                    ruleID: ruleID,
-                    name: names[ruleID] ?? snapshots[ruleID] ?? UserAuthoredText(literal: "Deleted rule"),
-                    count: count
-                )
-            }
-            .sorted {
-                $0.count == $1.count ? $0.name.value < $1.name.value : $0.count > $1.count
-            }
+        // Explicitly typed and de-ternary'd: the inferred-tuple `.map` feeding a
+        // ternary-comparator `.sorted` was too much for the type-checker in one go
+        // ("unable to type-check this expression in reasonable time") — first caught
+        // 2026-08-01, building this project in real Xcode for the first time.
+        let unsortedPerRule: [RuleCount] = perRuleCounts.map { ruleID, count in
+            RuleCount(
+                ruleID: ruleID,
+                name: names[ruleID] ?? snapshots[ruleID] ?? UserAuthoredText(literal: "Deleted rule"),
+                count: count
+            )
+        }
+        let perRule = unsortedPerRule.sorted { a, b in
+            if a.count != b.count { return a.count > b.count }
+            return a.name.value < b.name.value
+        }
 
         return Insights(
             totalReflections: reflections.count,

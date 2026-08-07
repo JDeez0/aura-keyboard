@@ -67,7 +67,11 @@ mkdir -p "$SYSROOT/usr/lib/x86_64-linux-gnu" "$SYSROOT/bin"
 linked=0
 for f in /usr/lib/x86_64-linux-gnu/*; do
     b="$(basename "$f")"
-    if [ ! -e "$SYSROOT/usr/lib/x86_64-linux-gnu/$b" ]; then
+    # `-e` follows symlinks and is FALSE for a dangling one — and libc6-dev's own
+    # extracted symlinks (e.g. `libanl.so -> libanl.so.1`) are exactly that until this
+    # loop supplies the runtime target, so `-e` alone re-attempts `ln -s` on a path that
+    # already exists and fails with "File exists". `-L` catches the symlink itself.
+    if [ ! -e "$SYSROOT/usr/lib/x86_64-linux-gnu/$b" ] && [ ! -L "$SYSROOT/usr/lib/x86_64-linux-gnu/$b" ]; then
         ln -s "$f" "$SYSROOT/usr/lib/x86_64-linux-gnu/$b"
         linked=$((linked + 1))
     fi

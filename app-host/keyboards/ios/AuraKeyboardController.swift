@@ -109,10 +109,47 @@ final class AuraKeyboardController: UIInputViewController {
     private var authorship = AuthorshipLedger()
     private var fieldTraits = FieldTraits()
 
+    /// The host document this controller currently believes it is editing.
+    ///
+    /// ⚠️ THE REASON THIS EXISTS. A keyboard extension gets **no** "a new field
+    /// gained focus" callback. `viewWillAppear` runs when the keyboard is
+    /// *shown*; tapping a second text field while it stays on screen — the
+    /// ordinary case in a login form, a browser, a chat app with a search box —
+    /// produces nothing but `textDidChange` / `selectionDidChange`. So every
+    /// per-field piece of state used to be refreshed exactly once per
+    /// appearance and then held, for as long as the keyboard stayed up:
+    ///
+    ///   • `fieldTraits` — S4's whole input. The previous field's verdict was
+    ///     reused, so moving from a message box into a password field left Aura
+    ///     scoring the password with the message box's permission.
+    ///   • `authorship` — §0.1 measures "since the field gained focus"; the
+    ///     previous field's typed credit was carried into the next one, which is
+    ///     the direction that lets pasted text through S3.
+    ///   • `nudge.shownForCurrentMessage` — set when a card appears and cleared
+    ///     only when the *document* empties. Show one card, tap into another
+    ///     field, and Aura was silent in that field for the rest of the session.
+    ///     That is the iOS twin of the Android bug where a rule could fire at
+    ///     most once per field, ever.
+    ///
+    /// `UITextDocumentProxy.documentIdentifier` (iOS 11) is the only identity
+    /// signal available. It is used to *trigger* a reset, never to skip one —
+    /// the Android side of this product removed an equivalent `EditorKey`
+    /// precisely because an identity that fails to change silently suppresses
+    /// the reset. `syncFieldIdentity()` therefore also re-snapshots the traits
+    /// unconditionally and treats a trait change as a field change, so a proxy
+    /// that reuses an identifier still cannot leave S4 reasoning about the
+    /// wrong field.
+    private var documentIdentifier: UUID?
+
+    /// Whether the host reports a non-empty selection, per the last document
+    /// sync. A Bool, derived from `selectedText?.isEmpty` in one expression —
+    /// the selected text itself is never bound to a property, and never reaches
+    /// the ring buffer or the ledger.
+    private var hasNonEmptySelection = false
+
     private var modeMachine = KeyboardModeMachine()
     private var layoutContext = KeyboardLayoutProvider.Context()
     private var theme = KeyboardTheme.light
-    private var autocorrectEnabled = true
 
     /// Cached once per appearance. Re-reading `keyboardAppearance` on every
     /// layout pass would multiply exposure to the crash described in
@@ -209,8 +246,11 @@ final class AuraKeyboardController: UIInputViewController {
         capabilities = FullAccessGate.capabilities(for: self)
         configureForCapabilities()
 
-        // §0.1 S3 measures authorship "since the field gained focus".
-        authorship.reset()
+        // Unconditional, every appearance — §0.1 S3 measures authorship "since
+        // the field gained focus", and nothing typed into the previous field
+        // may survive into this one.
+        resetForNewField()
+        documentIdentifier = textDocumentProxy.documentIdentifier
 
         readHostFieldTraits()
         refreshTheme()
@@ -273,6 +313,29 @@ final class AuraKeyboardController: UIInputViewController {
         nudge.reset()
         suggestionBar?.clearSuggestions()
         pendingRevertibleCorrection = nil
+    }
+
+    /// Everything that is per-*field* rather than per-appearance.
+    ///
+    /// Deliberately unconditional at every call site. The Android service used
+    /// to make its equivalent conditional on a computed field identity and
+    /// discovered that the identity is not per-focus — the reset was skipped,
+    /// and the previous field's text stayed live as both the classifier's input
+    /// and the autocorrect baseline. Nothing here benefits from being skipped.
+    ///
+    /// `fieldTraits` is *not* cleared here: the caller re-reads it from the
+    /// proxy immediately afterwards, and a window in which the traits are
+    /// neither the old field's nor the new field's is a window in which S4 is
+    /// deciding on nothing.
+    private func resetForNewField() {
+        buffer.clear()
+        authorship.reset()
+        nudge.reset()
+        hasNonEmptySelection = false
+        pendingRevertibleCorrection = nil
+        suggestionEngine?.clearFieldSessionState()
+        suggestionBar?.clearSuggestions()
+        hideReflectCard(animated: false)
     }
 
     // MARK: - Configuration
@@ -384,8 +447,9 @@ final class AuraKeyboardController: UIInputViewController {
         let keyboardType = ProxyTraits.keyboardType(of: proxy)
         hostKeyboardAppearance = ProxyTraits.keyboardAppearance(of: proxy)
 
-        // S4's input. Snapshotted with the other traits so the gate never has to reach
-        // into the proxy on the sampling path.
+        // S4's input, and the answer to "may Aura's autocorrect touch this
+        // field at all". Snapshotted with the other traits so neither the gate
+        // nor the assistance paths have to reach into the proxy themselves.
         fieldTraits = FieldTraits.snapshot(of: proxy)
 
         layoutContext.returnKeyTitle = presentation.title
@@ -396,7 +460,6 @@ final class AuraKeyboardController: UIInputViewController {
 
         modeMachine.autocapitalization =
             AutocapitalizationStyle(ProxyTraits.autocapitalizationType(of: proxy))
-        autocorrectEnabled = ProxyTraits.autocorrectionType(of: proxy) != .no
     }
 
     private func refreshTheme() {
@@ -432,6 +495,19 @@ final class AuraKeyboardController: UIInputViewController {
 
     // MARK: - Layout
 
+    /// The safe area arrives *after* the first layout pass — it is documented to
+    /// be zero until the view is in a window — so the height computed in
+    /// `viewWillAppear` is computed against an inset of zero and has to be
+    /// redone when the real value shows up. This is the iOS shape of the
+    /// first-frame inset race that `AuraKeyboardView.onAttachedToWindow` fixes
+    /// on Android with `ViewCompat.requestApplyInsets()`; there is no way to ask
+    /// for the dispatch here, only to react to it.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        updateHeightConstraint()
+        view.setNeedsLayout()
+    }
+
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         // Version-proof backstop: `traitCollectionDidChange` is deprecated and
@@ -451,19 +527,29 @@ final class AuraKeyboardController: UIInputViewController {
         guard view.bounds.width > 0 else { return }
 
         let width = view.bounds.width
+        // The nudge is the whole product; it does not get to be the thing that
+        // renders under the sensor housing. In landscape on a notched iPhone the
+        // input view spans the full screen width and one side is obstructed, so
+        // the card and the suggestion bar are held inside the safe area. Applied
+        // symmetrically for the same reason the key grid is — see
+        // `LayoutEdgeInsets.horizontal`.
+        let sideInset = max(view.safeAreaInsets.left, view.safeAreaInsets.right)
         var top: CGFloat = 0
 
         if let card = reflectCard, card.superview != nil {
             suggestionBar.isHidden = true
             let inset: CGFloat = 8
-            let cardWidth = width - 2 * inset
+            let cardWidth = max(0, width - 2 * (inset + sideInset))
             let cardHeight = card.preferredHeight(forWidth: cardWidth)
-            card.frame = CGRect(x: inset, y: inset, width: cardWidth, height: cardHeight)
+            card.frame = CGRect(x: inset + sideInset, y: inset,
+                                width: cardWidth, height: cardHeight)
             top = card.frame.maxY + inset
         } else {
             suggestionBar.isHidden = false
             let barHeight = suggestionBar.preferredHeight()
-            suggestionBar.frame = CGRect(x: 0, y: 0, width: width, height: barHeight)
+            suggestionBar.frame = CGRect(x: sideInset, y: 0,
+                                         width: max(0, width - 2 * sideInset),
+                                         height: barHeight)
             top = barHeight
         }
 
@@ -473,7 +559,11 @@ final class AuraKeyboardController: UIInputViewController {
 
     private func topBandHeight(forWidth width: CGFloat) -> CGFloat {
         if let card = reflectCard, card.superview != nil {
-            return card.preferredHeight(forWidth: width - 16) + 16
+            // Same width the card is actually given in `viewDidLayoutSubviews`,
+            // safe-area inset included: a narrower card wraps to more lines, and
+            // a height computed from the wrong width clips the last one.
+            let sideInset = max(view.safeAreaInsets.left, view.safeAreaInsets.right)
+            return card.preferredHeight(forWidth: max(0, width - 16 - 2 * sideInset)) + 16
         }
         return suggestionBar.preferredHeight()
     }
@@ -522,6 +612,13 @@ final class AuraKeyboardController: UIInputViewController {
         // guaranteed to arrive after the view hierarchy exists.
         guard isViewLoaded else { return }
 
+        // Before anything reads or refills the buffer: this may be a different
+        // field than the one the last sync saw.
+        syncFieldIdentity()
+
+        // One Bool, never the text. See `hasNonEmptySelection`.
+        hasNonEmptySelection = !(textDocumentProxy.selectedText?.isEmpty ?? true)
+
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let after = textDocumentProxy.documentContextAfterInput ?? ""
 
@@ -557,6 +654,43 @@ final class AuraKeyboardController: UIInputViewController {
         syncFromDocument()
     }
 
+    /// Detect that focus moved to a different host field and treat it as one.
+    ///
+    /// Runs on every document sync, which is the only cadence available — see
+    /// the note on `documentIdentifier`. Two independent triggers, because
+    /// neither alone is trustworthy:
+    ///
+    ///   1. `documentIdentifier` changed. The documented signal, and the only
+    ///      one that fires when the two fields happen to have identical traits.
+    ///   2. The freshly-read `FieldTraits` differ from the held ones. The
+    ///      backstop for a host whose proxy reuses an identifier — S4's input is
+    ///      re-read on every sync regardless, so a stale verdict cannot survive
+    ///      even one sample.
+    ///
+    /// The re-read is four `responds(to:)`-guarded proxy accesses, on a path
+    /// that already performs three (`documentContextBeforeInput`,
+    /// `documentContextAfterInput`, `selectedText`). Cheap relative to the
+    /// `insertText` round trip that preceded it, and unconditional so that no
+    /// future edit can reintroduce a "we already know this field" shortcut.
+    private func syncFieldIdentity() {
+        let identifier = textDocumentProxy.documentIdentifier
+        let previousTraits = fieldTraits
+        fieldTraits = FieldTraits.snapshot(of: textDocumentProxy)
+
+        guard identifier != documentIdentifier || fieldTraits != previousTraits else { return }
+        documentIdentifier = identifier
+
+        resetForNewField()
+        // Re-derives `fieldTraits` again along with the layout context, the
+        // return-key title and the autocapitalisation style, all of which
+        // described the previous field until this line.
+        readHostFieldTraits()
+        refreshTheme()
+        modeMachine.handle(.keyboardWillAppear(
+            precedingText: textDocumentProxy.documentContextBeforeInput ?? ""))
+        rebuildLayout()
+    }
+
     private func resetModeFromDocument() {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         modeMachine.handle(.keyboardWillAppear(precedingText: before))
@@ -565,7 +699,10 @@ final class AuraKeyboardController: UIInputViewController {
     // MARK: - Suggestions
 
     private func updateSuggestions(precedingText: String) {
-        guard let engine = suggestionEngine, autocorrectEnabled else {
+        // The field gate comes first. A password field used to get a suggestion
+        // bar showing the literal partial password on screen, and a URL field
+        // got offered lexicon completions of a half-typed address.
+        guard fieldTraits.permitsTextAssistance, let engine = suggestionEngine else {
             suggestionBar.clearSuggestions()
             return
         }
@@ -583,6 +720,14 @@ final class AuraKeyboardController: UIInputViewController {
     /// to replace.
     @discardableResult
     private func replaceCurrentWord(with replacement: String) -> Bool {
+        // A replacement is a run of `deleteBackward()` calls, and the proxy has
+        // no way to say "delete the character before the cursor, but not the
+        // selection". With a selection active the first of those calls destroys
+        // the user's selected text instead of the word being corrected — so an
+        // automatic edit must not run at all. The user's own backspace still
+        // does exactly what they pressed; see the `.backspace` handler.
+        guard !hasNonEmptySelection else { return false }
+
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let plan = TextEditing.replacementPlan(precedingText: before, replacement: replacement)
         guard plan.deleteCount > 0 else { return false }
@@ -843,15 +988,37 @@ extension AuraKeyboardController: KeyboardViewDelegate {
 
         case .backspace:
             // A held-down/repeating backspace is the fast-delete path, not a
-            // single deliberate tap — it must never trigger a whole-word
-            // revert instead of the character it looks like it deleted.
-            if let revertibleCorrection, !isRepeat {
+            // single deliberate tap, and a non-empty selection means
+            // `deleteBackward()` does not remove one character — both break
+            // `revertCorrection`'s one-character-per-call assumption, so
+            // neither may take the revert path. See `hasNonEmptySelection`.
+            if let revertibleCorrection, !isRepeat, !hasNonEmptySelection {
                 revertCorrection(revertibleCorrection)
             } else {
                 // Mode event first, then the edit — see `insertCharacter`.
                 modeMachine.handle(.backspaced)
+                let deletedASelection = hasNonEmptySelection
                 textDocumentProxy.deleteBackward()
-                authorship.recordDeletion()
+                if deletedASelection {
+                    // `deleteBackward()` is the only delete primitive
+                    // `UITextDocumentProxy` exposes; what it does to a non-empty
+                    // selection is the *host's* `UIKeyInput` implementation's
+                    // business, and this process cannot see the result. Either it
+                    // removed the selection (a span of unknown length, anywhere in
+                    // the document) or it removed the character before it. In both
+                    // cases the buffer and the ledger have stopped describing the
+                    // document, and finding out how would mean reading the editor —
+                    // the S3 trap. So this treats a selection-delete the way it
+                    // treats a paste: drop the state rather than corrupt it. The
+                    // next `textDidChange` re-derives the buffer from the proxy.
+                    buffer.clear()
+                    authorship.reset()
+                    hasNonEmptySelection = false
+                    suggestionEngine?.clearFieldSessionState()
+                    suggestionBar?.clearSuggestions()
+                } else {
+                    authorship.recordDeletion()
+                }
                 if isRepeat { feedback?.deleteKey(isRepeat: true) }
                 rebuildLayout()
             }
@@ -910,9 +1077,20 @@ extension AuraKeyboardController: KeyboardViewDelegate {
     private func insertSpace() {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
 
+        // Both shortcuts below are Aura editing the user's text on its own
+        // initiative, and both are `deleteBackward()`-based. They are gated on
+        // the same two facts:
+        //   • `permitsTextAssistance` — a password / URL / e-mail / card field
+        //     is not somewhere Aura silently rewrites characters. (Android's
+        //     `FieldTraits.permitsTextAssistance`; this closed the same hole.)
+        //   • no active selection — the delete would eat the selection instead
+        //     of the trailing space/word. See `replaceCurrentWord`.
+        let mayAssist = fieldTraits.permitsTextAssistance && !hasNonEmptySelection
+
         // Double-space → ". " (matches the system keyboard). Only within a
         // short window, and only after a word character.
-        if let lastSpace = lastSpaceInsertedAt,
+        if mayAssist,
+           let lastSpace = lastSpaceInsertedAt,
            Date().timeIntervalSince(lastSpace) < 1.2,
            before.hasSuffix(" "),
            let priorCharacter = before.dropLast().last,
@@ -932,7 +1110,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         // the bar, so nothing is unrecoverable — and a backspace in the very
         // next instant reverts the whole word, not just the space; see
         // `pendingRevertibleCorrection`.
-        if autocorrectEnabled, let engine = suggestionEngine {
+        if mayAssist, let engine = suggestionEngine {
             let word = TextEditing.currentWord(before: before)
             if !word.isEmpty,
                let correction = engine.autocorrection(for: word),
@@ -961,6 +1139,14 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
         // from an earlier autocorrection.
         pendingRevertibleCorrection = nil
 
+        // The bar is emptied by `updateSuggestions` in a field that permits no
+        // assistance, so this is unreachable there — belt and braces, because
+        // the cost of being wrong is Aura writing into a password field.
+        guard fieldTraits.permitsTextAssistance, !hasNonEmptySelection else {
+            bar.clearSuggestions()
+            return
+        }
+
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let word = TextEditing.currentWord(before: before)
 
@@ -975,6 +1161,16 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
         modeMachine.handle(.spaceInserted)
         lastSpaceInsertedAt = Date()
         replaceCurrentWord(with: suggestion.text)
+
+        // NOT `insertSpace()`. That is the deliberate structural reason this
+        // path cannot re-autocorrect the word the user just chose: the
+        // autocorrect-on-space hook lives inside `insertSpace()` and nowhere
+        // else, so a trailing space committed here never re-enters it. (Android
+        // routes every insert through one entry point and therefore needs an
+        // explicit `suppressNextAutocorrectHook` flag to get the same result —
+        // `AuraInputMethodService.applySuggestion`. Same bug, two shapes;
+        // `ControllerSurfaceTests.testSuggestionTapCannotReEnterAutocorrect`
+        // pins this one so a "tidy-up" that reroutes it fails loudly.)
         textDocumentProxy.insertText(" ")
         authorship.recordInsertion(" ")
         rebuildLayout()

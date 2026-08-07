@@ -269,9 +269,22 @@ class AuraClassifier(val model: AuraNbModel) : EscalationDetecting {
     /** `InferenceModel.raw_score` — uncalibrated, for diagnostics and for re-fitting Platt. */
     fun rawScore(text: String): Double = classify(text).rawScore
 
-    /** `InferenceModel.nudge`. */
-    fun nudge(text: String, threshold: Double? = null): Boolean =
-        score(text) >= (threshold ?: model.threshold)
+    /**
+     * `InferenceModel.nudge`.
+     *
+     * Applies the evidence floor first: if fewer than [AuraNbModel.minMatchedFeatures] matched
+     * features are present, returns `false` regardless of score. This mirrors `nb.py`'s
+     * `InferenceModel.nudge` and stops short/prefix texts from producing unreliable high
+     * scores on very few features — the dominant cause of mid-typing false positives.
+     */
+    fun nudge(text: String, threshold: Double? = null): Boolean {
+        // Evidence floor: short texts with few matched features cannot be scored reliably.
+        if (model.minMatchedFeatures > 0) {
+            val nMatched = features(text).sumOf { it.weight }
+            if (nMatched < model.minMatchedFeatures) return false
+        }
+        return score(text) >= (threshold ?: model.threshold)
+    }
 
     companion object {
         /**

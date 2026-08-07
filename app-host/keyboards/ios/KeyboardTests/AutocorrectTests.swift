@@ -168,6 +168,29 @@ final class AutocorrectTests: XCTestCase {
         XCTAssertNotNil(engine.autocorrection(for: "helo"))
     }
 
+    /// Focus moving to another field is a new field's worth of user decisions,
+    /// but it is not a reason to throw away the OS's text replacements — nothing
+    /// re-requests those until the keyboard next appears, so clearing them on a
+    /// field change would silently kill "omw" for the rest of the session.
+    func testClearFieldSessionStateKeepsTheSystemLexicon() {
+        let engine = makeEngine()
+        engine.setSupplementaryEntries([(userInput: "omw", documentText: "On my way!")])
+        engine.rememberUserChoice("helo")
+
+        engine.clearFieldSessionState()
+
+        XCTAssertNotNil(engine.autocorrection(for: "helo"), "field rejections must not survive")
+        XCTAssertEqual(engine.suggestions(forPartialWord: "omw", precedingText: "omw", limit: 3)
+                        .first(where: { $0.isDefault })?.text,
+                       "On my way!",
+                       "the system lexicon is not field state")
+
+        // Dismissal still drops everything.
+        engine.clearSessionState()
+        XCTAssertNil(engine.suggestions(forPartialWord: "omw", precedingText: "omw", limit: 3)
+                        .first(where: { $0.isDefault }))
+    }
+
     // MARK: Suggestion bar contract
 
     func testLiteralIsAlwaysTheFirstSuggestion() {

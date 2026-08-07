@@ -262,6 +262,101 @@ final class KeyboardLayoutTests: XCTestCase {
         XCTAssertLessThan(huge.rowHeight, 120)
     }
 
+    // MARK: Safe area
+
+    /// The floor rule. Where the container reports no obstruction — which is
+    /// what a configuration in which the system has already reserved the home
+    /// indicator outside this view looks like — nothing changes at all.
+    func testAZeroSafeAreaChangesNothing() {
+        let plain = KeyboardMetrics.metrics(containerWidth: 390, idiom: .phone, isLandscape: false)
+        let explicit = KeyboardMetrics.metrics(containerWidth: 390, idiom: .phone,
+                                               isLandscape: false, safeArea: .zero)
+        XCTAssertEqual(plain, explicit)
+    }
+
+    /// The home indicator. The requested height grows by the obstruction rather
+    /// than the bottom row being pushed under it.
+    func testTheHomeIndicatorInsetIsHonouredAsAFloor() {
+        let base = KeyboardMetrics.metrics(containerWidth: 390, idiom: .phone, isLandscape: false)
+        let inset = KeyboardMetrics.metrics(containerWidth: 390, idiom: .phone, isLandscape: false,
+                                            safeArea: LayoutEdgeInsets(bottom: 34))
+        XCTAssertEqual(inset.bottomInset, 34, accuracy: epsilon)
+        XCTAssertGreaterThan(inset.totalHeight(rowCount: 4), base.totalHeight(rowCount: 4))
+        // A floor, not an addition: rows are untouched.
+        XCTAssertEqual(inset.rowHeight, base.rowHeight, accuracy: epsilon)
+        // …and an inset smaller than the metric's own padding never shrinks it.
+        let tiny = KeyboardMetrics.metrics(containerWidth: 390, idiom: .phone, isLandscape: false,
+                                           safeArea: LayoutEdgeInsets(bottom: 1))
+        XCTAssertEqual(tiny.bottomInset, base.bottomInset, accuracy: epsilon)
+    }
+
+    /// The sensor housing in landscape. Applied symmetrically, so the keyboard
+    /// stays centred rather than sliding away from one edge.
+    func testTheSensorHousingInsetKeepsKeysOutOfTheNotch() {
+        let safeArea = LayoutEdgeInsets(left: 44, right: 0)
+        let metrics = KeyboardMetrics.metrics(containerWidth: 844, idiom: .phone,
+                                              isLandscape: true, safeArea: safeArea)
+        XCTAssertEqual(metrics.horizontalInset, 44, accuracy: epsilon)
+
+        let layout = KeyboardLayoutProvider.layout(for: KeyboardMode(), context: makeContext())
+        let frames = KeyboardLayoutSolver.solve(
+            layout: layout,
+            in: LayoutRect(x: 0, y: 0, width: 844, height: 220),
+            metrics: metrics)
+        XCTAssertGreaterThanOrEqual(frames[0].first!.x, 44 - 0.001)
+        XCTAssertLessThanOrEqual(frames[0].last!.maxX, 844 - 44 + 0.001)
+    }
+
+    func testSafeAreaInsetsAreNeverNegative() {
+        let insets = LayoutEdgeInsets(left: -10, right: -1, bottom: -34)
+        XCTAssertEqual(insets.left, 0, accuracy: epsilon)
+        XCTAssertEqual(insets.horizontal, 0, accuracy: epsilon)
+        XCTAssertEqual(insets.bottom, 0, accuracy: epsilon)
+    }
+
+    // MARK: Narrow containers (floating keyboard, Slide Over, split view)
+
+    /// `userInterfaceIdiom` still says `.pad` inside a floating keyboard and the
+    /// *window* still looks landscape, so the docked-iPad-landscape profile —
+    /// 68 pt rows — was being applied to a ~320 pt container. Keys came out
+    /// taller than they were wide and the whole keyboard was taller than the
+    /// floating frame the system draws.
+    func testAFloatingWidthPadUsesCompactMetrics() {
+        let floating = KeyboardMetrics.metrics(containerWidth: 320, idiom: .pad, isLandscape: true)
+        let dockedLandscape = KeyboardMetrics.metrics(containerWidth: 1180, idiom: .pad,
+                                                      isLandscape: true)
+        XCTAssertLessThan(floating.rowHeight, dockedLandscape.rowHeight)
+        XCTAssertLessThan(floating.totalHeight(rowCount: 4),
+                          dockedLandscape.totalHeight(rowCount: 4))
+        // A floating keyboard is portrait-shaped whatever the device is doing,
+        // so it must not inherit the landscape short-row profile either.
+        let compactPortrait = KeyboardMetrics.metrics(containerWidth: 320, idiom: .pad,
+                                                      isLandscape: false)
+        XCTAssertEqual(floating.rowHeight, compactPortrait.rowHeight, accuracy: epsilon)
+    }
+
+    /// The downgrade must not reach a real iPad, in either orientation.
+    func testADockedPadIsUnaffectedByTheCompactRule() {
+        for (width, landscape) in [(820.0, false), (1180.0, true)] {
+            let metrics = KeyboardMetrics.metrics(containerWidth: width, idiom: .pad,
+                                                  isLandscape: landscape)
+            let phone = KeyboardMetrics.metrics(containerWidth: width, idiom: .phone,
+                                                isLandscape: landscape)
+            XCTAssertGreaterThan(metrics.rowHeight, phone.rowHeight,
+                                 "a docked iPad at \(width) was downgraded to phone metrics")
+        }
+    }
+
+    /// A phone in landscape is wide, not compact — the rule keys off width, so
+    /// this pins that it cannot swallow the phone-landscape profile.
+    func testAPhoneIsNeverAffectedByTheCompactRule() {
+        let landscape = KeyboardMetrics.metrics(containerWidth: 844, idiom: .phone,
+                                                isLandscape: true)
+        let portrait = KeyboardMetrics.metrics(containerWidth: 390, idiom: .phone,
+                                               isLandscape: false)
+        XCTAssertLessThan(landscape.rowHeight, portrait.rowHeight)
+    }
+
     func testTotalHeightIsSumOfRowsAndGaps() {
         let metrics = KeyboardMetrics(horizontalInset: 3, topInset: 5, bottomInset: 5,
                                       rowSpacing: 10, keySpacing: 6, rowHeight: 40)

@@ -296,7 +296,7 @@ final class MLXReflectionEngineTests: XCTestCase {
         // is a string the model sees; if a `Double` derived from the typed text ever
         // reaches one, B1 is back with an extra hop.
         XCTAssertFalse(prompt.contains("0.88"))
-        XCTAssertFalse(prompt.contains("0.70"))
+        XCTAssertFalse(prompt.contains("0.78"))
     }
 
     /// The model must be told, in the system prompt, that it has not seen the message —

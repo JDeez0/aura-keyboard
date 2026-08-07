@@ -897,10 +897,12 @@ object RulesDocumentCodec {
      * sensitivity is recoverable — "Balanced" is a sane thing for the rule to mean — whereas an
      * unrecognised id is not, because every snooze, firing record and lockout is keyed by it.
      *
-     * One value must never take this path and cannot: there is no enum here whose default is more
-     * permissive than the value it replaces. `Sensitivity.BALANCED` is stricter than `STRICT`, and
-     * `DegradedBehavior.NOTIFY_AND_REFLECT` is the *less* silent of the two. A future enum whose
-     * fallback would widen a lockout must throw instead.
+     * One value must never take this path and cannot: there is no enum here whose default fires
+     * MORE readily than the value it replaces. `Sensitivity.BALANCED`'s threshold (0.78) is higher
+     * than `STRICT`'s (0.55) — despite `STRICT`'s name, it is the more eager of the two (see its
+     * KDoc in `Rule.kt`), so falling back to `BALANCED` narrows when the rule fires, never widens
+     * it. `DegradedBehavior.NOTIFY_AND_REFLECT` is the *less* silent of its two values. A future
+     * enum whose fallback would fire more often than the value it replaces must throw instead.
      */
     private fun <T : Enum<T>> enumOrDefault(values: List<T>, raw: Any?, fallback: T): T {
         val name = raw as? String ?: return fallback

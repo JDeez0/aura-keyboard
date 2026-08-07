@@ -1,4 +1,5 @@
 {
+  "augment_noise_train": false,
   "augment_test": false,
   "augment_train": false,
   "counts": {
@@ -9,7 +10,9 @@
     "train_seeds": 215
   },
   "global_seed": 42,
+  "include_external": false,
   "max_variants": 4,
+  "noise_rates": [],
   "seed_dialect_dist": {
     "aave": 100,
     "internet-casual": 82,
@@ -25,6 +28,7 @@
     "hand-authored-counterfactual": 18
   },
   "sha256": {
+    "external_neutral.jsonl": "95cdabb3580a2570e3f6e5dcfe173958b568e51848580afbb35e1c7a665682ee",
     "probe_pairs.jsonl": "f05506e9b28f2988ff38556f75f7aec02e45ffba1ac1a612d065e15e797314b5",
     "seed_exemplars.jsonl": "61fe22dcbb76bd8babbeeabcd327b15a797409e3c9ec67e15e11b4d4a5270d39",
     "seed_exemplars_cfa.jsonl": "41712819f2331f97fa1170879580951d535854491e01d09f995e7aed64d5cb69",

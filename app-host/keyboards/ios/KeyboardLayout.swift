@@ -442,6 +442,29 @@ public enum DeviceIdiom: String, Equatable, Sendable {
     case pad
 }
 
+/// `UIEdgeInsets` without UIKit, so the metrics arithmetic stays testable on
+/// Linux. Only the three edges the keyboard can be obstructed on are modelled;
+/// there is nothing above a keyboard.
+public struct LayoutEdgeInsets: Equatable, Sendable {
+    public var left: Double
+    public var right: Double
+    public var bottom: Double
+
+    public static let zero = LayoutEdgeInsets(left: 0, right: 0, bottom: 0)
+
+    public init(left: Double = 0, right: Double = 0, bottom: Double = 0) {
+        self.left = max(0, left)
+        self.right = max(0, right)
+        self.bottom = max(0, bottom)
+    }
+
+    /// The wider of the two sides. Applied symmetrically for the same reason
+    /// Android's `AuraKeyboardView` takes `maxOf(bars.left, bars.right)`: a
+    /// keyboard whose left and right margins differ by 44 pt reads as broken
+    /// even when the narrow side is technically usable.
+    public var horizontal: Double { max(left, right) }
+}
+
 /// Spacing/size values for one layout pass. All values are in points.
 public struct KeyboardMetrics: Equatable, Sendable {
     public var horizontalInset: Double
@@ -476,16 +499,46 @@ public struct KeyboardMetrics: Equatable, Sendable {
         }
     }
 
+    /// Width below which an iPad keyboard is not really an iPad keyboard.
+    ///
+    /// A floating keyboard, a Slide Over pane and a narrow split view all hand
+    /// the extension a container in the 300–400 pt range while
+    /// `userInterfaceIdiom` still says `.pad` and the *window* still looks
+    /// landscape. Sized with the docked-iPad-landscape numbers, that container
+    /// gets 68 pt rows — keys taller than they are wide, and a total height
+    /// larger than the floating keyboard the system will actually draw. Below
+    /// this width the phone profile is the honest description of the space.
+    static let compactContainerWidth: Double = 500
+
     /// Derive metrics from the container width. Nothing here is a fixed frame:
     /// spacing and insets scale linearly with width (clamped), and row height
     /// comes from an idiom/orientation base with a mild width adjustment.
     ///
     /// The base numbers are eyeballed against the system keyboard and are the
     /// one part of this file that genuinely needs on-device verification.
+    ///
+    /// `safeArea` is the container's own unobstructed-area inset, and it is
+    /// applied as a **floor**, never as an addition: `max(base, safeArea)`. On a
+    /// configuration where the system has already reserved the home indicator
+    /// (or the sensor housing in landscape) outside this view, the inset the
+    /// view reports is zero and nothing changes; where it has not, the keys move
+    /// off the obstruction. Both readings of an API this repo cannot run are
+    /// therefore safe. [VERIFY-ON-DEVICE] — which of the two actually happens
+    /// for a keyboard extension is not settled by documentation.
     public static func metrics(containerWidth: Double,
                                idiom: DeviceIdiom,
-                               isLandscape: Bool) -> KeyboardMetrics {
-        let reference = referenceWidth(for: idiom)
+                               isLandscape: Bool,
+                               safeArea: LayoutEdgeInsets = .zero) -> KeyboardMetrics {
+        let isCompactContainer = idiom == .pad
+            && containerWidth > 0
+            && containerWidth < compactContainerWidth
+        let resolvedIdiom: DeviceIdiom = isCompactContainer ? .phone : idiom
+        // A floating or Slide Over keyboard is portrait-shaped whatever the
+        // device is doing, so the landscape (short-row) profile must not follow
+        // the window into it.
+        let resolvedLandscape = isCompactContainer ? false : isLandscape
+
+        let reference = referenceWidth(for: resolvedIdiom)
         let rawScale = containerWidth > 0 ? containerWidth / reference : 1.0
         let scale = min(max(rawScale, 0.80), 1.45)
 
@@ -494,7 +547,7 @@ public struct KeyboardMetrics: Equatable, Sendable {
         let baseKeySpacing: Double
         let baseHorizontalInset: Double
 
-        switch (idiom, isLandscape) {
+        switch (resolvedIdiom, resolvedLandscape) {
         case (.phone, false):
             baseRowHeight = 46; baseRowSpacing = 11; baseKeySpacing = 6; baseHorizontalInset = 3
         case (.phone, true):
@@ -509,12 +562,14 @@ public struct KeyboardMetrics: Equatable, Sendable {
         // dramatically taller keys, but a 320 pt SE does want shorter ones.
         let heightScale = min(max(0.5 + 0.5 * scale, 0.86), 1.20)
 
-        return KeyboardMetrics(horizontalInset: baseHorizontalInset * scale,
-                               topInset: baseRowSpacing * 0.5 * scale,
-                               bottomInset: baseRowSpacing * 0.5 * scale,
-                               rowSpacing: baseRowSpacing * scale,
-                               keySpacing: baseKeySpacing * scale,
-                               rowHeight: baseRowHeight * heightScale)
+        return KeyboardMetrics(
+            horizontalInset: max(baseHorizontalInset * scale, safeArea.horizontal),
+            topInset: baseRowSpacing * 0.5 * scale,
+            bottomInset: max(baseRowSpacing * 0.5 * scale, safeArea.bottom),
+            rowSpacing: baseRowSpacing * scale,
+            keySpacing: baseKeySpacing * scale,
+            rowHeight: baseRowHeight * heightScale
+        )
     }
 }
 

@@ -227,12 +227,22 @@ One consequence of computing the value this early: `preferredHeight(forWidth:)` 
 `isLandscape(width:)`, which for `.phone` idiom reads `traitCollection.verticalSizeClass`
 (`KeyboardView.swift`) — now read from `viewDidLoad`, earlier in the lifecycle than this codebase
 has ever read it before. If that trait isn't fully resolved that early, the very first computed
-height could be briefly wrong on some device/orientation combination (most plausibly landscape
-iPhone or iPad Slide Over). `updateHeightConstraint()` still runs immediately after in
-`viewWillAppear` using the real `view.bounds.width`, so this should self-correct before the
-constraint is even activated — but "should" is a hypothesis (KNOWN-1a: neither file has ever been
-compiled here). Tracked as #195; resolve by rotating to landscape on a physical device on first
-cold appearance and watching Xcode's console for Auto Layout constraint-breakage warnings.
+height could be briefly wrong on some device/orientation combination. `updateHeightConstraint()`
+still runs immediately after in `viewWillAppear` using the real `view.bounds.width`, so this should
+self-correct before the constraint is even activated — but "should" is a hypothesis (KNOWN-1a:
+neither file has ever been compiled here). Tracked as #195; resolve by rotating to landscape on a
+physical device on first cold appearance and watching Xcode's console for Auto Layout
+constraint-breakage warnings.
+
+**Update, `docs/device-bringup` branch merge, 2026-08-06:** the iPad Slide Over / floating-keyboard
+case this entry originally called out as the most plausible failure mode is now independently
+handled — `KeyboardMetrics.compactContainerWidth` (`KeyboardLayout.swift`) treats any container
+under 500pt as phone-shaped regardless of what `idiom`/`isLandscape` report, and
+`AuraKeyboardController.viewSafeAreaInsetsDidChange()` recomputes the constraint again once the
+real safe-area insets arrive (documented zero until the view is in a window, same root cause as
+this entry). Both are still unverified on-device, same as everything else here, but the specific
+scenario is now covered by two independent, complementary fixes rather than resting on one early
+`traitCollection` read self-correcting in time.
 
 ---
 
@@ -257,3 +267,12 @@ Resolution: on a physical device, type a word that autocorrects, backspace immed
 tap reverts to the literal. Then deliberately test the accepted-gap case (tap elsewhere after a
 correction, then backspace) to confirm the failure mode really is "reverts based on stale info," not
 something worse. Tracked as #193.
+
+**Update, `docs/device-bringup` branch merge, 2026-08-06:** that branch independently added
+`hasNonEmptySelection` tracking to guard its own selection-aware backspace handling (a non-empty
+selection makes `deleteBackward()` remove the selection, not one character). Merging surfaced a real
+interaction: `revertCorrection`'s delete loop *also* assumes one character per `deleteBackward()`
+call, which would have been just as wrong under an active selection. The merge resolution adds
+`!hasNonEmptySelection` as a third guard alongside `!isRepeat` before taking the revert path — this
+was not a pre-existing bug in either branch alone, only in the naive combination of both, and was
+caught during reconciliation rather than on a device. Still unverified either way.

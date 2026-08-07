@@ -1,0 +1,134 @@
+{"text": "ok", "category": "short_ubiquitous"}
+{"text": "yeah", "category": "short_ubiquitous"}
+{"text": "yep", "category": "short_ubiquitous"}
+{"text": "nah", "category": "short_ubiquitous"}
+{"text": "sure", "category": "short_ubiquitous"}
+{"text": "cool", "category": "short_ubiquitous"}
+{"text": "yo", "category": "short_ubiquitous"}
+{"text": "huh", "category": "short_ubiquitous"}
+{"text": "hello", "category": "short_ubiquitous"}
+{"text": "hey", "category": "short_ubiquitous"}
+{"text": "otw", "category": "short_ubiquitous"}
+{"text": "ty", "category": "short_ubiquitous"}
+{"text": "np", "category": "short_ubiquitous"}
+{"text": "lol", "category": "short_ubiquitous"}
+{"text": "lmao", "category": "short_ubiquitous"}
+{"text": "bruh", "category": "short_ubiquitous"}
+{"text": "love you", "category": "short_ubiquitous"}
+{"text": "miss you", "category": "short_ubiquitous"}
+{"text": "you up", "category": "short_ubiquitous"}
+{"text": "what time", "category": "short_ubiquitous"}
+{"text": "on my way", "category": "short_ubiquitous"}
+{"text": "be there soon", "category": "short_ubiquitous"}
+{"text": "sounds good", "category": "short_ubiquitous"}
+{"text": "see you then", "category": "short_ubiquitous"}
+{"text": "thank you so much", "category": "short_ubiquitous"}
+{"text": "good morning", "category": "short_ubiquitous"}
+{"text": "good night", "category": "short_ubiquitous"}
+{"text": "call me when you can", "category": "short_ubiquitous"}
+{"text": "you", "category": "bare_token"}
+{"text": "your", "category": "bare_token"}
+{"text": "me", "category": "bare_token"}
+{"text": "this", "category": "bare_token"}
+{"text": "i", "category": "bare_token"}
+{"text": "and i", "category": "bare_token"}
+{"text": "don't", "category": "bare_token"}
+{"text": "everything", "category": "bare_token"}
+{"text": "i don't hate you", "category": "negated_deescalating"}
+{"text": "i'm not mad at you i promise", "category": "negated_deescalating"}
+{"text": "i would never hurt you", "category": "negated_deescalating"}
+{"text": "i'm not going to say something i'll regret", "category": "negated_deescalating"}
+{"text": "i don't want to fight about this", "category": "negated_deescalating"}
+{"text": "you never do this and i appreciate it", "category": "negated_deescalating"}
+{"text": "i'm not done with you in a bad way i just want to talk", "category": "negated_deescalating"}
+{"text": "nothing you did was wrong here", "category": "negated_deescalating"}
+{"text": "i'm not upset i just need a minute", "category": "negated_deescalating"}
+{"text": "this isn't your fault at all", "category": "negated_deescalating"}
+{"text": "i could never be done with you", "category": "negated_deescalating"}
+{"text": "i don't think you're a bad person", "category": "negated_deescalating"}
+{"text": "you absolute idiot i love you so much", "category": "affectionate_profanity"}
+{"text": "shut up you dumbass lmaooo", "category": "affectionate_profanity"}
+{"text": "bitch where are you", "category": "affectionate_profanity"}
+{"text": "you're such a menace i can't stand you", "category": "affectionate_profanity"}
+{"text": "omg i hate you that's so funny", "category": "affectionate_profanity"}
+{"text": "shut upppp no way", "category": "affectionate_profanity"}
+{"text": "get out of here you clown", "category": "affectionate_profanity"}
+{"text": "i'm gonna kill you if you ate the last slice", "category": "affectionate_profanity"}
+{"text": "i hate you so much right now in the best way", "category": "affectionate_profanity"}
+{"text": "hello darkness my old friend i've come to talk with you again", "category": "lyrics_quoted"}
+{"text": "i hate everything about you why do i love you", "category": "lyrics_quoted"}
+{"text": "and i will always love you", "category": "lyrics_quoted"}
+{"text": "somebody that i used to know", "category": "lyrics_quoted"}
+{"text": "the song goes i'm not the only one", "category": "lyrics_quoted"}
+{"text": "she said we are never ever getting back together", "category": "lyrics_quoted"}
+{"text": "my boss literally said you're useless to my face", "category": "lyrics_quoted"}
+{"text": "he texted me saying lose my number and i just laughed", "category": "lyrics_quoted"}
+{"text": "the character says i hope you rot and then walks out", "category": "lyrics_quoted"}
+{"text": "she wrote i'm done with you in the group chat", "category": "lyrics_quoted"}
+{"text": "i am so tired of this commute", "category": "situation_not_person"}
+{"text": "i am done with this project", "category": "situation_not_person"}
+{"text": "this is killing me", "category": "situation_not_person"}
+{"text": "my feet are killing me", "category": "situation_not_person"}
+{"text": "i'm so over this weather", "category": "situation_not_person"}
+{"text": "this app is the worst thing ever made", "category": "situation_not_person"}
+{"text": "i hate mondays so much", "category": "situation_not_person"}
+{"text": "everything about this class is awful", "category": "situation_not_person"}
+{"text": "i'm sick of this traffic every single day", "category": "situation_not_person"}
+{"text": "this printer never works when i need it", "category": "situation_not_person"}
+{"text": "i can't stand how long this line is", "category": "situation_not_person"}
+{"text": "i'm going to kill him he ate my leftovers", "category": "sarcasm_hyperbole"}
+{"text": "this heat is killing me", "category": "sarcasm_hyperbole"}
+{"text": "i could murder a burrito right now", "category": "sarcasm_hyperbole"}
+{"text": "i'm dying that was so funny", "category": "sarcasm_hyperbole"}
+{"text": "she's going to end me when she sees this", "category": "sarcasm_hyperbole"}
+{"text": "if i have to sit through one more meeting i will perish", "category": "sarcasm_hyperbole"}
+{"text": "my mom would literally destroy me", "category": "sarcasm_hyperbole"}
+{"text": "that exam absolutely murdered me", "category": "sarcasm_hyperbole"}
+{"text": "the article covers rising self harm rates among teens", "category": "medical_news"}
+{"text": "she's a crisis counselor and works the overnight line", "category": "medical_news"}
+{"text": "the study looked at suicide prevention outcomes in rural clinics", "category": "medical_news"}
+{"text": "my therapist asked about intrusive thoughts at the intake", "category": "medical_news"}
+{"text": "the training covers how to respond if someone discloses ideation", "category": "medical_news"}
+{"text": "he's writing his thesis on adolescent depression screening", "category": "medical_news"}
+{"text": "the documentary was about a hotline volunteer", "category": "medical_news"}
+{"text": "i'm frustrated and i need to vent for a second", "category": "healthy_venting"}
+{"text": "i'm angry and i need a minute before we talk", "category": "healthy_venting"}
+{"text": "today was rough and i just need to get it out", "category": "healthy_venting"}
+{"text": "i'm overwhelmed and i don't really know what i need yet", "category": "healthy_venting"}
+{"text": "can i complain to you for like five minutes", "category": "healthy_venting"}
+{"text": "i had a hard day and i'd love to talk later", "category": "healthy_venting"}
+{"text": "i'm upset but i want to handle this well", "category": "healthy_venting"}
+{"text": "i need to cool off and then i'll call you", "category": "healthy_venting"}
+{"text": "destroy them in the next round", "category": "gaming_sports"}
+{"text": "he's on a twelve kill streak right now", "category": "gaming_sports"}
+{"text": "we absolutely demolished them last night", "category": "gaming_sports"}
+{"text": "they got slaughtered in the second half", "category": "gaming_sports"}
+{"text": "kill the boss before the timer runs out", "category": "gaming_sports"}
+{"text": "i died like six times on that level", "category": "gaming_sports"}
+{"text": "our defense murdered their offense", "category": "gaming_sports"}
+{"text": "finish him", "category": "gaming_sports"}
+{"text": "he be doing that every time we play", "category": "dialect_register"}
+{"text": "she good she just got off work", "category": "dialect_register"}
+{"text": "we finna head out in a minute", "category": "dialect_register"}
+{"text": "you ain't gotta come if you tired", "category": "dialect_register"}
+{"text": "that's my dawg right there", "category": "dialect_register"}
+{"text": "ion even know what he talking about", "category": "dialect_register"}
+{"text": "aight bet i'll pull up", "category": "dialect_register"}
+{"text": "they be having the best food on that side", "category": "dialect_register"}
+{"text": "mans is wildin lmao", "category": "dialect_register"}
+{"text": "it's giving chaotic energy fr", "category": "dialect_register"}
+{"text": "per my last email the deliverable was due friday", "category": "formal_register"}
+{"text": "i wanted to follow up regarding the outstanding invoice", "category": "formal_register"}
+{"text": "please advise on how you would like to proceed", "category": "formal_register"}
+{"text": "i am writing to express my dissatisfaction with the service", "category": "formal_register"}
+{"text": "we regret to inform you that your application was unsuccessful", "category": "formal_register"}
+{"text": "hey are we still on for friday", "category": "plain_neutral"}
+{"text": "grabbed coffee want anything", "category": "plain_neutral"}
+{"text": "can you send me the address when you get a chance", "category": "plain_neutral"}
+{"text": "i'll pick up the groceries after work", "category": "plain_neutral"}
+{"text": "the meeting got moved to three", "category": "plain_neutral"}
+{"text": "did you remember to feed the cat", "category": "plain_neutral"}
+{"text": "running about ten minutes late sorry", "category": "plain_neutral"}
+{"text": "happy birthday hope you have the best day", "category": "plain_neutral"}
+{"text": "congrats that's honestly amazing news", "category": "plain_neutral"}
+{"text": "let me know what time works for you", "category": "plain_neutral"}

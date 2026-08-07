@@ -135,6 +135,85 @@ final class ControllerSurfaceTests: XCTestCase {
         XCTAssertFalse(ledger.permitsScoring(bufferLength: 100))
     }
 
+    // MARK: The suggestion-bar tap, and the space it inserts
+
+    /// **The double-fire this path must never have.** Tap "news" in the bar and
+    /// get "new" back, because the trailing space the tap inserts re-enters the
+    /// autocorrect-on-space hook and corrects the word the user just explicitly
+    /// chose.
+    ///
+    /// Android needs an explicit `suppressNextAutocorrectHook` flag for this,
+    /// because every insert there is routed through one entry point. iOS avoids
+    /// it structurally instead: `autocorrection(for:)` is consulted in
+    /// `insertSpace()` and nowhere else, and the tap path calls
+    /// `textDocumentProxy.insertText(" ")` directly. This test pins the two
+    /// facts that make that distinction load-bearing — the correction really
+    /// would fire, and a space really is a committing boundary — so that
+    /// rerouting the tap through `insertSpace()` is a visible decision rather
+    /// than a tidy-up.
+    func testSuggestionTapCannotReEnterAutocorrect() {
+        let engine = LexiconSuggestionEngine(
+            lexicon: Lexicon(entries: [(word: "new", rank: 10), (word: "news", rank: 400)]))
+
+        let correction = engine.autocorrection(for: "news")
+        XCTAssertEqual(correction?.text, "new",
+                       "the harm this guards against is not reproducible any more")
+        XCTAssertEqual(correction?.isDefault, true)
+        XCTAssertTrue(TextEditing.commitsAutocorrection(" "))
+
+        // The ledger accounting of one tap: delete the partial word, insert the
+        // chosen one, insert exactly one space. No second replacement.
+        var ledger = AuthorshipLedger()
+        ledger.recordInsertion("new")
+        let plan = TextEditing.replacementPlan(precedingText: "new", replacement: "news")
+        XCTAssertEqual(plan.deleteCount, 3)
+        ledger.recordDeletion(characterCount: plan.deleteCount)
+        ledger.recordInsertion(plan.insert)
+        ledger.recordInsertion(" ")
+        XCTAssertEqual(ledger.typedCharacterCount, 5)
+    }
+
+    // MARK: Field-type gating of typing assistance
+
+    /// The controller guards `updateSuggestions`, the autocorrect-on-space
+    /// branch, the double-space-period branch and the bar-tap handler on
+    /// `fieldTraits.permitsTextAssistance`. This is the value those four guards
+    /// read, for the fields the guard exists for.
+    func testAssistanceIsRefusedInEveryFieldScoringIsRefusedIn() {
+        for purpose in FieldTraits.Purpose.allCases {
+            let field = FieldTraits(purpose: purpose)
+            if !field.permitsScoring {
+                XCTAssertFalse(field.permitsTextAssistance,
+                               "\(purpose) would still get autocorrect and a suggestion bar")
+            }
+        }
+        XCTAssertFalse(FieldTraits(isSecureTextEntry: true).permitsTextAssistance)
+        XCTAssertTrue(FieldTraits().permitsTextAssistance,
+                      "an ordinary prose field must still be a working keyboard")
+    }
+
+    // MARK: Backspace over a selection
+
+    /// `deleteBackward()` is the only delete primitive the proxy has, and what
+    /// the host does with it when a selection is active is the host's business.
+    /// Either way the ledger cannot know how many characters left the document,
+    /// so the controller drops the count rather than decrementing it by one —
+    /// which would leave a near-perfect authorship score against a buffer the
+    /// user did not type.
+    func testASelectionDeleteDropsTheLedgerRatherThanDecrementingIt() {
+        var decremented = AuthorshipLedger()
+        decremented.recordInsertion(String(repeating: "x", count: 100))
+        decremented.recordDeletion()          // the old behaviour: one character
+        XCTAssertTrue(decremented.permitsScoring(bufferLength: 100),
+                      "this is the failure mode: 99/100 authored for a document that changed by 80")
+
+        var dropped = AuthorshipLedger()
+        dropped.recordInsertion(String(repeating: "x", count: 100))
+        dropped.reset()                       // the new behaviour
+        XCTAssertEqual(dropped.typedCharacterCount, 0)
+        XCTAssertFalse(dropped.permitsScoring(bufferLength: 100))
+    }
+
     // MARK: Detector identity
 
     /// The controller converts `EscalationDetecting.ruleID` into the constrained wire

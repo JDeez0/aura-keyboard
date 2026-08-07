@@ -84,6 +84,10 @@ class AuraNbModel private constructor(
     /** `scoring.calibration` — Platt-in-logit-space. (1, 0) is identity. */
     val calibrationA: Double,
     val calibrationB: Double,
+    /** `scoring.min_matched_features` — evidence floor. Texts producing fewer matched
+     *  features than this never nudge, regardless of score. 0 (the default for models that
+     *  predate the field) disables the floor. See the classifier false-positive report. */
+    val minMatchedFeatures: Int,
 ) {
     companion object {
         /** Highest `nb.SCHEMA_VERSION` this build understands. v0 files carry no version. */
@@ -230,6 +234,8 @@ class AuraNbModel private constructor(
                     ?: DEFAULT_THRESHOLD,
                 calibrationA = calibration?.get("a")?.asDouble("scoring.calibration.a") ?: 1.0,
                 calibrationB = calibration?.get("b")?.asDouble("scoring.calibration.b") ?: 0.0,
+                minMatchedFeatures = scoring?.get("min_matched_features")
+                    ?.asInt("scoring.min_matched_features") ?: 0,
             )
         }
     }
