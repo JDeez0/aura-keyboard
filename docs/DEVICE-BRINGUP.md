@@ -75,6 +75,38 @@ Export it in your shell; do not write it into the spec. Account details live in
 `notes/apple-account.md`, which points at a gitignored `apple-account.local.md`
 that is not distributed — ask, don't reconstruct.
 
+### Jasper's own machine — direct VM access, no hop through the brother's account
+
+As of 2026-08-07, Jasper's own machine has `aura-mac` configured for real (not a
+placeholder to fill in) — a dedicated keypair (`~/.ssh/aura_macvm`), generated on
+that machine and appended to the VM's `~/.ssh/authorized_keys`, with an
+`aura-mac` entry in `~/.ssh/config` pointing straight at the brother's LAN IP,
+port 2223. `ssh aura-mac` from Jasper's machine reaches the VM directly — no
+password, and no need to shell into the brother's own account first. That's
+just this doc's §1 diagram's "QEMU forwards to `0.0.0.0:2223`" point, exercised
+for real: the VM has always been a direct hop from anywhere on the LAN, the
+brother's account was only ever needed because earlier sessions didn't have a
+key yet.
+
+`idevice_id`, `pymobiledevice3` (in a venv at `~/opt/pmd3-venv`, matching the
+convention already used on the brother's Linux host), and `usbmuxd` are also
+installed on Jasper's machine now. So when the iPhone is plugged into **his own**
+machine rather than his brother's:
+
+```sh
+ssh aura-mac 'cp ~/build.sh ~/build.command && chmod +x ~/build.command && open ~/build.command'
+ssh aura-mac 'tail -f /tmp/aura-build.log'
+# once BUILD SUCCEEDED:
+ssh aura-mac 'cd /tmp/aura-device/Build/Products/Debug-iphoneos && tar cf - AuraHost.app' | tar xf -
+idevice_id -l                                    # confirm the phone is seen locally
+~/opt/pmd3-venv/bin/pymobiledevice3 apps install AuraHost.app
+```
+
+The brother's Linux host (`ldeen@10.0.0.135`, password-gated, the pty-based
+workaround documented in DEVICE-TEST-PASS.md) is still the right path on any
+*other* machine, or on any occasion the phone is plugged into the brother's
+computer instead — it's not being retired, just no longer the only way in.
+
 ### Which machine for which job
 
 | Task | Machine |
