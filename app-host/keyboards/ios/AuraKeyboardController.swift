@@ -385,6 +385,49 @@ final class AuraKeyboardController: UIInputViewController {
             case 150...400: self.log.debug("[height] frameMonitor: diverged, large")
             default: self.log.debug("[height] frameMonitor: diverged, extreme")
             }
+
+            // TEMP DIAGNOSTIC (KNOWN-12 follow-up) — this whole file has only
+            // ever measured the *model* layer's `bounds`, both here and in
+            // every earlier attempt tonight. That is immune to a live
+            // `CALayer` transform or an in-flight `CAAnimation` -- if the
+            // visual growth the founder sees is either of those, `bounds`
+            // would read as constant the entire time and nothing above would
+            // ever have caught it, regardless of what the constraint said.
+            // Three more checks, closing that gap: is our own view's height
+            // still matched by its *superview* (the host's own container --
+            // if that's what's actually growing, no amount of editing this
+            // class's constraints can ever fix it, because the growth isn't
+            // happening in anything we own); is `layer.transform` still
+            // identity; does the *presentation* layer (what's actually
+            // rendered mid-animation) agree with the model layer we've been
+            // reading this whole time.
+            if let superview = self.view.superview {
+                let superviewDiff = superview.bounds.height - self.view.bounds.height
+                switch superviewDiff {
+                case ..<(-1): self.log.debug("[height] superview: shorter than us")
+                case (-1)...1: self.log.debug("[height] superview: matches us")
+                default: self.log.debug("[height] superview: taller than us")
+                }
+            } else {
+                self.log.debug("[height] superview: none")
+            }
+
+            if CATransform3DIsIdentity(self.view.layer.transform) {
+                self.log.debug("[height] transform: identity")
+            } else {
+                self.log.debug("[height] transform: non-identity")
+            }
+
+            if let presentation = self.view.layer.presentation() {
+                let presentationDiff = presentation.bounds.height - self.view.layer.bounds.height
+                switch presentationDiff {
+                case ..<(-1): self.log.debug("[height] presentation: shorter than model")
+                case (-1)...1: self.log.debug("[height] presentation: matches model")
+                default: self.log.debug("[height] presentation: taller than model")
+                }
+            } else {
+                self.log.debug("[height] presentation: none")
+            }
         }
     }
 
