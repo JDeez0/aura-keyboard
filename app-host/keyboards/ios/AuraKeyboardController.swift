@@ -272,6 +272,19 @@ final class AuraKeyboardController: UIInputViewController {
     /// unnecessary renegotiation. `updateHeightConstraint()` still updates
     /// its `constant` when content genuinely changes (rotation, mode
     /// switch), independent of this.
+    /// TEMP DIAGNOSTIC (KNOWN-12 follow-up). Non-nil pins every requested
+    /// height to this exact literal constant, decoupled from device width,
+    /// idiom, or layout mode -- process restarts included. If the system's
+    /// remote-view height negotiation is retaining some kind of "never
+    /// shrink" floor across this extension's frequent process restarts (the
+    /// leading theory: every attempt tonight has re-derived the same target
+    /// from scratch each time, and it still grows), asking for the identical
+    /// literal number every single time, with zero computation involved,
+    /// removes every other variable at once. Growth despite this would be
+    /// close to conclusive proof the mechanism is entirely outside this
+    /// process. `nil` restores the normal computed-from-content path.
+    private static let diagnosticFixedHeight: CGFloat? = 400
+
     private func installHeightConstraint() {
         guard heightConstraint == nil else {
             heightConstraint?.isActive = true
@@ -282,7 +295,8 @@ final class AuraKeyboardController: UIInputViewController {
             view.removeConstraint(constraint)
         }
         let width = view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width
-        let target = topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width)
+        let target = Self.diagnosticFixedHeight
+            ?? (topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width))
         let constraint = view.heightAnchor.constraint(equalToConstant: target)
         constraint.priority = .required
         constraint.identifier = "aura.heightConstraint"
@@ -721,7 +735,8 @@ final class AuraKeyboardController: UIInputViewController {
         // viewDidLayoutSubviews below.
         guard let constraint = heightConstraint, keyboardView != nil, view.bounds.width > 0 else { return }
         let width = view.bounds.width
-        let target = topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width)
+        let target = Self.diagnosticFixedHeight
+            ?? (topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width))
         // TEMP DIAGNOSTIC (KNOWN-12 follow-up) — remove once the growth bug is
         // pinned down on-device. No interpolation (PG008: the keyboard log may
         // not carry runtime values, geometry included) — these are static
