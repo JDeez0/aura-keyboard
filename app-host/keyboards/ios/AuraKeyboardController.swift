@@ -209,6 +209,12 @@ final class AuraKeyboardController: UIInputViewController {
         // -- a one-way ratchet that only unwinds when the extension process
         // itself is killed. This is that fix.
         view.translatesAutoresizingMaskIntoConstraints = false
+        // TEMP DIAGNOSTIC (KNOWN-12 follow-up) — static marker, no interpolated
+        // value (PG008). `viewDidLoad` fires exactly once per controller
+        // *instance*, so a second occurrence in the same session's log is
+        // itself proof a new instance was created rather than the existing
+        // one being reused across a dismiss/reopen or keyboard-switch cycle.
+        log.debug("[height] lifecycle: viewDidLoad")
 
         view.backgroundColor = theme.keyboardBackground
 
@@ -248,11 +254,13 @@ final class AuraKeyboardController: UIInputViewController {
                 + keyboardView.preferredHeight(forWidth: screenWidth)
         )
         constraint.priority = UILayoutPriority(999)
+        constraint.identifier = "aura.heightConstraint"
         heightConstraint = constraint
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        log.debug("[height] lifecycle: viewWillAppear")
 
         // Snapshot capabilities once per appearance. The user cannot toggle
         // Full Access without leaving for Settings, which tears this down.
@@ -276,6 +284,7 @@ final class AuraKeyboardController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        log.debug("[height] lifecycle: viewDidAppear")
 
         // `needsInputModeSwitchKey` logs a warning and returns an inaccurate
         // result when read before the extension has connected to the host app
@@ -295,11 +304,13 @@ final class AuraKeyboardController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        log.debug("[height] lifecycle: viewWillDisappear")
         teardownForDismissal()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        log.debug("[height] lifecycle: viewDidDisappear")
         // Belt and braces: viewWillDisappear is not guaranteed to run if the
         // host tears the extension down abruptly, and the buffer must be gone.
         teardownForDismissal()
@@ -517,6 +528,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// for the dispatch here, only to react to it.
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
+        log.debug("[height] lifecycle: viewSafeAreaInsetsDidChange")
         updateHeightConstraint()
         view.setNeedsLayout()
     }
@@ -568,6 +580,7 @@ final class AuraKeyboardController: UIInputViewController {
 
         keyboardView.frame = CGRect(x: 0, y: top, width: width,
                                     height: max(0, view.bounds.height - top))
+        log.debug("[height] viewDidLayoutSubviews")
     }
 
     private func topBandHeight(forWidth width: CGFloat) -> CGFloat {
@@ -590,8 +603,18 @@ final class AuraKeyboardController: UIInputViewController {
         guard let constraint = heightConstraint, keyboardView != nil, view.bounds.width > 0 else { return }
         let width = view.bounds.width
         let target = topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width)
+        // TEMP DIAGNOSTIC (KNOWN-12 follow-up) — remove once the growth bug is
+        // pinned down on-device. No interpolation (PG008: the keyboard log may
+        // not carry runtime values, geometry included) — these are static
+        // markers only, so the *sequence and rate* of log lines is the signal,
+        // not their content. A tight, unbroken run of "changed" lines with no
+        // lifecycle marker between them is itself proof of a self-sustaining
+        // layout loop, without ever naming a number.
         if abs(constraint.constant - target) > 0.5 {
             constraint.constant = target
+            log.debug("[height] updateHeightConstraint: changed")
+        } else {
+            log.debug("[height] updateHeightConstraint: unchanged")
         }
     }
 
