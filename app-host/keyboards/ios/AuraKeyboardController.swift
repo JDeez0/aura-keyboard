@@ -285,7 +285,34 @@ final class AuraKeyboardController: UIInputViewController {
     /// process. `nil` restores the normal computed-from-content path.
     private static let diagnosticFixedHeight: CGFloat? = 400
 
+    /// TEMP DIAGNOSTIC (KNOWN-12 follow-up). `false` skips installing *any*
+    /// explicit height constraint on `view` at all -- not a different value,
+    /// not a different priority, none. Founder comparison test: Gboard,
+    /// installed on the same device, does not exhibit this bug (only a tiny,
+    /// well-known cosmetic sliver during the show transition) -- ruling out
+    /// "iOS itself is broken for every third-party keyboard" and pointing
+    /// back at something specific to this extension's approach. Every
+    /// attempt tonight, including the fixed-height one that ruled out the
+    /// *value* mattering, has still installed some explicit
+    /// `NSLayoutConstraint` on `view.heightAnchor`, including at `.required`
+    /// priority. If the system's negotiation treats a required competing
+    /// constraint's mere presence -- reinstalled every appearance -- as the
+    /// app repeatedly insisting on more room, rather than reading it once,
+    /// that could produce exactly this "grows and never settles" pattern
+    /// independent of what value the constraint holds. `keyboardView`'s own
+    /// `intrinsicContentSize` override is untouched either way.
+    private static let installCustomHeightConstraint = false
+
     private func installHeightConstraint() {
+        guard Self.installCustomHeightConstraint else {
+            // frameMonitor still needs a sensible baseline to compare
+            // against, even with no constraint of ours in play.
+            let width = view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width
+            lastRequestedHeight = Self.diagnosticFixedHeight
+                ?? (topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width))
+            log.debug("[height] installHeightConstraint: skipped (diagnostic)")
+            return
+        }
         guard heightConstraint == nil else {
             heightConstraint?.isActive = true
             log.debug("[height] installHeightConstraint: reused")
