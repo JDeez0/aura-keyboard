@@ -236,27 +236,44 @@ final class AuraKeyboardController: UIInputViewController {
         loadSuggestionEngine()
         loadClassifier()
 
-        // The host can sample this constraint's value before view.bounds is
-        // populated, so the constant is computed for real here rather than
-        // left at a guessed placeholder — view.bounds.width can't be trusted
-        // yet this early, but the extension is always full-width, so the
-        // screen width is already known and correct.
-        //
-        // The constraint itself is NOT activated here, on purpose: the
-        // system's own height constraint is not installed until the input
-        // view is attached, and activating this one before that produces the
-        // classic keyboard-extension constraint conflict. Activation happens
-        // in viewWillAppear, once that attachment has occurred — this only
-        // makes sure the constant is already correct at that point instead of
-        // needing a second layout pass to converge on it.
-        let screenWidth = UIScreen.main.bounds.width
-        let constraint = view.heightAnchor.constraint(
-            equalToConstant: topBandHeight(forWidth: screenWidth)
-                + keyboardView.preferredHeight(forWidth: screenWidth)
-        )
-        constraint.priority = UILayoutPriority(999)
+        // The height constraint itself is installed in `viewWillAppear` via
+        // `installHeightConstraint()`, not here — see that method's doc
+        // comment for why.
+    }
+
+    /// Apple Developer Forums thread 738465 ("Custom Keyboard Extension Keeps
+    /// Increasing In Height") documents exactly this project's KNOWN-12 bug —
+    /// a custom keyboard's height growing on repeated dismiss/reopen — and
+    /// its fix: remove any existing height-attribute constraint from `view`
+    /// and install a completely fresh `NSLayoutConstraint` on every
+    /// appearance, rather than reusing and mutating one constraint object
+    /// across the view's entire lifetime. On-device logging already proved
+    /// two other approaches (overwriting or deactivating the system's own
+    /// `"UIView-Encapsulated-Layout-Height"` constraint every layout pass)
+    /// don't work — that constraint gets recreated by the system multiple
+    /// times within a single appearance, faster than either can keep up. This
+    /// stops trying to suppress it and instead removes *every* height
+    /// constraint present (system's included, since it also carries
+    /// `.height` as its `firstAttribute`) and replaces them with a single
+    /// fresh one of ours, once per appearance rather than once per layout
+    /// pass — closer to what the forum fix actually does. Priority is
+    /// `.required`, not the `999` used previously: the forum fix's own
+    /// `NSLayoutConstraint(item:...)` initializer leaves priority unset,
+    /// which defaults to `.required` — matching that exactly rather than the
+    /// more conservative value this project guessed at without a confirmed
+    /// working reference.
+    private func installHeightConstraint() {
+        for constraint in view.constraints where constraint.firstAttribute == .height {
+            view.removeConstraint(constraint)
+        }
+        let width = view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width
+        let target = topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width)
+        let constraint = view.heightAnchor.constraint(equalToConstant: target)
+        constraint.priority = .required
         constraint.identifier = "aura.heightConstraint"
+        constraint.isActive = true
         heightConstraint = constraint
+        log.debug("[height] installHeightConstraint: installed")
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -279,7 +296,7 @@ final class AuraKeyboardController: UIInputViewController {
         resetModeFromDocument()
         rebuildLayout()
 
-        heightConstraint?.isActive = true
+        installHeightConstraint()
         updateHeightConstraint()
     }
 
@@ -617,44 +634,18 @@ final class AuraKeyboardController: UIInputViewController {
         } else {
             log.debug("[height] updateHeightConstraint: unchanged")
         }
-        syncSystemHeightConstraint()
-    }
-
-    /// UIKit adds its own height constraint to `view`, identified
-    /// `"UIView-Encapsulated-Layout-Height"`, as part of embedding an input
-    /// view controller's view into the host's keyboard container. It exists
-    /// independently of `heightConstraint` above and is not something this
-    /// class creates or otherwise controls -- on-device logging (KNOWN-12)
-    /// proved `heightConstraint`'s own `constant` never actually changes
-    /// across repeated appearances, which rules it out as the source of the
-    /// reported growth.
-    ///
-    /// A first version of this method matched the system constraint's
-    /// `constant` to our own target on every pass. Live syslog capture during
-    /// a repro proved that doesn't stick: `"already matched"` never fired --
-    /// zero times out of nine checks -- meaning something else rewrites this
-    /// constraint's value between every one of our checks, faster than we can
-    /// observe convergence. Overwriting a value that something else is
-    /// actively re-driving just loses the race. Deactivating it instead
-    /// removes it from Auto Layout's solving entirely, so nothing --
-    /// including whatever was re-driving its `constant` -- can make an
-    /// inactive constraint affect rendered height. Only needs to happen once
-    /// per instance; deactivating an already-inactive constraint is a no-op,
-    /// so the unconditional call here is fine to leave on every pass.
-    private func syncSystemHeightConstraint() {
-        var found = false
-        for constraint in view.constraints where constraint.identifier == "UIView-Encapsulated-Layout-Height" {
-            found = true
-            if constraint.isActive {
-                constraint.isActive = false
-                log.debug("[height] system constraint: deactivated")
-            } else {
-                log.debug("[height] system constraint: already inactive")
-            }
-        }
-        if !found {
-            log.debug("[height] system constraint: not found")
-        }
+        // REMOVED 2026-08-07 (KNOWN-12): this used to also reach into `view`'s
+        // constraint list and either overwrite or deactivate UIKit's own
+        // `"UIView-Encapsulated-Layout-Height"` constraint. Live logging
+        // showed that constraint being found and re-neutralized five-plus
+        // times within 150ms of a single appearance -- proof iOS itself keeps
+        // recreating/reactivating it, almost certainly as part of its own
+        // legitimate height-lock during the show/hide transition animation.
+        // Fighting a mechanism that keeps rebuilding itself can't win, and
+        // may have been actively destabilizing that transition rather than
+        // fixing anything -- removed. See `installHeightConstraint()` above
+        // for the new approach: stop trying to suppress the system's
+        // constraint and instead make ours unconditionally win.
     }
 
     /// No-op when neither the mode nor the field context changed — which is the
