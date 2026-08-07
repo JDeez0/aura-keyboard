@@ -253,27 +253,31 @@ final class AuraKeyboardController: UIInputViewController {
     }
 
     /// Apple Developer Forums thread 738465 ("Custom Keyboard Extension Keeps
-    /// Increasing In Height") documents exactly this project's KNOWN-12 bug —
-    /// a custom keyboard's height growing on repeated dismiss/reopen — and
-    /// its fix: remove any existing height-attribute constraint from `view`
-    /// and install a completely fresh `NSLayoutConstraint` on every
-    /// appearance, rather than reusing and mutating one constraint object
-    /// across the view's entire lifetime. On-device logging already proved
-    /// two other approaches (overwriting or deactivating the system's own
-    /// `"UIView-Encapsulated-Layout-Height"` constraint every layout pass)
-    /// don't work — that constraint gets recreated by the system multiple
-    /// times within a single appearance, faster than either can keep up. This
-    /// stops trying to suppress it and instead removes *every* height
-    /// constraint present (system's included, since it also carries
-    /// `.height` as its `firstAttribute`) and replaces them with a single
-    /// fresh one of ours, once per appearance rather than once per layout
-    /// pass — closer to what the forum fix actually does. Priority is
-    /// `.required`, not the `999` used previously: the forum fix's own
-    /// `NSLayoutConstraint(item:...)` initializer leaves priority unset,
-    /// which defaults to `.required` — matching that exactly rather than the
-    /// more conservative value this project guessed at without a confirmed
-    /// working reference.
+    /// Increasing In Height") documents exactly this project's KNOWN-12 bug,
+    /// with a fix this project tried first: remove any existing height
+    /// constraint and install a completely fresh one on every appearance.
+    /// That, plus `.required` priority, still didn't fix it on-device — and
+    /// on-device logging (superview / layer.transform / presentation layer,
+    /// all checked, all clean) ruled out a transform or an in-flight
+    /// animation as the visible cause too. Every attempt so far has shared
+    /// one thing: touching or recreating this constraint on *every single
+    /// appearance*. Custom keyboards render through a system-owned remote
+    /// view, not a normal in-process one — the actual on-screen size is
+    /// negotiated with a process this extension doesn't own and can't
+    /// inspect, and repeatedly re-triggering that negotiation is itself a
+    /// plausible source of instability distinct from getting the negotiated
+    /// value wrong. This version creates the constraint exactly once, the
+    /// first time `heightConstraint` is nil, and every later call just
+    /// reactivates the *same* object -- no removal, no new instance, no
+    /// unnecessary renegotiation. `updateHeightConstraint()` still updates
+    /// its `constant` when content genuinely changes (rotation, mode
+    /// switch), independent of this.
     private func installHeightConstraint() {
+        guard heightConstraint == nil else {
+            heightConstraint?.isActive = true
+            log.debug("[height] installHeightConstraint: reused")
+            return
+        }
         for constraint in view.constraints where constraint.firstAttribute == .height {
             view.removeConstraint(constraint)
         }
