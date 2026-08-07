@@ -211,3 +211,49 @@ device settles it: build the keyboard, turn Full Access OFF, log `documentContex
 
 Consequence if reads work: Full Access becomes a **policy** consent gate rather than a technical
 requirement, and the copy, the onboarding order and the offline-keyboard spec all change.
+
+---
+
+## KNOWN-8 — Keyboard height-constraint activation timing changed; unverified on device 🟠
+
+`AuraKeyboardController.viewDidLoad` (commit a8c6125, 2026-08-06) now computes the height
+constraint's real value up front instead of starting from a hardcoded 260pt placeholder — the
+constant is `topBandHeight(forWidth:) + keyboardView.preferredHeight(forWidth:)`, using
+`UIScreen.main.bounds.width` since `view.bounds` isn't populated yet. Activation is deliberately
+still deferred to `viewWillAppear`, exactly as the method's own prior comment required, to avoid
+what it called "the classic keyboard-extension constraint conflict."
+
+One consequence of computing the value this early: `preferredHeight(forWidth:)` calls
+`isLandscape(width:)`, which for `.phone` idiom reads `traitCollection.verticalSizeClass`
+(`KeyboardView.swift`) — now read from `viewDidLoad`, earlier in the lifecycle than this codebase
+has ever read it before. If that trait isn't fully resolved that early, the very first computed
+height could be briefly wrong on some device/orientation combination (most plausibly landscape
+iPhone or iPad Slide Over). `updateHeightConstraint()` still runs immediately after in
+`viewWillAppear` using the real `view.bounds.width`, so this should self-correct before the
+constraint is even activated — but "should" is a hypothesis (KNOWN-1a: neither file has ever been
+compiled here). Tracked as #195; resolve by rotating to landscape on a physical device on first
+cold appearance and watching Xcode's console for Auto Layout constraint-breakage warnings.
+
+---
+
+## KNOWN-9 — Autocorrect revert-on-backspace assumes UIKit callback ordering this file cannot verify 🟠
+
+`AuraKeyboardController` (commit db2b72b, 2026-08-06) now reverts a silent autocorrection in one
+backspace instead of requiring a manual delete-and-retype: `insertSpace()` records the
+`(literal, corrected)` pair in `pendingRevertibleCorrection`, and the very next `didActivate` call
+consumes it — if that call is a single non-repeat backspace, `revertCorrection` undoes the whole
+word instead of just the triggering space.
+
+The revert math (`TextEditing.revertPlan`) is genuinely tested and passing on Linux. The UIKit call
+sequence around it is not: `pendingRevertibleCorrection` is deliberately NOT cleared from
+`selectionDidChange`, because this file has no verified picture of whether `insertText`'s own
+selection-change side effects fire before or after the flag would be read, and clearing it there
+risks wiping the flag before the user ever gets a chance to use it. The accepted gap this leaves —
+an external cursor move (tapping elsewhere in the text) between the correction and the backspace
+still reverts, based on stale word info — is believed rare and recoverable (one more backspace fixes
+it), not silent or destructive, but that is reasoning from reading the code, not from running it.
+
+Resolution: on a physical device, type a word that autocorrects, backspace immediately — confirm one
+tap reverts to the literal. Then deliberately test the accepted-gap case (tap elsewhere after a
+correction, then backspace) to confirm the failure mode really is "reverts based on stale info," not
+something worse. Tracked as #193.
