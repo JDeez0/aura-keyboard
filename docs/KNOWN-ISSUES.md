@@ -392,10 +392,85 @@ appearance's transition left it at. Detection is logged too (`"system constraint
 constraint exists at all on this iOS version and whether it was ever out of sync — confirming or
 refuting the theory from the same kind of real data, rather than another round of static reasoning.
 
-**Not yet re-verified on device.** Passes the Linux gate (`swift-parse-check`, full `swift test`,
-privacy guard). Next pass needs: the gap gone on first appearance and staying gone across repeated
-dismiss/reopen cycles, keys responding normally again, and the `[height]` log lines read to confirm
-which branch `syncSystemHeightConstraint` actually took.
+**Second attempted fix (2026-08-06, insufficient — still open):** `syncSystemHeightConstraint` shipped
+and was tested on-device with a second live `pymobiledevice3 syslog live` capture. Founder report:
+still broken, same symptom — first appearance already too high, grows further on every dismiss/reopen
+or keyboard-switch-and-back. (The unresponsive-keys regression from the first attempt was *not*
+mentioned this time, consistent with it having been specific to the reverted
+`translatesAutoresizingMaskIntoConstraints` change rather than anything in this fix — not confirmed
+either way, ask on the next pass.)
+
+The second capture, counted exactly:
+
+| marker | count |
+|---|---|
+| fresh `viewDidLoad` (new controller instances) | 3, in a ~10 second window |
+| our own `heightConstraint` — `changed` | 0 |
+| our own `heightConstraint` — `unchanged` | 15 / 15 |
+| system constraint — `not found` | 6 (twice per instance, before the system installs it) |
+| system constraint — `corrected` | 9 |
+| system constraint — `already matched` | **0** |
+
+That last row is the important one. `syncSystemHeightConstraint` runs on *every* layout pass and
+found the system's constraint already agreeing with our target **zero times out of nine** — every
+single check found it different and had to re-correct it, immediately after having just corrected it
+moments (milliseconds) earlier. If our correction were sticking, the very next check should read
+"already matched" — our own computed `target` is provably stable (`heightConstraint` is 100%
+`unchanged` throughout), so re-applying the identical value to the system constraint should be a
+no-op on the second check onward. It never is. **Something else is actively rewriting that same
+system constraint's `constant` between our checks, undoing the correction every time** — this fix
+does not lose track of the target, it loses a continuous fight over who last wrote to the constraint.
+Whatever the visual "growing" the founder sees actually is, it is consistent with two things
+repeatedly overwriting the same property in opposite directions within the same handful of
+milliseconds.
+
+**Also worth noting, not yet investigated:** 3 fresh `viewDidLoad` calls (3 distinct controller
+*instances*) inside one ~10-second manual test is a lot — each `viewDidLoad` is a brand-new
+`AuraKeyboardController`, a brand-new `view`, and a brand-new `heightConstraint`, not the same
+instance being reused across appearances the way a normal keyboard-extension session behaves. Whether
+this rate is itself expected (the founder genuinely tapped in/out or switched keyboards that many
+times while testing) or is a symptom in its own right (something forcing the extension to reload
+far more often than user action alone would) has not been distinguished. Next pass: have the tester
+narrate each action out loud with a timestamp, or count actions deliberately, and compare against the
+`viewDidLoad` count in the log.
+
+**Status: still open, not fixed.** Tonight's two attempts (`translatesAutoresizingMaskIntoConstraints`,
+now reverted; `syncSystemHeightConstraint`, still in the tree but confirmed insufficient) are both
+documented here rather than silently discarded, per this project's own standing rule about wrong turns
+being logged, not hidden. `syncSystemHeightConstraint` is left in place — it is not harmful (every
+symptom reported tonight, including the keys-unresponsive regression, predates it or is attributable
+to the other change) and the diagnostic logging around it is genuinely useful groundwork, not dead
+weight, for whoever picks this up next.
+
+**Hypotheses for tomorrow, ranked by how well tonight's evidence supports them:**
+
+1. **Something external is actively re-animating or re-solving the system's height constraint on a
+   timer/display-link, independent of our layout passes**, and our one-shot `.constant =` write loses
+   the race almost immediately. Best diagnosis: a *live* Xcode debugger session (View Debugger /
+   `Debug View Hierarchy`, or an LLDB breakpoint inside `syncSystemHeightConstraint`) attached to the
+   running process on the device — this shows the constraint's value changing in real time, frame by
+   frame, and who else is touching it, which a syslog string ever can't. This needs Xcode's GUI, i.e.
+   the Mac VM's own screen, not just SSH.
+2. **The fix needs to *deactivate* the system constraint (`isActive = false`) once found, rather than
+   repeatedly overwrite its `.constant`.** A deactivated constraint is removed from Auto Layout's
+   solving entirely — nothing, including an external animation, can make an inactive constraint affect
+   layout. This is a small, concrete next code change and probably the highest-value thing to try
+   first tomorrow, precisely because tonight's data shows overwriting doesn't stick.
+3. **The `viewDidLoad` churn (3 instances in 10 seconds) may itself be contributing or be a distinct,
+   related bug** — not yet isolated from ordinary user action. Needs a timestamped, narrated repro.
+4. **This may be a known, previously-reported issue at this specific Xcode 16.2 / iOS 18.2 SDK
+   pairing.** Nobody has actually searched for it — every hypothesis so far came from first-principles
+   reasoning about Auto Layout and `UIInputViewController`, not from checking whether this exact
+   failure mode (custom keyboard extension height grows across dismiss/reopen, `UIView-Encapsulated-
+   Layout-Height` fighting an app-set constraint) is already documented somewhere. Worth a real
+   research pass before the next code change, not after.
+
+**Tomorrow's plan (per the founder, 2026-08-06 night):** phone plugs into his own machine instead of
+his brother's; `ssh aura-mac` from there reaches the Mac VM directly (§ DEVICE-BRINGUP.md, "Jasper's
+own machine — direct VM access"); `idevice_id` / `usbmuxd` / `pymobiledevice3` are already installed
+there. That gives a live Xcode GUI session (via the VM) with the device attached to a machine that's
+also directly reachable — the missing piece tonight (SSH + syslog scraping only, no interactive
+debugger) is available from the start.
 
 ---
 
