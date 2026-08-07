@@ -370,10 +370,20 @@ final class AuraKeyboardController: UIInputViewController {
         frameMonitorTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             guard let self else { return }
             let diff = self.view.bounds.height - self.lastRequestedHeight
-            if abs(diff) > 1.0 {
-                self.log.debug("[height] frameMonitor: diverged")
-            } else {
-                self.log.debug("[height] frameMonitor: matches")
+            // TEMP DIAGNOSTIC (KNOWN-12 follow-up) — magnitude buckets, not
+            // the value itself (PG008 still applies): a plain yes/no
+            // divergence flag can't distinguish "jumped once, holding at a
+            // wrong-but-stable height" from "still climbing tick over tick".
+            // Which bucket fires *changing* across consecutive ticks answers
+            // that without ever naming a number.
+            switch diff {
+            case ..<(-150): self.log.debug("[height] frameMonitor: far shorter than requested")
+            case ..<(-1): self.log.debug("[height] frameMonitor: shorter than requested")
+            case (-1)...1: self.log.debug("[height] frameMonitor: matches")
+            case 1...50: self.log.debug("[height] frameMonitor: diverged, small")
+            case 50...150: self.log.debug("[height] frameMonitor: diverged, medium")
+            case 150...400: self.log.debug("[height] frameMonitor: diverged, large")
+            default: self.log.debug("[height] frameMonitor: diverged, extreme")
             }
         }
     }
