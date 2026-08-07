@@ -191,6 +191,17 @@ final class AuraKeyboardController: UIInputViewController {
     private var suggestionBar: SuggestionBarView!
     private var reflectCard: ReflectCardView?
     private var heightConstraint: NSLayoutConstraint?
+    /// TEMP DIAGNOSTIC (KNOWN-12 follow-up). Every lifecycle hook and layout
+    /// pass in this file has now logged "our own math never changes" across
+    /// four separate on-device tests, yet the founder still sees the height
+    /// grow -- meaning whatever's growing it may not run through any of this
+    /// class's own callbacks at all. `frameMonitorTimer` polls the live
+    /// rendered frame independently of Auto Layout callbacks, to see whether
+    /// (and exactly when) it diverges from what we last asked for, closing
+    /// that blind spot instead of continuing to only look where we already
+    /// know the answer is "nothing changed."
+    private var frameMonitorTimer: Timer?
+    private var lastRequestedHeight: CGFloat = 0
 
     // MARK: - Lifecycle
 
@@ -273,6 +284,7 @@ final class AuraKeyboardController: UIInputViewController {
         constraint.identifier = "aura.heightConstraint"
         constraint.isActive = true
         heightConstraint = constraint
+        lastRequestedHeight = target
         log.debug("[height] installHeightConstraint: installed")
     }
 
@@ -318,6 +330,7 @@ final class AuraKeyboardController: UIInputViewController {
         requestLexiconFromSystem()
         feedback?.prepare()
         startSampling()
+        startFrameMonitor()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -337,13 +350,44 @@ final class AuraKeyboardController: UIInputViewController {
     deinit {
         sampleTimer?.invalidate()
         sampleTimer = nil
+        frameMonitorTimer?.invalidate()
+        frameMonitorTimer = nil
         buffer.clear()
+    }
+
+    /// TEMP DIAGNOSTIC (KNOWN-12 follow-up). Polls `view.bounds.height`
+    /// against `lastRequestedHeight` on a plain timer, independent of any
+    /// Auto Layout callback -- every callback in this file has logged "our
+    /// own math never changes" across four separate on-device tests, so
+    /// whatever grows the keyboard may not run through any of them. If this
+    /// fires "diverged" it proves the growth happens outside anything this
+    /// class's own layout code touches; if it never fires, the growth is
+    /// provably tied to a callback we're already logging, and the divergence
+    /// must be in front-end rendering (e.g. a CALayer-level transform) rather
+    /// than the view's actual `bounds`.
+    private func startFrameMonitor() {
+        frameMonitorTimer?.invalidate()
+        frameMonitorTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let diff = self.view.bounds.height - self.lastRequestedHeight
+            if abs(diff) > 1.0 {
+                self.log.debug("[height] frameMonitor: diverged")
+            } else {
+                self.log.debug("[height] frameMonitor: matches")
+            }
+        }
+    }
+
+    private func stopFrameMonitor() {
+        frameMonitorTimer?.invalidate()
+        frameMonitorTimer = nil
     }
 
     /// Everything that must be true the instant the keyboard leaves the screen.
     private func teardownForDismissal() {
         sampleTimer?.invalidate()
         sampleTimer = nil
+        stopFrameMonitor()
 
         // Synchronous, by design — see TextRingBuffer.clear().
         buffer.clear()
@@ -628,6 +672,7 @@ final class AuraKeyboardController: UIInputViewController {
         // not their content. A tight, unbroken run of "changed" lines with no
         // lifecycle marker between them is itself proof of a self-sustaining
         // layout loop, without ever naming a number.
+        lastRequestedHeight = target
         if abs(constraint.constant - target) > 0.5 {
             constraint.constant = target
             log.debug("[height] updateHeightConstraint: changed")
