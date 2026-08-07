@@ -94,6 +94,14 @@ Everything is built in **Swift 5 language mode**. See §5.
 
 ## 3. What needs a Mac
 
+**Since 2026-08-06, "needs a Mac" no longer means "zero verification here."**
+`scripts/swift_parse_check.sh` runs `swiftc -parse` — syntax only, no import
+resolution, so it succeeds on a file that `import UIKit` even without UIKit
+installed — over every `.swift` file in the repo, this section's table
+included. It catches a broken brace or malformed syntax; it does not catch a
+type error, a missing API, or anything semantic, and it is not a substitute
+for anything below. It is wired into `scripts/check.sh` as `swift parse`.
+
 ### 3a. Genuinely Apple-only — will never build on Linux
 
 UIKit / SwiftUI / FamilyControls / ManagedSettings / DeviceActivity / UserNotifications.

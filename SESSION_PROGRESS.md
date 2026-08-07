@@ -17,6 +17,24 @@ A dated record of **decisions, gates and material changes**. Newest first.
 
 ---
 
+## 2026-08-06 — iOS build/sign/install pipeline merged; verified on a physical iPhone
+
+**Change:** the device-bringup branch (`Aura.xcodeproj` generation on Linux, VM-side signing, Linux-
+side install via `pymobiledevice3`, a real Android IME) merged to `main` after sitting unreconciled
+for four days. `docs/DEVICE-BRINGUP.md` now records the machine topology and the actual failure
+modes encountered getting there (SSH-session code-signing trap, tar-vs-rsync symlink/permission
+loss, UDID provisioning).
+**Why:** reconciling it also surfaced two real bugs from the same investigation: a per-field privacy
+gap (state persisted across a focus change within one keyboard appearance — a password field could
+inherit a prior field's scoring/autocorrect permission) and a layout bug the founder found on a live
+device (the keyboard reserving the home-indicator gap twice, producing a large dead zone above the
+system dock row).
+**Impact:** `docs/DEVICE-BRINGUP.md` §5's status table is the honest record of what's verified where.
+Keyboard extension *behaviour* on-device is still not systematically measured — the next device pass
+is for exactly that.
+**Evidence:** commits `75ea39c` (merge), `926af55` (home-indicator fix), `c5e0b9b` (key visual
+convergence). `docs/KNOWN-ISSUES.md` KNOWN-10, KNOWN-11.
+
 ## 2026-07-26 — Planning consolidated to one plan of record
 
 **Change:** Three competing build plans and three Phase-1 task lists collapsed into one of each. Twelve superseded documents moved to `planning/archive/` unchanged, each with a superseded header. New: `planning/README.md` (index), `09-dependency-risk-matrix.md`, `10-phase-gates.md`, `11-beta-recruitment.md`, `12-onboarding-question-set.md`. `04-risk-register.md` rewritten and renumbered. Root `README.md` and `docs/DEVELOPMENT.md` rewritten.

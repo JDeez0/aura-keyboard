@@ -20,13 +20,18 @@ run "docs references"    python3 scripts/check_docs_links.py
 if ( . scripts/swift_env.sh ) >/dev/null 2>&1; then
   run "swift build"      bash scripts/swift_build.sh
   run "swift test"       bash scripts/swift_test.sh
+  run "swift parse"      bash scripts/swift_parse_check.sh
 else
   skip "swift build" "no Swift toolchain — run scripts/swift_bootstrap.sh"
   skip "swift test"  "no Swift toolchain — run scripts/swift_bootstrap.sh"
+  skip "swift parse" "no Swift toolchain — run scripts/swift_bootstrap.sh"
 fi
 
 printf '\n%sLinux checks complete.%s\n' "$C_BOLD" "$C_OFF"
-note "Not covered here: the UIKit/SwiftUI/FamilyControls half of the Swift tree,"
+note "\"swift parse\" is syntax-only (no import resolution) — it catches a"
+note "broken brace, not a type error, and is the one signal this repo has at"
+note "all for the UIKit/SwiftUI half before a Mac builds it for real."
+note "Not covered here: semantic UIKit/SwiftUI/FamilyControls correctness,"
 note "XCTest on a simulator, SwiftLint, and every on-device measurement."
 note "See 'make mac-check' for the full list."
 summary
