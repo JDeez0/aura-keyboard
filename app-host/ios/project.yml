@@ -207,6 +207,7 @@ targets:
     scheme:
       testTargets:
         - AuraHostTests
+        - AuraHostUITests
       gatherCoverageData: true
       coverageTargets:
         - AuraHost
@@ -229,6 +230,24 @@ targets:
         embed: false
       - target: AuraSafetyKit
         embed: false
+
+  # KNOWN-12 (docs/KNOWN-ISSUES.md): unattended, scriptable exercising of the
+  # keyboard extension -- repeatedly opening/dismissing it via a real
+  # `XCUIApplication`-driven text field -- so the growing-container
+  # investigation can keep running (and generating fresh syslog captures)
+  # without a human physically tapping the phone for every cycle. Driven via
+  # `pymobiledevice3 developer dvt xcuitest`, not launched from Xcode's GUI.
+  AuraHostUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: app-host/ios/AuraHostUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura.AuraHostUITests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: AuraHost
 
   # =====================================================================================
   # Keyboard extension

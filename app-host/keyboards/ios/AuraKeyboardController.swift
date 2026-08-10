@@ -141,6 +141,282 @@ final class AuraKeyboardController: UIInputViewController {
     /// wrong field.
     private var documentIdentifier: UUID?
 
+    /// 2026-08-07: `UITextDocumentProxy.documentIdentifier` is declared as a
+    /// non-optional `UUID` in Swift's UIKit overlay, but the underlying
+    /// Objective-C `NSUUID` can genuinely be nil — confirmed the hard way, via
+    /// 24 real on-device crash reports (`EXC_BREAKPOINT` /
+    /// `UUID._unconditionallyBridgeFromObjectiveC`) pulled from the device,
+    /// spanning 2026-08-02 through the day this was found, both from
+    /// `viewWillAppear`'s read and from `syncFieldIdentity()`'s. This is the
+    /// same class of Swift/Objective-C bridging defect that has previously hit
+    /// `UUID` itself (a different call site), `IndexPath`, and `Data`
+    /// elsewhere — Apple's own historical fix for `Data` was to make the
+    /// bridge function itself nil-tolerant, not to add caller-side guards,
+    /// i.e. this is a framework-level defect, not misuse on our part. Reading
+    /// through Key-Value Coding routes through the *conditional* bridge path
+    /// instead of the compiler-synthesized unconditional one, which returns
+    /// nil instead of trapping — this is reasoned from how Swift's bridging
+    /// codegen works, not a documented Apple-sanctioned fix (none exists
+    /// publicly for this exact property), so treat it as the best available
+    /// mitigation for a framework bug, not a guarantee.
+    ///
+    /// This crash is very plausibly a major, previously-undiscovered
+    /// contributor to KNOWN-12 (docs/KNOWN-ISSUES.md): every crash forces the
+    /// extension to restart mid-appearance, before whatever height negotiation
+    /// was in flight ever gets the chance to settle — and it fires on
+    /// `viewWillAppear` (every appearance) and `textDidChange` (every
+    /// keystroke), squarely inside the exact critical early window the whole
+    /// investigation has been focused on.
+    private func safeDocumentIdentifier() -> UUID? {
+        (textDocumentProxy as? NSObject)?.value(forKey: "documentIdentifier") as? UUID
+    }
+
+    /// TEMP DIAGNOSTIC (KNOWN-12, 2026-08-07/08 overnight). Pure introspection,
+    /// deliberately never invokes anything. `NSISEngine` is Foundation's
+    /// private constraint-solving engine; a reverse-engineered header
+    /// (github.com/nst/iOS-Runtime-Headers) documents undocumented
+    /// trace-to-file selectors (`enableEngineTrace`,
+    /// `setEnableEngineTrace:`, `setTraceFileSuffix:`) that, if they exist on
+    /// this iOS build, could give a ground-truth log of every constraint edit
+    /// the system makes to the keyboard's height -- exactly the visibility
+    /// this investigation has been missing all night (LLDB attach is blocked,
+    /// see KNOWN-ISSUES.md). Deliberately NOT calling these tonight: they are
+    /// undocumented private selectors with guessed argument types, `perform`-
+    /// based dispatch on a wrong signature can hard-crash in ways Swift's
+    /// error handling can't catch, and the user is asleep and unable to help
+    /// recover the device. This only answers "do the class and selectors
+    /// exist on this build" -- `responds(to:)`/`NSClassFromString` can't
+    /// crash -- so tomorrow's real attempt starts from fact instead of a
+    /// guess from a 2017-era reverse-engineered header.
+    private func logNSISEngineTraceAvailability() {
+        guard let engineClass = NSClassFromString("NSISEngine") as? NSObject.Type else {
+            log.debug("[nsisengine] class: not found")
+            return
+        }
+        log.debug("[nsisengine] class: found")
+
+        let engineInstanceResponds = engineClass.instancesRespond(to: NSSelectorFromString("enableEngineTrace"))
+        switch engineInstanceResponds {
+        case true: log.debug("[nsisengine] instance selector enableEngineTrace: found")
+        case false: log.debug("[nsisengine] instance selector enableEngineTrace: not found")
+        }
+
+        let setterResponds = engineClass.instancesRespond(to: NSSelectorFromString("setEnableEngineTrace:"))
+        switch setterResponds {
+        case true: log.debug("[nsisengine] instance selector setEnableEngineTrace:: found")
+        case false: log.debug("[nsisengine] instance selector setEnableEngineTrace:: not found")
+        }
+
+        let suffixSetterResponds = engineClass.instancesRespond(to: NSSelectorFromString("setTraceFileSuffix:"))
+        switch suffixSetterResponds {
+        case true: log.debug("[nsisengine] instance selector setTraceFileSuffix:: found")
+        case false: log.debug("[nsisengine] instance selector setTraceFileSuffix:: not found")
+        }
+
+        let suffixGetterResponds = engineClass.instancesRespond(to: NSSelectorFromString("traceFileSuffix"))
+        switch suffixGetterResponds {
+        case true: log.debug("[nsisengine] instance selector traceFileSuffix: found")
+        case false: log.debug("[nsisengine] instance selector traceFileSuffix: not found")
+        }
+
+        // Whether the shared/singleton accessor exists at all, since every
+        // reverse-engineered call pattern seen goes through
+        // `NSISEngine.sharedEngine` or a per-view engine rather than `alloc]
+        // init]`. A class-side responder check, still non-invoking.
+        let sharedEngineResponds = engineClass.responds(to: NSSelectorFromString("sharedEngine"))
+        switch sharedEngineResponds {
+        case true: log.debug("[nsisengine] class selector sharedEngine: found")
+        case false: log.debug("[nsisengine] class selector sharedEngine: not found")
+        }
+    }
+
+    /// 2026-08-09 (KNOWN-12) — read-only, no behavior change. Called from
+    /// every early lifecycle point to find out precisely when `view.superview`
+    /// first becomes non-nil, before attempting `translatesAutoresizingMaskIntoConstraints
+    /// = false` on the root `view` itself: pinning `view` to a superview that
+    /// doesn't exist yet (or reasoning about timing incorrectly) is very
+    /// plausibly what made the 2026-08-06 attempt at exactly this break touch
+    /// input, since that attempt removed the autoresizing mask without adding
+    /// any replacement leading/trailing/top constraints at all. `view.superview`
+    /// is already read constantly, every 100ms, by `frameMonitor`'s timer with
+    /// no observed ill effect — unlike `self.inputView` (a different, far less-
+    /// touched property whose read-only access alone measurably worsened
+    /// KNOWN-12) — so this specific read carries a well-established, much lower
+    /// risk profile within this codebase already.
+    private func logSuperviewTiming(at point: String) {
+        let hasSuperview = view.superview != nil
+        switch (point, hasSuperview) {
+        case ("viewDidLoad", true): log.debug("[height] superview timing: present at viewDidLoad")
+        case ("viewDidLoad", false): log.debug("[height] superview timing: absent at viewDidLoad")
+        case ("viewWillAppear", true): log.debug("[height] superview timing: present at viewWillAppear")
+        case ("viewWillAppear", false): log.debug("[height] superview timing: absent at viewWillAppear")
+        case ("viewWillLayoutSubviews", true): log.debug("[height] superview timing: present at viewWillLayoutSubviews")
+        case ("viewWillLayoutSubviews", false): log.debug("[height] superview timing: absent at viewWillLayoutSubviews")
+        case ("viewDidLayoutSubviews", true): log.debug("[height] superview timing: present at viewDidLayoutSubviews")
+        case ("viewDidLayoutSubviews", false): log.debug("[height] superview timing: absent at viewDidLayoutSubviews")
+        default: log.debug("[height] superview timing: unknown point")
+        }
+    }
+
+    /// 2026-08-09 (KNOWN-12): read-only diagnostic, added after a live syslog
+    /// capture through an actual lockup repro caught UIKitCore logging the
+    /// same `_UIHostedWindow`/`_UIViewServiceViewControllerOperator` object
+    /// addresses across every reopen in the burst — the hosting window is
+    /// never recreated, only a lightweight per-appearance session wrapper is.
+    /// Everything this file has measured about the growth so far
+    /// (`frameMonitor`, `superview: taller`) is this process's own inference
+    /// from `view.bounds`/`superview.bounds` — never Apple's own authoritative
+    /// value for what it thinks this window's frame actually is.
+    ///
+    /// 2026-08-09 (KNOWN-12): closes a real gap found on adversarial review of
+    /// this file's own "the same window persists across reopens" conclusion.
+    /// That conclusion was based on a printed hex address (`_UIHostedWindow:
+    /// 0x105908000`) appearing identically across four log lines in one
+    /// capture — real evidence, but not airtight: a memory allocator can hand
+    /// the exact same freed address back to a genuinely *new* object, and a
+    /// printed pointer alone cannot distinguish "the same object, still
+    /// alive" from "a coincidentally identical address, different object."
+    /// A `weak` Swift reference does not have this problem — ARC is
+    /// guaranteed to zero a weak reference the instant its referent actually
+    /// deallocates, *before* that memory can be reused for anything else, so
+    /// comparing a weak reference held across appearances against the
+    /// current window is dangling-pointer-proof in a way a printed address
+    /// can never be. `static`, not instance-level, for the same
+    /// instance-churn reason as every other cross-appearance marker in this
+    /// file — an instance property would read as "no previous reference"
+    /// almost every appearance regardless of what the window itself did.
+    ///
+    /// 2026-08-09, corrected same day: originally read `view.superview`, on
+    /// the (wrong) assumption that the `_UIHostedWindow` sits exactly one
+    /// level up. The very next on-device repro caught this directly —
+    /// `view.superview`'s class logged as "other, not _UIHostedWindow" on
+    /// all three appearances, and its own weak-reference check showed it
+    /// genuinely being deallocated between appearances (a real, different,
+    /// per-appearance wrapper view — not the persistent window this
+    /// diagnostic exists to track). `view.window`, not `view.superview`, is
+    /// what this file's own older `frameMonitorTimer` hypothesis checks
+    /// already correctly use for this exact purpose ("matches own window
+    /// height") — UIKit resolves `.window` by walking up however many
+    /// superviews it takes to reach the real containing `UIWindow`, rather
+    /// than assuming a fixed hierarchy depth the way reading `.superview`
+    /// directly does. Should have reused that existing, already-correct
+    /// pattern the first time; didn't. Fixed now.
+    private static weak var previousAppearanceHostedWindow: AnyObject?
+    private static var hasEverRecordedAnAppearance = false
+
+    private func logHostedWindowIdentityAcrossAppearances() {
+        guard let hostedWindow = view.window else {
+            log.debug("[height] hostedWindow identity: no window yet")
+            return
+        }
+        if !Self.hasEverRecordedAnAppearance {
+            log.debug("[height] hostedWindow identity vs previous appearance: first appearance ever, no baseline")
+        } else if let previous = Self.previousAppearanceHostedWindow {
+            if hostedWindow === previous {
+                log.debug("[height] hostedWindow identity vs previous appearance: same object, weak ref survived")
+            } else {
+                log.debug("[height] hostedWindow identity vs previous appearance: different object, both alive")
+            }
+        } else {
+            log.debug("[height] hostedWindow identity vs previous appearance: previous object was deallocated")
+        }
+        Self.previousAppearanceHostedWindow = hostedWindow
+        Self.hasEverRecordedAnAppearance = true
+    }
+
+    /// 2026-08-09 (KNOWN-12): the second half of the same adversarial review
+    /// — `logHostingHandleFrame()` below assumes `view.window` is a
+    /// `_UIHostedWindow` instance. Cheap to check directly and worth knowing
+    /// for certain, since a wrong assumption here would make every
+    /// `hostingHandle`/`rootLayerFrame` reading silently meaningless (falling
+    /// into `logHostingHandleFrame`'s own "does not respond" branches) without
+    /// this making it visible *why* — exactly the failure mode the
+    /// `view.superview`-based version of this same check actually caught on
+    /// the very next repro (see `logHostedWindowIdentityAcrossAppearances`'s
+    /// doc comment for the correction).
+    private func logHostedWindowClassName() {
+        guard let hostedWindow = view.window else {
+            log.debug("[height] hostedWindow class: no window yet")
+            return
+        }
+        let className = NSStringFromClass(type(of: hostedWindow))
+        switch className {
+        case "_UIHostedWindow": log.debug("[height] hostedWindow class: _UIHostedWindow (expected)")
+        case "UIWindow": log.debug("[height] hostedWindow class: plain UIWindow")
+        default: log.debug("[height] hostedWindow class: other, not _UIHostedWindow")
+        }
+    }
+
+    /// `_UIHostedWindow.hostingHandle` and `_UIHostedWindowHostingHandle
+    /// .rootLayerFrame` are real, declared properties — confirmed via a real
+    /// reverse-engineered header (`qingralf/iOS26-Runtime-Headers`,
+    /// `_UIHostedWindow.h` / `_UIHostedWindowHostingHandle.h`, generated by
+    /// RuntimeBrowser against this exact iOS version), not guessed selector
+    /// names — so this reads through their real accessor methods rather than
+    /// risking `valueForUndefinedKey:`. `responds(to:)` is checked at every
+    /// step before any `value(forKey:)` call regardless, matching this
+    /// file's established caution for private-API introspection (see
+    /// `logNSISEngineTraceAvailability`) — so a wrong assumption about the
+    /// object's actual class fails safely into a logged "does not respond"
+    /// branch rather than crashing. Reads `view.window`, not
+    /// `view.superview` — see `logHostedWindowIdentityAcrossAppearances`'s
+    /// doc comment for why the first version of this diagnostic used the
+    /// wrong one and how the very next repro caught it.
+    /// 2026-08-09 (KNOWN-12): extracted from `logHostingHandleFrame()` so
+    /// `startFrameMonitor()`'s 100ms timer can sample the same authoritative
+    /// value continuously, not just once per clean dismissal — see that
+    /// timer's own new block below for why this matters. Pure KVC read, same
+    /// `responds(to:)` guards, no behavior change from the original.
+    private func readHostingHandleHeight() -> CGFloat? {
+        guard let hostedWindow = view.window as? NSObject else { return nil }
+        let hostingHandleSelector = NSSelectorFromString("hostingHandle")
+        guard hostedWindow.responds(to: hostingHandleSelector) else { return nil }
+        guard let handle = hostedWindow.value(forKey: "hostingHandle") as? NSObject else { return nil }
+        let rootLayerFrameSelector = NSSelectorFromString("rootLayerFrame")
+        guard handle.responds(to: rootLayerFrameSelector) else { return nil }
+        guard let boxed = handle.value(forKey: "rootLayerFrame") as? NSValue else { return nil }
+        return boxed.cgRectValue.height
+    }
+
+    private func logHostingHandleFrame() {
+        guard let height = readHostingHandleHeight() else {
+            log.debug("[height] hostingHandle: not readable")
+            return
+        }
+
+        // Same 25pt-bucket resolution as `frameMonitor`, for direct
+        // comparability against that diagnostic's own output.
+        switch height {
+        case ..<200: log.debug("[height] hostingHandle height: under 200")
+        case 200..<300: log.debug("[height] hostingHandle height: 200-300")
+        case 300..<400: log.debug("[height] hostingHandle height: 300-400")
+        case 400..<600: log.debug("[height] hostingHandle height: 400-600")
+        case 600..<900: log.debug("[height] hostingHandle height: 600-900")
+        case 900..<1300: log.debug("[height] hostingHandle height: 900-1300")
+        case 1300..<1800: log.debug("[height] hostingHandle height: 1300-1800")
+        default: log.debug("[height] hostingHandle height: 1800 or more")
+        }
+
+        // The direct test this diagnostic exists for: does Apple's own
+        // authoritative value climb appearance over appearance, the way the
+        // lockup repro's object-identity evidence predicts it should — same
+        // bucket shape as `vs previous appearance` above, for the same
+        // reason (instance churn; `static`, not instance, state).
+        if let previous = Self.lastHostingHandleHeight {
+            let delta = height - previous
+            switch delta {
+            case ..<(-150): log.debug("[height] hostingHandle vs previous appearance: decreased, large")
+            case ..<(-1): log.debug("[height] hostingHandle vs previous appearance: decreased, small")
+            case (-1)...1: log.debug("[height] hostingHandle vs previous appearance: unchanged")
+            case 1...150: log.debug("[height] hostingHandle vs previous appearance: increased, small")
+            default: log.debug("[height] hostingHandle vs previous appearance: increased, large")
+            }
+        } else {
+            log.debug("[height] hostingHandle vs previous appearance: first appearance, no baseline")
+        }
+        Self.lastHostingHandleHeight = height
+    }
+
     /// Whether the host reports a non-empty selection, per the last document
     /// sync. A Bool, derived from `selectedText?.isEmpty` in one expression —
     /// the selected text itself is never bound to a property, and never reaches
@@ -191,6 +467,14 @@ final class AuraKeyboardController: UIInputViewController {
     private var suggestionBar: SuggestionBarView!
     private var reflectCard: ReflectCardView?
     private var heightConstraint: NSLayoutConstraint?
+    /// 2026-08-09 (KNOWN-12): the superview `rootViewPositionConstraints` was
+    /// last installed against, so a reused controller instance whose
+    /// superview identity changes between appearances (a fresh host-side
+    /// `_UISizeTrackingView`/window, not just a fresh value) reinstalls
+    /// rather than silently keeping constraints pinned to a detached view.
+    /// See `installRootViewPositionConstraintsIfNeeded`.
+    private weak var rootViewPositionSuperview: UIView?
+    private var rootViewPositionConstraints: [NSLayoutConstraint] = []
     /// TEMP DIAGNOSTIC (KNOWN-12 follow-up). Every lifecycle hook and layout
     /// pass in this file has now logged "our own math never changes" across
     /// four separate on-device tests, yet the founder still sees the height
@@ -201,7 +485,104 @@ final class AuraKeyboardController: UIInputViewController {
     /// that blind spot instead of continuing to only look where we already
     /// know the answer is "nothing changed."
     private var frameMonitorTimer: Timer?
-    private var lastRequestedHeight: CGFloat = 0
+    private var lastRequestedHeight: CGFloat = 0 {
+        didSet { Self.lastRequestedHeightStatic = lastRequestedHeight }
+    }
+    /// TEMP DIAGNOSTIC (2026-08-07 follow-up). `static` deliberately, not an
+    /// instance property — a first version used an instance property and the
+    /// very first capture with it showed 3 fresh `viewDidLoad` calls (3 brand
+    /// new controller *instances*) inside one short manual test, meaning
+    /// nearly every appearance gets a genuinely new instance even within the
+    /// same process, not just across process restarts. An instance property
+    /// resets to `nil` for each of those, so the comparison this exists for
+    /// almost never had a previous value to compare against. `static` is
+    /// process-lifetime, surviving instance churn, which is what this
+    /// actually needs to test the founder's specific, confident claim: height
+    /// keeps *adding* on every reopen within the same host app, no break,
+    /// only resetting on an app switch — a materially different claim than
+    /// "lands on a different wrong value each time" (what the coarse
+    /// 150pt-wide frameMonitor buckets, compared across a same-process
+    /// capture, actually showed: an alternating large/extreme pattern, not a
+    /// clean monotonic climb). This compares each appearance's settled height
+    /// directly against the previous one's, regardless of which controller
+    /// instance either belongs to, which can't hide that ambiguity the way
+    /// coarse buckets can.
+    private static var lastAppearanceSettledHeight: CGFloat?
+    /// 2026-08-09 (KNOWN-12): the previous appearance's reading from
+    /// `logHostingHandleFrame()` — see that method's doc comment. `static`
+    /// for the same instance-churn reason as `lastAppearanceSettledHeight`.
+    private static var lastHostingHandleHeight: CGFloat?
+    /// Gates the deferred height-constraint install to once per appearance —
+    /// see `installOrRefreshHeightConstraint`'s doc comment (KNOWN-12,
+    /// 2026-08-07) for why installing synchronously in `viewWillAppear` loses
+    /// a priority race against iOS's own transient height constraint. Reset
+    /// at the top of every `viewWillAppear`.
+    private var hasInstalledHeightConstraintThisAppearance = false
+
+    /// 2026-08-09 (KNOWN-12): incremented once per `viewWillAppear`, never
+    /// reset. Guards the deferred `DispatchQueue.main.async` closure in
+    /// `viewDidLayoutSubviews` against a real, previously-unexamined race
+    /// found by a fresh code audit: this controller instance is frequently
+    /// *reused* across appearances (documented repeatedly elsewhere in this
+    /// file's `viewDidLoad`/`deinit` count comparisons), so a fast dismiss/
+    /// reopen can start appearance N+1 on the same instance before appearance
+    /// N's deferred closure has actually run. That closure was plain
+    /// fire-and-forget with no cancellation and no way to tell "this belongs
+    /// to an appearance that already ended" — so it could call
+    /// `installOrRefreshHeightConstraint()` at a non-deterministic point
+    /// relative to the *wrong* appearance's transient system constraint,
+    /// appearance by appearance, unpredictably. This is a genuinely new
+    /// mechanism, independent of every constraint-strategy experiment tried
+    /// so far — all of them scheduled their first install through this exact
+    /// same undguarded closure, which is consistent with all of them showing
+    /// the identical 0-match failure pattern regardless of what happened
+    /// inside `installOrRefreshHeightConstraint()` itself.
+    private var appearanceGeneration = 0
+
+    /// 2026-08-09 (KNOWN-12) — `static`, for the same reason every other
+    /// cross-appearance marker in this file is: a fresh instance is common
+    /// enough that an instance property would usually just read as empty.
+    /// Snapshotted into `previousAppearanceRequestedHeight` at the top of
+    /// `viewWillAppear`, before this appearance's own request overwrites it —
+    /// see `useAlternatingHeightTest`'s doc comment for what this exists to
+    /// test. Updated in parallel with `lastRequestedHeight` everywhere that
+    /// property is set.
+    private static var lastRequestedHeightStatic: CGFloat?
+
+    /// What the *previous* appearance (any instance) last requested, frozen
+    /// at the moment this appearance's `viewWillAppear` began. `nil` on a
+    /// genuine first appearance this process.
+    private static var previousAppearanceRequestedHeight: CGFloat?
+
+    /// 2026-08-09 (KNOWN-12): `static` deliberately — shared across every
+    /// instance in this process, holding whichever instance's `viewWillAppear`
+    /// ran most recently. Added after external research found a real, shipping
+    /// keyboard extension (`getdictus/dictus-ios`, issue #129/#130) whose
+    /// outwardly identical symptom — height oscillating unpredictably across
+    /// appearances, no relationship to what its own constraint requested —
+    /// turned out to be caused by leaked `UIInputViewController` instances (19
+    /// counted in one of their sessions) each still alive and independently
+    /// reacting to events, racing each other's height mutations. Confirmed the
+    /// same class of thing genuinely happens here, not just in principle: a
+    /// live-instance-count analysis of this project's own capture logs (three
+    /// independent captures, all instrumented with the existing `viewDidLoad`/
+    /// `deinit` markers) found **two instances concurrently alive at once,
+    /// multiple times per capture, in every capture checked** — this was never
+    /// previously noticed because nothing before this counted concurrency, only
+    /// the aggregate `viewDidLoad` vs. `deinit` totals (which a busy but
+    /// non-overlapping churn pattern can satisfy just as well as a real
+    /// overlap). Every height-mutation entry point now checks this token
+    /// before acting — matching `dictus-ios`'s actual fix (PR #139) exactly:
+    /// move the check to the point of action, not just to `viewDidLoad`/
+    /// `deinit`, since a stale-but-not-yet-deallocated instance can still
+    /// receive `viewDidLayoutSubviews`/`updateViewConstraints` calls.
+    private static var activeControllerToken: ObjectIdentifier?
+
+    /// `true` only for the instance whose `viewWillAppear` ran most recently
+    /// in this process. See `activeControllerToken`.
+    private var isActiveController: Bool {
+        Self.activeControllerToken == ObjectIdentifier(self)
+    }
 
     // MARK: - Lifecycle
 
@@ -214,7 +595,7 @@ final class AuraKeyboardController: UIInputViewController {
         // view with no width/position constraints (only the explicit height
         // one below), which correlates with a new regression -- keys stopped
         // registering touches at all. Reverted. Diagnostic logging (below and
-        // in `updateHeightConstraint`) proved separately that our own
+        // in `installOrRefreshHeightConstraint`) proved separately that our own
         // `heightConstraint` never actually changes its `constant` across
         // repeated appearances, which rules out this file's layout math as
         // the source of the growth -- see KNOWN-12 for the live-device log
@@ -227,8 +608,47 @@ final class AuraKeyboardController: UIInputViewController {
         // itself proof a new instance was created rather than the existing
         // one being reused across a dismiss/reopen or keyboard-switch cycle.
         log.debug("[height] lifecycle: viewDidLoad")
+        logNSISEngineTraceAvailability()
+        logSuperviewTiming(at: "viewDidLoad")
 
-        view.backgroundColor = theme.keyboardBackground
+        // 2026-08-09 (KNOWN-12): REVERTED. This block used to unconditionally
+        // read `self.inputView` here (even with `useInputViewAllowsSelfSizing`
+        // left `false`) purely to log whether it was present. On-device this
+        // measurably made KNOWN-12 worse — frameMonitor divergence samples
+        // went 100% extreme/large (2902/1241, zero medium/small/matches) vs.
+        // this same morning's baseline test (~8% extreme, mostly
+        // medium/large), and the self-healing "system re-added its own
+        // constraint" counter fired 87 times across only 8 appearances,
+        // roughly 4x any previously observed rate. The mere act of *reading*
+        // `self.inputView` this early (`viewDidLoad`) is the leading suspect —
+        // it may force iOS to lazily attach its own input-view machinery
+        // earlier than it otherwise would, ahead of this file's carefully-
+        // timed deferred height-constraint install. Not re-attempting this
+        // check, even read-only, without isolating it from every other change
+        // and testing alone first. See KNOWN-ISSUES.md KNOWN-12 for the full
+        // account — this is now itself a documented, real hazard, not a
+        // neutral diagnostic.
+
+        // 2026-08-09 (KNOWN-12) — visual mitigation, not a root-cause fix.
+        // The 2026-08-09 alternating-height experiment proved decisively that
+        // this extension's hosting *window* is sized by something entirely
+        // outside this process's reach — declaring a different height (300pt
+        // vs. 700pt, alternating every appearance) never once changed the
+        // actual rendered size. Nothing in this file can fix that number.
+        // What it can still do is stop *painting* the excess: `view` used to
+        // be opaque (`theme.keyboardBackground`), so an oversized window
+        // showed as a visible gray/dark box above the real content — exactly
+        // the "container is too tall" visual the founder has been reporting.
+        // `keyboardView` and `suggestionBar` were both `.clear`, relying
+        // entirely on this color showing through them — now `view` is
+        // `.clear` instead, and `keyboardView`/`suggestionBar` paint their
+        // own real content areas opaque directly (see their own `init`/
+        // `setTheme`/`applyTheme`). The area between the top band and the key
+        // grid — the actual gap when the window is oversized — is now
+        // genuinely transparent rather than a colored box. This does not
+        // touch touch/hit-testing (deliberately deferred as a separate,
+        // single-variable follow-up — see KNOWN-ISSUES.md KNOWN-12 for why).
+        view.backgroundColor = .clear
 
         let idiom = DeviceIdiom(traitCollection.userInterfaceIdiom)
         let layout = KeyboardLayoutProvider.layout(for: modeMachine.mode, context: layoutContext)
@@ -240,6 +660,29 @@ final class AuraKeyboardController: UIInputViewController {
         // init has not been reported yet. Ask for it explicitly.
         keyboardView.reportNextKeyboardControl()
 
+        // TRIED TWICE, REVERTED TWICE (2026-08-07). Pinning `keyboardView`
+        // with real Auto Layout constraints instead of a manually-assigned
+        // frame was tried once, reverted after an apparent switch-back-to-
+        // system-keyboard regression, then retried after fixing an unrelated
+        // crash (`safeDocumentIdentifier()`) on the theory that the first
+        // regression was actually that crash, not this change. The retry, on
+        // a confirmed crash-free build (0 new crash reports across the whole
+        // test), produced a *different and worse* failure: the Aura keyboard
+        // didn't render at all, the system keyboard showed in its place
+        // (raised too high), then a real switch-back followed. No new crash
+        // report either time. That rules out the crash-confound theory
+        // cleanly: this specific change is independently, reproducibly
+        // harmful, twice, under two different confounding conditions. Not
+        // attempting a third variant of "make keyboardView's constraints
+        // real" without first getting actual visibility into *why* --
+        // Xcode's View Debugger or LLDB (both blocked so far this session by
+        // device/tooling access, not by lack of trying) would show directly
+        // whether this produces a genuine Auto Layout conflict, an
+        // unsatisfiable constraint the system resolves by hiding the view, or
+        // something else -- rather than continuing to infer the mechanism
+        // from symptoms alone. Reverted to a manually-assigned frame,
+        // computed in `viewDidLayoutSubviews`, exactly as before either
+        // attempt. See KNOWN-12 for the full history.
         suggestionBar = SuggestionBarView(theme: theme)
         suggestionBar.delegate = self
         view.addSubview(suggestionBar)
@@ -247,85 +690,460 @@ final class AuraKeyboardController: UIInputViewController {
         loadSuggestionEngine()
         loadClassifier()
 
-        // The height constraint itself is installed in `viewWillAppear` via
-        // `installHeightConstraint()`, not here — see that method's doc
-        // comment for why.
+        // The height constraint itself is installed on the first real layout
+        // pass of the first appearance, via `installOrRefreshHeightConstraint()`
+        // — not here — see that method's doc comment for why.
     }
 
-    /// Apple Developer Forums thread 738465 ("Custom Keyboard Extension Keeps
-    /// Increasing In Height") documents exactly this project's KNOWN-12 bug,
-    /// with a fix this project tried first: remove any existing height
-    /// constraint and install a completely fresh one on every appearance.
-    /// That, plus `.required` priority, still didn't fix it on-device — and
-    /// on-device logging (superview / layer.transform / presentation layer,
-    /// all checked, all clean) ruled out a transform or an in-flight
-    /// animation as the visible cause too. Every attempt so far has shared
-    /// one thing: touching or recreating this constraint on *every single
-    /// appearance*. Custom keyboards render through a system-owned remote
-    /// view, not a normal in-process one — the actual on-screen size is
-    /// negotiated with a process this extension doesn't own and can't
-    /// inspect, and repeatedly re-triggering that negotiation is itself a
-    /// plausible source of instability distinct from getting the negotiated
-    /// value wrong. This version creates the constraint exactly once, the
-    /// first time `heightConstraint` is nil, and every later call just
-    /// reactivates the *same* object -- no removal, no new instance, no
-    /// unnecessary renegotiation. `updateHeightConstraint()` still updates
-    /// its `constant` when content genuinely changes (rotation, mode
-    /// switch), independent of this.
-    /// TEMP DIAGNOSTIC (KNOWN-12 follow-up). Non-nil pins every requested
-    /// height to this exact literal constant, decoupled from device width,
-    /// idiom, or layout mode -- process restarts included. If the system's
-    /// remote-view height negotiation is retaining some kind of "never
-    /// shrink" floor across this extension's frequent process restarts (the
-    /// leading theory: every attempt tonight has re-derived the same target
-    /// from scratch each time, and it still grows), asking for the identical
-    /// literal number every single time, with zero computation involved,
-    /// removes every other variable at once. Growth despite this would be
-    /// close to conclusive proof the mechanism is entirely outside this
-    /// process. `nil` restores the normal computed-from-content path.
-    private static let diagnosticFixedHeight: CGFloat? = 400
+    /// Kill switch retained from the 2026-08-06/07 diagnostic pass — non-nil
+    /// pins every requested height to a literal constant instead of computing
+    /// it from content, useful again if a future regression needs to isolate
+    /// "wrong value" from "mechanism broken" the way it did then. `nil` is
+    /// the normal, shipped state: compute from content.
+    private static let diagnosticFixedHeight: CGFloat? = nil
 
-    /// TEMP DIAGNOSTIC (KNOWN-12 follow-up). `false` skips installing *any*
-    /// explicit height constraint on `view` at all -- not a different value,
-    /// not a different priority, none. Founder comparison test: Gboard,
-    /// installed on the same device, does not exhibit this bug (only a tiny,
-    /// well-known cosmetic sliver during the show transition) -- ruling out
-    /// "iOS itself is broken for every third-party keyboard" and pointing
-    /// back at something specific to this extension's approach. Every
-    /// attempt tonight, including the fixed-height one that ruled out the
-    /// *value* mattering, has still installed some explicit
-    /// `NSLayoutConstraint` on `view.heightAnchor`, including at `.required`
-    /// priority. If the system's negotiation treats a required competing
-    /// constraint's mere presence -- reinstalled every appearance -- as the
-    /// app repeatedly insisting on more room, rather than reading it once,
-    /// that could produce exactly this "grows and never settles" pattern
-    /// independent of what value the constraint holds. `keyboardView`'s own
-    /// `intrinsicContentSize` override is untouched either way.
-    private static let installCustomHeightConstraint = false
+    /// 2026-08-09 (KNOWN-12): `false` is the shipped state (no effect — see
+    /// `effectiveDiagnosticHeight()`). `true` tests a specific, well-evidenced
+    /// external hypothesis directly: real research (this file, "state-based
+    /// errors" pass) found three independent real keyboard-extension projects
+    /// converging on "iOS transiently remembers/reapplies a keyboard's PRIOR
+    /// appearance's height rather than always deriving fresh from what's
+    /// currently declared" — `lime-ime/limeime`'s own probe-verified account
+    /// ("iOS sizes the attaching view from its own memory... regardless of
+    /// the declared constraint"), `getdictus/dictus-ios#137` (cross-confirmed
+    /// in two more real shipping keyboards, Wispr Flow and Super Whisper —
+    /// "inherits a stale inputView size from a previous... keyboard"), and
+    /// `yuryu/ipa-keyboard-ios#203`, a live, still-open, independently-run
+    /// investigation of this same bug class proposing the identical untested
+    /// test this toggle implements. Alternating between two widely-separated
+    /// requested heights each appearance turns "0% match, cause unknown" into
+    /// a decisive, three-way falsifiable result: does the wrong value
+    /// correlate with *this* appearance's request (rules the theory out),
+    /// with the *previous* appearance's request (confirms it directly), or
+    /// with neither (consistent with the window-height-match finding instead
+    /// — an external cause uncorrelated with anything this extension ever
+    /// declared, this or previously).
+    private static let useAlternatingHeightTest = false
 
-    private func installHeightConstraint() {
+    /// Resolves to `diagnosticFixedHeight` unless `useAlternatingHeightTest`
+    /// is on, in which case it alternates 300/700 by `appearanceGeneration`
+    /// parity — two values far enough apart that "matches this appearance"
+    /// and "matches the previous appearance" can never be confused with each
+    /// other or with ordinary measurement noise.
+    private func effectiveDiagnosticHeight() -> CGFloat? {
+        guard Self.useAlternatingHeightTest else { return Self.diagnosticFixedHeight }
+        return appearanceGeneration % 2 == 0 ? 300 : 700
+    }
+
+    /// Kill switch retained from the same diagnostic pass — `false` skips
+    /// installing any explicit height constraint on `view`, relying purely on
+    /// system default sizing. `true` is the normal, shipped state.
+    private static let installCustomHeightConstraint = true
+
+    /// 2026-08-08 (KNOWN-12): single-variable experiment lever, added after
+    /// external research (docs/KNOWN-ISSUES.md KNOWN-12, "external research"
+    /// entry) found an open-source keyboard (lime-ime/limeime) that
+    /// probe-verified `999` losing a real race against iOS's own `.required`
+    /// `UIView-Encapsulated-Layout-Height` constraint during live geometry
+    /// changes, and moved to `.required` as the fix. A second, smaller
+    /// open-source keyboard (RANGER-ALT823650/qwen3asrOnIpad) uses `999` — the
+    /// same value Aura ships today — but with no evidence it was ever tested
+    /// against the same scenarios, so this is a live disagreement between two
+    /// real codebases, not a settled answer either way.
+    ///
+    /// `999` is the normal, shipped value (matches `installOrRefreshHeightConstraint`'s
+    /// original reasoning: lose a transient tie against iOS's required
+    /// constraint deterministically, rather than fight it). Flip to `.required`
+    /// for exactly one on-device test of KNOWN-12's dismiss/reopen growth
+    /// before considering anything more invasive (see KNOWN-ISSUES.md's
+    /// "Recommended next experiment"). Revert to `999` if this is inconclusive
+    /// or makes things worse — do not leave `.required` shipped without a
+    /// positive on-device result: the 2026-08-07 rewrite immediately below
+    /// chose `999` specifically because `getdictus/dictus-ios` found a
+    /// same-priority `.required` constraint on our side *ties* with iOS's own
+    /// `.required` `UIView-Encapsulated-Layout-Height` constraint (broken
+    /// arbitrarily) rather than losing cleanly — that reasoning was never
+    /// itself tested on Aura's device, which is exactly why this lever exists
+    /// now instead of just changing the literal.
+    private static let heightConstraintPriority = UILayoutPriority(999)
+
+    /// 2026-08-08 (KNOWN-12): second, structurally different experiment lever
+    /// from the same research pass — `false` is the normal, shipped state
+    /// (today's strip-by-attribute-and-reinstall mechanism in
+    /// `installOrRefreshHeightConstraint`, gated by `heightConstraintPriority`
+    /// above). `true` switches to a different technique entirely, found in
+    /// `rileytestut/Clip` (a real shipping app, source read directly via
+    /// `gh api`): rather than picking a priority for *our* constraint and
+    /// hoping it beats or ties the system's own `UIView-Encapsulated-Layout-
+    /// Height` constraint, first demote every existing vertical constraint on
+    /// `view` (including the system's) to `.defaultHigh`, then install ours
+    /// at `.required` — so there is never a tie or a race to lose, only ever
+    /// one `.required` constraint in play at a time. Done once, inside
+    /// `updateViewConstraints()` (Apple's own lifecycle hook for exactly this,
+    /// not `viewDidLoad`/`viewWillAppear`/`viewDidLayoutSubviews`, which is
+    /// what every other technique tried in this file uses) — see
+    /// `demoteThenInstallHeightConstraintIfNeeded()`. These two levers are
+    /// mutually exclusive; only one may be `true`-relevant at a time, enforced
+    /// by the guards in `viewDidLayoutSubviews` and `updateViewConstraints()`.
+    /// Flip for exactly one on-device test; revert if inconclusive or worse.
+    private static let useDemoteThenInstallTechnique = false
+
+    /// 2026-08-09 (KNOWN-12): third experiment lever, lowest-confidence of the
+    /// three — real evidence on this one is genuinely mixed, not just untested.
+    /// `self.inputView` (distinct from `self.view`; iOS auto-provides it for a
+    /// keyboard extension, this codebase has never touched it) is a real
+    /// `UIInputView`, which is the only object type `allowsSelfSizing` exists
+    /// on. `rileytestut/Clip` ships `self.inputView?.allowsSelfSizing = true`
+    /// with no reported issue. `lime-ime/limeime` tried the identical call and
+    /// found it actively harmful — "no effect on rotation, and it added a
+    /// show-time height overshoot (keyboard momentarily reported 772 pt)".
+    /// Apple DTS (per LimeIME's research, not independently re-verified here)
+    /// says the property is documented for input *accessory* views, not
+    /// keyboards. `false` is the shipped default — this line does nothing
+    /// today. If flipped, it only ever sets a property on the object iOS
+    /// already provides; it does not touch `view`'s constraint graph and is
+    /// fully independent of `heightConstraintPriority`/
+    /// `useDemoteThenInstallTechnique` above, so it is safe to combine with
+    /// either — though testing it alone first, given LimeIME's concrete
+    /// negative result, is the more informative order.
+    private static let useInputViewAllowsSelfSizing = false
+
+    /// 2026-08-09 (KNOWN-12): `true` is the shipped attempt at the fix the
+    /// 2026-08-09 window-height finding precisely implicates — see
+    /// `installRootViewPositionConstraintsIfNeeded`'s doc comment for the
+    /// full mechanism. Every prior constraint-based experiment in this file
+    /// touched `view` or one of its subviews' *height*; none touched `view`'s
+    /// own `translatesAutoresizingMaskIntoConstraints`, which is what
+    /// actually ties `view` to its (externally, wrongly sized) superview in
+    /// the first place — confirmed by the 2026-08-09 diagnostics showing
+    /// `view.bounds.height` matches its window's height on 100% of samples,
+    /// regardless of what this file requests.
+    ///
+    /// Flip to `false` to instantly revert to the previous behavior (`view`
+    /// fully TAMIC, stretching to match its superview) if this causes any
+    /// regression on-device — this file's established practice for every
+    /// KNOWN-12 experiment lever. Test single-variable: dismiss/reopen
+    /// repeatedly, check touch registration on **every** key first (the
+    /// 2026-08-06 attempt at a related-but-incomplete version of this — TAMIC
+    /// off with no replacement top/leading/trailing constraints — broke
+    /// exactly that), then check whether the growing gap is gone or has moved
+    /// outside `view` entirely (the expected, still-acceptable outcome if the
+    /// window itself is still oversized: a gap belonging to the host's own
+    /// `_UISizeTrackingView`, not to anything in this view hierarchy).
+    private static let useRootViewPositionFix = true
+
+    /// 2026-08-09 (KNOWN-12): seventh experiment lever, and the first
+    /// genuinely *structural* one — every prior lever changed how Aura
+    /// fights for control of `view.heightAnchor` (timing, priority,
+    /// strip-and-reinstall vs demote-then-install); this one stops fighting
+    /// for it at all. Motivated by a source-level architecture study of
+    /// `KeyboardKit` (the dominant open-source keyboard framework), done in
+    /// response to the founder's "think about how every different
+    /// custom/non-Apple keyboard is built" request: KeyboardKit's
+    /// `KeyboardHostingController.add(to:)` never installs a competing
+    /// height constraint on its root view at all — it pins all four edges
+    /// (leading/trailing/top/bottom) to its container at required priority,
+    /// so the container's height, whatever it is, simply *wins*, always, by
+    /// construction. There is no race to lose because no claim is ever
+    /// made. When the OS gives it a wrong-sized container (the same
+    /// underlying platform behavior this section has already proven Aura
+    /// hits), the observable failure is purely cosmetic — KeyboardKit's own
+    /// SwiftUI content is shaped to a hand-tuned target height and simply
+    /// clips or leaves blank space, never a structural lockup, because
+    /// nothing in its code depends on *winning* control of the height
+    /// anchor to remain interactive.
+    ///
+    /// A broader ecosystem survey done alongside this (see KNOWN-ISSUES.md)
+    /// found most *other* hand-rolled keyboards use Aura's own pattern
+    /// (explicit height constraint on `view`) without reporting Aura's
+    /// specific worst-case severity either — so pattern choice alone may
+    /// not fully explain why Aura specifically reaches a full lockup where
+    /// others only see a cosmetic flash. That honest caveat doesn't
+    /// diminish the motivation here: going fully passive removes an entire
+    /// category of failure (a lost priority race, a self-healing loop, an
+    /// unsatisfied/ambiguous local constraint graph) that cannot possibly
+    /// contribute to the lockup if it no longer exists, regardless of
+    /// whether it was ever the actual cause.
+    ///
+    /// `true` is shipped for this round's test. When on:
+    /// `installRootViewPositionConstraintsIfNeeded()` pins all four edges
+    /// (adds the top pin the bottom-anchor fix deliberately omitted) instead
+    /// of three, and `installOrRefreshHeightConstraint()` never installs a
+    /// competing height constraint on `view` at all — `view.bounds.height`
+    /// becomes entirely derived from its (possibly still-oversized)
+    /// superview, exactly like KeyboardKit's root view. This should not
+    /// change the *visible* result versus the current shipped fix:
+    /// `keyboardView`/`suggestionBar`/`reflectCard` are already clamped to
+    /// their own preferred heights and bottom-anchored inside `view` with a
+    /// transparent gap above (the 2026-08-09 root-view-position fix), so an
+    /// oversized `view` should look identical to today's oversized
+    /// superview-with-correctly-sized-`view`-inside-it. What it tests is
+    /// narrower and more specific: does removing Aura's own competing claim
+    /// on the height anchor change whether the keyboard ever becomes
+    /// functionally stuck, independent of whether the container's reported
+    /// size itself changes (it is not expected to — that remains
+    /// host-controlled regardless of what `view` does locally). Flip to
+    /// `false` and revert if inconclusive or worse, per this file's
+    /// established practice.
+    private static let useCooperativeContainerFill = true
+
+    /// 2026-08-09 (KNOWN-12): the lever the 2026-08-09 window-height finding
+    /// newly and precisely implicates, and the one thing no attempt in this
+    /// file's history has actually tried — see KNOWN-ISSUES.md KNOWN-12,
+    /// "the one lever this newly and precisely implicates, not yet tried on
+    /// the root view specifically". `view`'s default
+    /// `translatesAutoresizingMaskIntoConstraints = true` synthesizes a
+    /// very-high-priority, invisible-to-introspection height (and width/
+    /// position) tie to `view.superview` — the host-mediated, private-XPC-
+    /// controlled window this whole investigation has shown is sized
+    /// independently of anything this class ever requests. That tie is very
+    /// plausibly why `heightConstraint` (whatever priority it's given) has
+    /// never mattered: it was never competing on equal terms with an ordinary
+    /// constraint, it was losing to an autoresizing-mask-derived one that
+    /// isn't even visible in `view.constraints`.
+    ///
+    /// The fix: disable TAMIC and replace it with an explicit bottom/leading/
+    /// trailing pin to the superview — **deliberately never a top pin**,
+    /// since a top+bottom pin would just reintroduce the exact stretch-to-
+    /// fill behavior this exists to remove. Bottom, not top: this file's own
+    /// screenshot evidence (KNOWN-ISSUES.md KNOWN-12, 2026-08-09 "direct
+    /// visual confirmation") already established the window grows by
+    /// extending its *top* edge further up the screen while its *bottom*
+    /// edge stays pinned to the screen's own bottom — the first, top-pinned
+    /// version of this fix floated `view` wherever the window's (moved-up)
+    /// top edge happened to be, leaving a large dead gray zone between the
+    /// correctly-sized keyboard and the actual bottom of the screen
+    /// (confirmed on-device via founder screenshots; see that same doc entry
+    /// for the correction). With `view` pinned to the superview's bottom
+    /// instead, `view`'s height is decided solely by `heightConstraint`
+    /// (`installOrRefreshHeightConstraint`), and any excess space the window
+    /// still has ends up *above* `view` — the superview's own space, outside
+    /// this process's view hierarchy, and (per the already-shipped
+    /// transparency mitigation research) already known to render as a
+    /// harmless system-owned backdrop rather than anything this file paints
+    /// — while the keyboard itself stays docked to the screen's bottom edge,
+    /// exactly where `keyboardView`'s own existing bottom-anchoring inside
+    /// `view` already expects it to be.
+    ///
+    /// Timing is the other half of why this hasn't been tried correctly
+    /// before: `logSuperviewTiming` proved `view.superview` is `nil` in
+    /// `viewDidLoad`, every time this file has ever measured it (3/3, then
+    /// 7/7) — pinning to a superview that doesn't exist yet is very plausibly
+    /// why the 2026-08-06 attempt at a related change left `view`
+    /// un-positioned and broke touch-input registration. `view.superview` is
+    /// confirmed present by `viewWillAppear`, every time measured, so that is
+    /// where this installs instead — never `viewDidLoad`.
+    private func installRootViewPositionConstraintsIfNeeded() {
+        guard Self.useRootViewPositionFix else { return }
+        guard let superview = view.superview else {
+            log.debug("[height] rootViewPosition: skipped (no superview yet)")
+            return
+        }
+        guard superview !== rootViewPositionSuperview else { return }
+
+        NSLayoutConstraint.deactivate(rootViewPositionConstraints)
+        view.translatesAutoresizingMaskIntoConstraints = false
+        var constraints = [
+            view.bottomAnchor.constraint(equalTo: superview.bottomAnchor),
+            view.leadingAnchor.constraint(equalTo: superview.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: superview.trailingAnchor)
+        ]
+        // 2026-08-09 (KNOWN-12): `useCooperativeContainerFill`'s one
+        // structural addition — see that toggle's doc comment. The top pin
+        // is what makes `view`'s height entirely derived from its
+        // superview rather than needing a competing explicit height
+        // constraint to fully resolve its frame.
+        if Self.useCooperativeContainerFill {
+            constraints.append(view.topAnchor.constraint(equalTo: superview.topAnchor))
+        }
+        NSLayoutConstraint.activate(constraints)
+        rootViewPositionConstraints = constraints
+        rootViewPositionSuperview = superview
+        log.debug("[height] rootViewPosition: installed")
+    }
+
+    /// 2026-08-09 (KNOWN-12): fifth experiment lever — external research
+    /// (`docs/KNOWN-ISSUES.md` KNOWN-12, "let's continue all available
+    /// attempts" pass) found a community fix on Apple Developer Forums
+    /// thread 799003 for a related, milder variant of this bug: the poster
+    /// traced their launch-time flicker to iOS's own transient
+    /// `"UIView-Encapsulated-Layout-Height"` constraint settling at a
+    /// device-dependent offset (~228pt in their case) above their real
+    /// target, and pre-compensated by setting their own constraint to
+    /// `target - systemOffset` before the view's first draw
+    /// (`viewIsAppearing`, iOS 17+ — this file's deployment target is 17.0,
+    /// so no availability guard is needed), then correcting to the true
+    /// `target` once `viewDidAppear` fires.
+    ///
+    /// `false` is the shipped default. Given this file's own
+    /// `useAlternatingHeightTest` result (0/984 correlation between ANY
+    /// requested height and the actual rendered size — see that toggle's
+    /// doc comment), this is expected to do nothing for the confirmed-
+    /// unbounded worst case: if the rendered size doesn't respond to a 400pt
+    /// swing in the declared value, it is very unlikely to respond to a
+    /// ~228pt offset pre-compensation either. It is being tried anyway,
+    /// once, single-variable, because it is cheap, mechanical, previously
+    /// untried in this exact form, and the founder asked to exhaust every
+    /// available attempt before filing Apple Feedback — a negative result
+    /// here is real, useful evidence for that filing, not wasted effort.
+    /// Flip to `false` and revert if inconclusive or worse, per this file's
+    /// established practice for every KNOWN-12 experiment lever.
+    ///
+    /// 2026-08-09, reverted to `false` after one on-device round: the trick
+    /// never actually engaged (`readSystemHeightConstraintConstant()` found
+    /// no system constraint before install, 5/5 appearances) because it is
+    /// structurally incompatible with this file's own deferred-install
+    /// timing — see `viewIsAppearing`'s doc comment for the full account,
+    /// including a real regression the first implementation attempt
+    /// introduced and has since been fixed. Void result, not a negative
+    /// one: this technique cannot be cleanly tested in this codebase
+    /// without undoing a different, already-proven-necessary fix.
+    private static let useSystemHeightOffsetTrick = false
+
+    /// 2026-08-09 (KNOWN-12): sixth experiment lever, prepared alongside the
+    /// offset trick but NOT run at the same time — this file's established
+    /// practice is single-variable testing, one lever per on-device round.
+    /// `false` until the offset trick above has a result.
+    ///
+    /// Modeled on `vkehfdl1/ios-moaki` PR #4 (GitHub, merged, reported fixed
+    /// with no regressions since — the closest *reported-fixed* symptom
+    /// match found in the entire "let's continue all available attempts"
+    /// research pass: "keyboard got super large after switching app to
+    /// background and revisit to foreground"). Their fix re-asserted the
+    /// height constraint's `.constant`/`.isActive` unconditionally on every
+    /// single appearance, not just the first install — subtly different
+    /// from this file's existing self-healing reinstall
+    /// (`viewDidLayoutSubviews`), which only reacts when it *detects* a
+    /// second height-attribute constraint has appeared. This tests the
+    /// unconditional version directly: reassert once more at
+    /// `viewDidAppear`, after the presentation transition completes,
+    /// regardless of whether self-healing ever fired during it.
+    ///
+    /// Important caveat, recorded so it isn't lost: none of ios-moaki's own
+    /// diagnosis went through anything close to this investigation's rigor
+    /// (no ARC weak-reference identity check, no `hostingHandle
+    /// .rootLayerFrame` reading, no alternating-height falsifier) — it is
+    /// very plausible their actual bug was a self-inflicted, code-level
+    /// issue that merely *looked like* the platform bug, of exactly the
+    /// kind this codebase already found and fixed in itself once before
+    /// (the TAMIC-related `keyboardView`/`suggestionBar` issues). This is
+    /// being tried anyway, single-variable, because it's cheap and the
+    /// founder asked to exhaust every available attempt before filing.
+    ///
+    /// 2026-08-09: flipped to `true` now that the offset trick above has a
+    /// (void) result and has been reverted — this file's established
+    /// single-variable practice, one lever live per on-device round.
+    ///
+    /// 2026-08-09, reverted to `false` after one on-device round: fired
+    /// correctly on 3/3 appearances (unlike the offset trick, this one had
+    /// no timing precondition to fail on), and made no measurable
+    /// difference — all 208 continuous samples across all 3 appearances
+    /// still read `600-900` / `"at or above full screen height"`, identical
+    /// to every capture before it, including appearance 1's very first
+    /// sample. A clean negative result, exactly as the toggle's own doc
+    /// comment predicted going in.
+    private static let useUnconditionalReassertOnAppear = false
+
+    /// Reads whichever height-attribute constraint on `view` is NOT Aura's
+    /// own (matched by absence of the `"aura.heightConstraint"` identifier,
+    /// not by guessing Apple's private identifier string, which this file
+    /// has never confirmed directly) — the same transient system constraint
+    /// `installOrRefreshHeightConstraint` strips on every install. Returns
+    /// `nil` if none is present. Must be called *before* this appearance's
+    /// own constraint is installed/reinstalled, since installation strips
+    /// every height-attribute constraint including this one.
+    private func readSystemHeightConstraintConstant() -> CGFloat? {
+        view.constraints
+            .first { $0.firstAttribute == .height && $0.identifier != "aura.heightConstraint" }
+            .map { $0.constant }
+    }
+
+    /// 2026-08-07 rewrite (KNOWN-12). Real, shipped fix converged on from
+    /// three independent sources during that day's research: Apple Developer
+    /// Forums thread 738465 (this project's own exact symptom — "the OS
+    /// gives me a rectangle that starts slightly higher each time"), a
+    /// merged PR in `getdictus/dictus-ios`, and this project's own two
+    /// disproven 2026-08-06 attempts (overwrite the system's
+    /// `"UIView-Encapsulated-Layout-Height"` constraint's `.constant`, then
+    /// deactivate it) — both failed because iOS keeps recreating/reactivating
+    /// that constraint on its own, independent of anything this class does.
+    ///
+    /// This version differs from both disproven attempts in three ways:
+    ///   1. It strips constraints **by attribute** (`firstAttribute ==
+    ///      .height`), not by identifier — so it removes the system's own
+    ///      constraint too, not just an out-of-date instance of ours, then
+    ///      installs exactly one fresh constraint from scratch. Never
+    ///      mutates an existing constraint's `.constant` in place, which is
+    ///      the specific thing that lost the overwrite race on 2026-08-06.
+    ///   2. The fresh constraint's priority is `999`, not `.required`.
+    ///      `getdictus/dictus-ios` confirmed on-device that iOS installs its
+    ///      own encapsulated height constraint at `.required` (1000) during
+    ///      the show transition — a `.required` constraint on our side ties
+    ///      with it instead of losing cleanly, and Auto Layout resolves a tie
+    ///      by breaking one arbitrarily. `999` loses that specific transient
+    ///      tie deterministically, then wins every pass afterward once the
+    ///      caller has stripped the system's constraint away.
+    ///   3. Callers defer the *first* install of each appearance by one
+    ///      run-loop turn past the first real layout pass (see
+    ///      `viewDidLayoutSubviews`), rather than installing synchronously in
+    ///      `viewWillAppear` — installing before iOS's own first pass is
+    ///      exactly what put our 2026-08-06 attempts on the losing side of
+    ///      the priority-1000 transient constraint in the first place.
+    private func installOrRefreshHeightConstraint() {
+        // 2026-08-09 (KNOWN-12): see `activeControllerToken`'s doc comment —
+        // a stale instance from an overlapping previous appearance must never
+        // mutate height state again once a newer instance has taken over.
+        guard isActiveController else {
+            log.debug("[height] installHeightConstraint: skipped (stale instance)")
+            return
+        }
+        // 2026-08-08 (KNOWN-12): single dispatch point so every one of this
+        // method's several call sites automatically routes to whichever
+        // experiment lever is active, without needing each call site edited
+        // individually — see `useDemoteThenInstallTechnique`'s doc comment.
+        // `updateViewConstraints()` (triggered here via
+        // `setNeedsUpdateConstraints()`) handles first install; every
+        // subsequent call here just refreshes the constant.
+        if Self.useDemoteThenInstallTechnique {
+            if heightConstraint == nil {
+                view.setNeedsUpdateConstraints()
+            } else {
+                updateDemoteThenInstallHeightConstraint()
+            }
+            return
+        }
+        // 2026-08-09 (KNOWN-12): `useCooperativeContainerFill` — see that
+        // toggle's doc comment. Never installs a competing height
+        // constraint on `view` at all; `frameMonitor` still needs a
+        // baseline to compare against, same as the diagnostic-off branch
+        // just below, so this shares that computation without sharing the
+        // install.
+        if Self.useCooperativeContainerFill {
+            let width = view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width
+            lastRequestedHeight = effectiveDiagnosticHeight()
+                ?? (topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width))
+            log.debug("[height] installHeightConstraint: skipped (cooperative fill)")
+            return
+        }
         guard Self.installCustomHeightConstraint else {
             // frameMonitor still needs a sensible baseline to compare
             // against, even with no constraint of ours in play.
             let width = view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width
-            lastRequestedHeight = Self.diagnosticFixedHeight
+            lastRequestedHeight = effectiveDiagnosticHeight()
                 ?? (topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width))
             log.debug("[height] installHeightConstraint: skipped (diagnostic)")
             return
         }
-        guard heightConstraint == nil else {
-            heightConstraint?.isActive = true
-            log.debug("[height] installHeightConstraint: reused")
-            return
-        }
+        guard keyboardView != nil, view.bounds.width > 0 else { return }
+
         for constraint in view.constraints where constraint.firstAttribute == .height {
             view.removeConstraint(constraint)
         }
-        let width = view.bounds.width > 0 ? view.bounds.width : UIScreen.main.bounds.width
-        let target = Self.diagnosticFixedHeight
+        let width = view.bounds.width
+        let target = effectiveDiagnosticHeight()
             ?? (topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width))
         let constraint = view.heightAnchor.constraint(equalToConstant: target)
-        constraint.priority = .required
+        constraint.priority = Self.heightConstraintPriority
         constraint.identifier = "aura.heightConstraint"
         constraint.isActive = true
         heightConstraint = constraint
@@ -333,9 +1151,80 @@ final class AuraKeyboardController: UIInputViewController {
         log.debug("[height] installHeightConstraint: installed")
     }
 
+    /// 2026-08-08 (KNOWN-12) — see `useDemoteThenInstallTechnique`'s doc
+    /// comment for the full reasoning; this is `rileytestut/Clip`'s technique
+    /// ported as closely as this codebase's structure allows. Only called
+    /// when that toggle is `true`; `installOrRefreshHeightConstraint` and this
+    /// method never both run.
+    ///
+    /// Deliberately mirrors Clip's shape rather than reusing this file's own
+    /// strip-by-attribute-and-reinstall pattern: the whole point of this
+    /// technique is to demote every pre-existing vertical constraint
+    /// (including the system's) exactly once, then install ours at
+    /// `.required` and never touch either again except this constraint's own
+    /// `.constant` — repeatedly stripping and reinstalling (as
+    /// `installOrRefreshHeightConstraint` does) would re-create the exact tie
+    /// this technique exists to avoid, on every reinstall.
+    private func demoteThenInstallHeightConstraintIfNeeded() {
+        guard heightConstraint == nil else { return }
+        guard keyboardView != nil, view.bounds.width > 0 else { return }
+
+        for constraint in view.constraintsAffectingLayout(for: .vertical) {
+            constraint.priority = .defaultHigh
+        }
+        let width = view.bounds.width
+        let target = effectiveDiagnosticHeight()
+            ?? (topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width))
+        let constraint = view.heightAnchor.constraint(equalToConstant: target)
+        constraint.identifier = "aura.heightConstraint"
+        constraint.isActive = true
+        heightConstraint = constraint
+        lastRequestedHeight = target
+        log.debug("[height] demoteThenInstall: installed")
+    }
+
+    /// Companion to `demoteThenInstallHeightConstraintIfNeeded()` — once the
+    /// constraint exists, every subsequent pass only ever updates its
+    /// `.constant`, matching Clip's `viewWillLayoutSubviews` exactly (a cheap
+    /// write to an existing constraint, not a strip/reinstall).
+    private func updateDemoteThenInstallHeightConstraint() {
+        guard let constraint = heightConstraint, view.bounds.width > 0 else { return }
+        let width = view.bounds.width
+        let target = effectiveDiagnosticHeight()
+            ?? (topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width))
+        if abs(constraint.constant - target) > 0.5 {
+            constraint.constant = target
+            lastRequestedHeight = target
+            log.debug("[height] demoteThenInstall: constant updated")
+        }
+    }
+
+    override func updateViewConstraints() {
+        super.updateViewConstraints()
+        guard Self.useDemoteThenInstallTechnique, isActiveController else { return }
+        demoteThenInstallHeightConstraintIfNeeded()
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         log.debug("[height] lifecycle: viewWillAppear")
+        logSuperviewTiming(at: "viewWillAppear")
+        logHostedWindowClassName()
+        logHostedWindowIdentityAcrossAppearances()
+        installRootViewPositionConstraintsIfNeeded()
+
+        // 2026-08-09 (KNOWN-12): freeze before this appearance's own request
+        // overwrites it — see `previousAppearanceRequestedHeight`'s doc
+        // comment and `useAlternatingHeightTest`'s.
+        Self.previousAppearanceRequestedHeight = Self.lastRequestedHeightStatic
+
+        // 2026-08-09 (KNOWN-12): set first, before anything else this method
+        // does — see `activeControllerToken`'s doc comment. This instance
+        // becomes "the" active one the moment its own appearance starts; any
+        // other instance still alive from an overlapping previous appearance
+        // is immediately demoted and its own height-mutation entry points
+        // become no-ops from this point on.
+        Self.activeControllerToken = ObjectIdentifier(self)
 
         // Snapshot capabilities once per appearance. The user cannot toggle
         // Full Access without leaving for Settings, which tears this down.
@@ -346,20 +1235,123 @@ final class AuraKeyboardController: UIInputViewController {
         // the field gained focus", and nothing typed into the previous field
         // may survive into this one.
         resetForNewField()
-        documentIdentifier = textDocumentProxy.documentIdentifier
+        documentIdentifier = safeDocumentIdentifier()
 
         readHostFieldTraits()
         refreshTheme()
         resetModeFromDocument()
         rebuildLayout()
 
-        installHeightConstraint()
-        updateHeightConstraint()
+        // The real constraint install is deferred to the first real layout
+        // pass (see `viewDidLayoutSubviews`) — see
+        // `installOrRefreshHeightConstraint`'s doc comment for why. In
+        // diagnostic-off mode there's no constraint work to defer, so run it
+        // now purely to keep `frameMonitor`'s baseline current from the
+        // start of the appearance.
+        hasInstalledHeightConstraintThisAppearance = false
+        appearanceGeneration += 1
+        if !Self.installCustomHeightConstraint {
+            installOrRefreshHeightConstraint()
+        }
+
+        // 2026-08-09 (KNOWN-12): moved here from `viewDidAppear`, per an
+        // adversarial re-read of this whole investigation's methodology.
+        // `viewDidAppear` fires only *after* UIKit's presentation transition
+        // animation completes — but every external source this investigation
+        // has found describes the common platform bug as a **sub-second**
+        // flicker (Apple Developer Forums 813579 measured it at well under
+        // 400ms; KeyboardKit's maintainer describes the same transient-then-
+        // settle shape). Starting the monitor from `viewDidAppear` means it
+        // was structurally unable to ever observe that window — every "0
+        // matches, always diverged" result to date could have been measuring
+        // *after* the point where the height (if Aura's behavior is really no
+        // different from the common platform hiccup) had already settled
+        // correctly and then, separately, drifted wrong again — or it could
+        // never have been correct even in that earlier window. Starting from
+        // `viewWillAppear` instead is the only way to actually distinguish
+        // those two possibilities rather than continuing to assume the
+        // second.
+        startFrameMonitor()
+    }
+
+    /// 2026-08-09 (KNOWN-12): the `viewIsAppearing`/`viewDidAppear` half of
+    /// `useSystemHeightOffsetTrick` — see that toggle's doc comment for the
+    /// full reasoning. `viewIsAppearing` (iOS 17+) is Apple's own documented
+    /// point at which the view has accurate, final-for-this-pass geometry
+    /// but has not yet been drawn on screen — the exact moment thread
+    /// 799003's community fix presets its pre-compensated value at.
+    ///
+    /// 2026-08-09, corrected same day: the first version of this method
+    /// force-installed `heightConstraint` here (`if heightConstraint == nil
+    /// { installOrRefreshHeightConstraint() }`) if it didn't already exist,
+    /// in order to have something to read the system offset against. That
+    /// directly contradicts this file's own established, hard-won finding —
+    /// see `installOrRefreshHeightConstraint`'s own doc comment — that
+    /// installing before iOS's first real layout pass loses a priority race
+    /// against iOS's own `.required` transient constraint, which is exactly
+    /// why every other call site defers. On-device, this fired on every
+    /// single appearance (`heightConstraint` is always nil this early —
+    /// this file's own established timing has never installed it before
+    /// `viewDidLayoutSubviews`), meaning the "trick" silently reintroduced a
+    /// known-bad early-install on every appearance while never actually
+    /// finding a system constraint to subtract (it logged "system
+    /// constraint not found before install" 5/5 times) — a real regression
+    /// risk for zero test value. Fixed: no longer force-installs. If
+    /// `heightConstraint` doesn't exist yet, the trick is skipped this
+    /// appearance rather than forcing one into existence early. In
+    /// practice, given the deferred-install timing never has a constraint
+    /// this early, this technique is structurally incompatible with Aura's
+    /// own already-proven-necessary install timing — properly testing it
+    /// would require undoing that fix, which is a worse trade than the
+    /// technique is worth given it's independently expected to fail anyway
+    /// (see the toggle's own doc comment). `useSystemHeightOffsetTrick` is
+    /// reverted to `false` alongside this fix — see KNOWN-ISSUES.md for the
+    /// full account.
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        log.debug("[height] lifecycle: viewIsAppearing")
+        guard Self.useSystemHeightOffsetTrick, isActiveController else { return }
+
+        guard let constraint = heightConstraint else {
+            log.debug("[height] offsetTrick: no height constraint to adjust")
+            return
+        }
+        // Read the system's transient constraint BEFORE any install/
+        // refresh of our own — `installOrRefreshHeightConstraint` strips
+        // every height-attribute constraint on `view`, including this one.
+        guard let systemOffset = readSystemHeightConstraintConstant() else {
+            log.debug("[height] offsetTrick: system constraint not found before install")
+            return
+        }
+        constraint.constant -= systemOffset
+        log.debug("[height] offsetTrick: preset to target minus system offset")
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         log.debug("[height] lifecycle: viewDidAppear")
+
+        // 2026-08-09 (KNOWN-12): the correction half of
+        // `useSystemHeightOffsetTrick` — thread 799003's fix corrects to the
+        // true target here, once the presentation transition has completed
+        // and the pre-compensation from `viewIsAppearing` has done whatever
+        // it was going to do to the first-drawn frame.
+        if Self.useSystemHeightOffsetTrick, isActiveController, let constraint = heightConstraint {
+            constraint.constant = lastRequestedHeight
+            log.debug("[height] offsetTrick: corrected to true target")
+        }
+
+        // 2026-08-09 (KNOWN-12): `useUnconditionalReassertOnAppear` — see
+        // that toggle's doc comment. Mutually exclusive with the offset
+        // trick above in practice (only one lever is ever `true` at a time)
+        // but not written as a hard `else` — both read `heightConstraint`
+        // independently and there is no harm if a future round ever wants
+        // both active together.
+        if Self.useUnconditionalReassertOnAppear, isActiveController, let constraint = heightConstraint {
+            constraint.constant = lastRequestedHeight
+            constraint.isActive = true
+            log.debug("[height] unconditionalReassert: reasserted on viewDidAppear")
+        }
 
         // `needsInputModeSwitchKey` logs a warning and returns an inaccurate
         // result when read before the extension has connected to the host app
@@ -375,12 +1367,41 @@ final class AuraKeyboardController: UIInputViewController {
         requestLexiconFromSystem()
         feedback?.prepare()
         startSampling()
-        startFrameMonitor()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         log.debug("[height] lifecycle: viewWillDisappear")
+
+        // TEMP DIAGNOSTIC (2026-08-07 follow-up) — see
+        // `lastAppearanceSettledHeight`'s doc comment. Deliberately here, not
+        // in `teardownForDismissal()`: that method also runs from
+        // `viewDidDisappear` as a belt-and-braces backup, and logging this
+        // comparison from both call sites was comparing the settled height
+        // against itself milliseconds later on the second call, which is why
+        // an earlier capture showed a suspicious run of "unchanged" results.
+        // `viewWillDisappear` fires exactly once per real dismissal in normal
+        // operation, which this comparison needs.
+        let settledHeight = view.bounds.height
+        if let previous = Self.lastAppearanceSettledHeight {
+            let delta = settledHeight - previous
+            switch delta {
+            case ..<(-150): log.debug("[height] vs previous appearance: decreased, large")
+            case ..<(-1): log.debug("[height] vs previous appearance: decreased, small")
+            case (-1)...1: log.debug("[height] vs previous appearance: unchanged")
+            case 1...150: log.debug("[height] vs previous appearance: increased, small")
+            default: log.debug("[height] vs previous appearance: increased, large")
+            }
+        } else {
+            log.debug("[height] vs previous appearance: first appearance, no baseline")
+        }
+        Self.lastAppearanceSettledHeight = settledHeight
+
+        // 2026-08-09 (KNOWN-12): same call site, same reasoning — once per
+        // real dismissal, reading the settled state right before it tears
+        // down. See `logHostingHandleFrame`'s doc comment.
+        logHostingHandleFrame()
+
         teardownForDismissal()
     }
 
@@ -393,6 +1414,15 @@ final class AuraKeyboardController: UIInputViewController {
     }
 
     deinit {
+        // TEMP DIAGNOSTIC (KNOWN-12 follow-up, 2026-08-07). Compared against
+        // "[height] lifecycle: viewDidLoad" counts in the same capture, this
+        // directly tests the leaked-instance hypothesis from that day's
+        // research (a real, shipped app's bug where old controller instances
+        // were never deallocated across appearances, each independently
+        // fighting over the same constraint): if `deinit` fires once for
+        // every `viewDidLoad`, instances are not leaking. If `viewDidLoad`
+        // outnumbers `deinit`, they are.
+        log.debug("[height] lifecycle: deinit")
         sampleTimer?.invalidate()
         sampleTimer = nil
         frameMonitorTimer?.invalidate()
@@ -416,19 +1446,112 @@ final class AuraKeyboardController: UIInputViewController {
             guard let self else { return }
             let diff = self.view.bounds.height - self.lastRequestedHeight
             // TEMP DIAGNOSTIC (KNOWN-12 follow-up) — magnitude buckets, not
-            // the value itself (PG008 still applies): a plain yes/no
-            // divergence flag can't distinguish "jumped once, holding at a
-            // wrong-but-stable height" from "still climbing tick over tick".
-            // Which bucket fires *changing* across consecutive ticks answers
-            // that without ever naming a number.
+            // the value itself (PG008 still applies — every branch below is a
+            // static string literal, never an interpolation of `diff` or any
+            // other runtime value). A plain yes/no divergence flag can't
+            // distinguish "jumped once, holding at a wrong-but-stable height"
+            // from "still climbing tick over tick". Which bucket fires
+            // *changing* across consecutive ticks answers that without ever
+            // naming the actual number.
+            //
+            // 2026-08-09: narrowed from 6 buckets to 20, 25pt-wide from 0-500
+            // then a final catch-all — the last several captures landed
+            // almost entirely in one coarse "150...400" bucket, which can't
+            // distinguish "consistently ~160pt off" from "consistently
+            // ~390pt off" or anything in between. This resolution is
+            // specifically to find out whether the settled-wrong value is
+            // itself consistent (same 25pt bucket every appearance — would
+            // suggest a fixed, discoverable offset, e.g. matching some other
+            // UI element's height almost exactly) or genuinely varies.
             switch diff {
             case ..<(-150): self.log.debug("[height] frameMonitor: far shorter than requested")
             case ..<(-1): self.log.debug("[height] frameMonitor: shorter than requested")
             case (-1)...1: self.log.debug("[height] frameMonitor: matches")
-            case 1...50: self.log.debug("[height] frameMonitor: diverged, small")
-            case 50...150: self.log.debug("[height] frameMonitor: diverged, medium")
-            case 150...400: self.log.debug("[height] frameMonitor: diverged, large")
-            default: self.log.debug("[height] frameMonitor: diverged, extreme")
+            case 1..<25: self.log.debug("[height] frameMonitor: +1-25")
+            case 25..<50: self.log.debug("[height] frameMonitor: +25-50")
+            case 50..<75: self.log.debug("[height] frameMonitor: +50-75")
+            case 75..<100: self.log.debug("[height] frameMonitor: +75-100")
+            case 100..<125: self.log.debug("[height] frameMonitor: +100-125")
+            case 125..<150: self.log.debug("[height] frameMonitor: +125-150")
+            case 150..<175: self.log.debug("[height] frameMonitor: +150-175")
+            case 175..<200: self.log.debug("[height] frameMonitor: +175-200")
+            case 200..<225: self.log.debug("[height] frameMonitor: +200-225")
+            case 225..<250: self.log.debug("[height] frameMonitor: +225-250")
+            case 250..<275: self.log.debug("[height] frameMonitor: +250-275")
+            case 275..<300: self.log.debug("[height] frameMonitor: +275-300")
+            case 300..<325: self.log.debug("[height] frameMonitor: +300-325")
+            case 325..<350: self.log.debug("[height] frameMonitor: +325-350")
+            case 350..<375: self.log.debug("[height] frameMonitor: +350-375")
+            case 375..<400: self.log.debug("[height] frameMonitor: +375-400")
+            case 400..<425: self.log.debug("[height] frameMonitor: +400-425")
+            case 425..<450: self.log.debug("[height] frameMonitor: +425-450")
+            case 450..<475: self.log.debug("[height] frameMonitor: +450-475")
+            case 475..<500: self.log.debug("[height] frameMonitor: +475-500")
+            default: self.log.debug("[height] frameMonitor: +500 or more")
+            }
+
+            // 2026-08-09 (KNOWN-12) — targeted hypothesis checks, not generic
+            // buckets: is the actual rendered height suspiciously close to
+            // something specific and nameable, rather than just "wrong by
+            // some amount"? Each branch tests one named hypothesis and logs
+            // only whether it held, never a number (PG008). If any of these
+            // fires consistently across appearances, that's a specific,
+            // discoverable mechanism, not a diffuse "iOS ignores us."
+            let screenHeight = UIScreen.main.bounds.height
+            let actual = self.view.bounds.height
+            let requested = self.lastRequestedHeight
+            if abs(actual - screenHeight) <= 2 {
+                self.log.debug("[height] hypothesis: matches full screen height")
+            }
+            if requested > 0, abs(actual - requested * 2) <= 5 {
+                self.log.debug("[height] hypothesis: matches 2x requested height")
+            }
+            if requested > 0, abs(actual - screenHeight + requested) <= 5 {
+                self.log.debug("[height] hypothesis: matches (screen - requested)")
+            }
+            if let window = self.view.window, abs(actual - window.bounds.height) <= 2 {
+                self.log.debug("[height] hypothesis: matches own window height")
+            }
+            // 2026-08-09 (KNOWN-12) — see `useAlternatingHeightTest`'s doc
+            // comment. Only meaningful (and only logged) when that toggle is
+            // on, since with it off, consecutive appearances often request
+            // similar values anyway and a "match" here would be noise, not
+            // signal. `previous` is a real, frozen number from this same
+            // process, not a guess.
+            if Self.useAlternatingHeightTest, let previous = Self.previousAppearanceRequestedHeight {
+                if abs(actual - previous) <= 5 {
+                    self.log.debug("[height] hypothesis: matches PREVIOUS appearance's requested height")
+                } else if requested > 0, abs(actual - requested) <= 5 {
+                    self.log.debug("[height] hypothesis: matches THIS appearance's requested height")
+                } else {
+                    self.log.debug("[height] hypothesis: matches neither this nor previous request")
+                }
+            }
+
+            // 2026-08-09 (KNOWN-12) — since the actual rendered height is now
+            // proven independent of anything this extension declares, the
+            // next question is whether it matches a value *iOS itself*
+            // already knows about for this device: the system keyboard's own
+            // real, on-device height. Reference values are `signalapp/
+            // Signal-iOS`'s real, shipped, device-specific constants
+            // (`SignalUI/Views/CustomKeyboard.swift`, `estimatedKeyboardHeight()`,
+            // measured on real hardware by that team) — not guessed. This
+            // device is iPhone15,4, a notched, non-Plus-size iPhone, so 335 is
+            // the specific expected value if this hypothesis holds; the other
+            // three are included as adjacent device classes in case the
+            // classification is off by one category. Each fires only its own
+            // static string — PG008 compliant, no interpolation.
+            if abs(actual - 208) <= 3 {
+                self.log.debug("[height] hypothesis: matches system keyboard height (compact/landscape)")
+            }
+            if abs(actual - 260) <= 3 {
+                self.log.debug("[height] hypothesis: matches system keyboard height (older non-notch)")
+            }
+            if abs(actual - 335) <= 3 {
+                self.log.debug("[height] hypothesis: matches system keyboard height (notched, non-plus)")
+            }
+            if abs(actual - 345) <= 3 {
+                self.log.debug("[height] hypothesis: matches system keyboard height (notched, plus)")
             }
 
             // TEMP DIAGNOSTIC (KNOWN-12 follow-up) — this whole file has only
@@ -473,6 +1596,64 @@ final class AuraKeyboardController: UIInputViewController {
             } else {
                 self.log.debug("[height] presentation: none")
             }
+
+            // TEMP DIAGNOSTIC (2026-08-07 follow-up). Direct test of a new
+            // hypothesis: is `view` itself silently accumulating extra
+            // subviews across appearances -- e.g. a stale `keyboardView` or
+            // `reflectCard` from a leaked prior instance still attached
+            // somewhere reachable, or `presentReflectCard`/`hideReflectCard`
+            // failing to clean up under some real-world ordering this file's
+            // own review didn't catch -- rather than the container's real,
+            // one-view height simply being told the wrong number by the
+            // system. Exactly one `KeyboardView` should ever exist as a
+            // subview of `view` for the entire life of one controller
+            // instance; more than one is direct, unambiguous proof of
+            // accumulation, not inference from bucketed height alone.
+            let keyboardViewSubviewCount = self.view.subviews.filter { $0 is KeyboardView }.count
+            switch keyboardViewSubviewCount {
+            case 1: self.log.debug("[height] keyboardView subviews: exactly one")
+            case 0: self.log.debug("[height] keyboardView subviews: none")
+            default: self.log.debug("[height] keyboardView subviews: more than one")
+            }
+            switch self.view.subviews.count {
+            case ..<3: self.log.debug("[height] view subview count: low")
+            case 3...4: self.log.debug("[height] view subview count: normal")
+            case 5...8: self.log.debug("[height] view subview count: elevated")
+            default: self.log.debug("[height] view subview count: high")
+            }
+
+            // 2026-08-09 (KNOWN-12): closes a real, structural blind spot
+            // found this round. `logHostingHandleFrame()` — Apple's own
+            // authoritative frame value — only ever fires from
+            // `viewWillDisappear`. A repro that actually reaches the
+            // reported terminal state (grown to cover the whole screen,
+            // undismissable) can, by definition, never trigger a clean
+            // dismissal — so that one diagnostic has never once been able to
+            // observe the exact moment it exists to explain, no matter how
+            // many times a repro is captured. This timer already runs
+            // continuously, independent of dismissal, so it is sampled here
+            // too: every 100ms, for as long as the process is alive, whether
+            // or not the keyboard can still be dismissed normally. Same
+            // 25pt-bucket resolution as `logHostingHandleFrame` for direct
+            // comparability, plus one explicit, named hypothesis check for
+            // the specific claim a lockup repro is expected to confirm.
+            if let hostingHandleHeight = self.readHostingHandleHeight() {
+                switch hostingHandleHeight {
+                case ..<200: self.log.debug("[height] frameMonitor hostingHandle: under 200")
+                case 200..<300: self.log.debug("[height] frameMonitor hostingHandle: 200-300")
+                case 300..<400: self.log.debug("[height] frameMonitor hostingHandle: 300-400")
+                case 400..<600: self.log.debug("[height] frameMonitor hostingHandle: 400-600")
+                case 600..<900: self.log.debug("[height] frameMonitor hostingHandle: 600-900")
+                case 900..<1300: self.log.debug("[height] frameMonitor hostingHandle: 900-1300")
+                case 1300..<1800: self.log.debug("[height] frameMonitor hostingHandle: 1300-1800")
+                default: self.log.debug("[height] frameMonitor hostingHandle: 1800 or more")
+                }
+                if hostingHandleHeight >= screenHeight - 5 {
+                    self.log.debug("[height] frameMonitor hostingHandle: at or above full screen height")
+                }
+            } else {
+                self.log.debug("[height] frameMonitor hostingHandle: not readable")
+            }
         }
     }
 
@@ -497,6 +1678,21 @@ final class AuraKeyboardController: UIInputViewController {
         nudge.reset()
         suggestionBar?.clearSuggestions()
         pendingRevertibleCorrection = nil
+
+        // 2026-08-07 (KNOWN-12): on-device evidence shows this extension's
+        // controller instance is frequently *reused* across separate
+        // appearances rather than recreated (far fewer `viewDidLoad` markers
+        // than appearances in the same capture) — so `keyboardView`/
+        // `suggestionBar`'s frames from the appearance that's ending would
+        // otherwise still be sitting on those views the next time
+        // `viewWillAppear` runs, before the next `viewDidLayoutSubviews` pass
+        // has a chance to recompute them from the current (possibly
+        // different) `view.bounds`. Zeroing them here means a reused instance
+        // always starts its next appearance from a clean, known frame instead
+        // of one carried over from whatever the previous appearance's
+        // transition last left it at.
+        keyboardView?.frame = .zero
+        suggestionBar?.frame = .zero
     }
 
     /// Everything that is per-*field* rather than per-appearance.
@@ -652,7 +1848,12 @@ final class AuraKeyboardController: UIInputViewController {
             keyboardAppearance: hostKeyboardAppearance
         )
         theme = KeyboardTheme.theme(for: style)
-        view.backgroundColor = theme.keyboardBackground
+        // 2026-08-09 (KNOWN-12): see the doc comment on `view.backgroundColor
+        // = .clear` in `viewDidLoad` for why this is `.clear`, not
+        // `theme.keyboardBackground`, now. `keyboardView`/`suggestionBar`
+        // paint their own backgrounds (below) — this call used to be the only
+        // place any of the three did.
+        view.backgroundColor = .clear
         keyboardView?.setTheme(theme)
         suggestionBar?.applyTheme(theme)
         reflectCard?.applyTheme(theme)
@@ -689,7 +1890,7 @@ final class AuraKeyboardController: UIInputViewController {
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         log.debug("[height] lifecycle: viewSafeAreaInsetsDidChange")
-        updateHeightConstraint()
+        installOrRefreshHeightConstraint()
         view.setNeedsLayout()
     }
 
@@ -704,12 +1905,72 @@ final class AuraKeyboardController: UIInputViewController {
             keyboardAppearance: hostKeyboardAppearance
         )
         if expected != theme.style { refreshTheme() }
-        updateHeightConstraint()
+        // 2026-08-07 (KNOWN-12): no longer touches the height constraint here.
+        // This ran on *every single layout pass*, and mutating a constraint's
+        // `.constant` that often, right alongside whatever iOS itself was
+        // doing to its own encapsulated height constraint on the same passes,
+        // is exactly the "two things writing the same property within
+        // milliseconds" pattern that on-device logging caught in the two
+        // disproven 2026-08-06 attempts. Real, content-driven height changes
+        // now go through `installOrRefreshHeightConstraint()` from the
+        // specific places content actually changes (reflect card show/hide,
+        // safe-area change, the deferred first-layout-pass install below) —
+        // not unconditionally, every pass, forever.
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        // Defensive backstop: `logSuperviewTiming` has only ever measured
+        // `view.superview` present by `viewWillAppear`, never absent — this
+        // is a cheap, idempotent no-op in that expected case, and a real
+        // catch if some future appearance ever proves that timing wrong.
+        installRootViewPositionConstraintsIfNeeded()
         guard view.bounds.width > 0 else { return }
+
+        if Self.installCustomHeightConstraint {
+            if !hasInstalledHeightConstraintThisAppearance {
+                hasInstalledHeightConstraintThisAppearance = true
+                logSuperviewTiming(at: "viewDidLayoutSubviews")
+                // Deferred one run-loop turn past this, the *first*, layout
+                // pass of the appearance — see
+                // `installOrRefreshHeightConstraint`'s doc comment for why
+                // installing synchronously here loses a priority race against
+                // iOS's own transient height constraint.
+                //
+                // 2026-08-09 (KNOWN-12): guarded by `appearanceGeneration` —
+                // see that property's doc comment. This closure is
+                // fire-and-forget and this instance is frequently reused
+                // across appearances, so without this guard a fast dismiss/
+                // reopen could let a stale closure from appearance N call
+                // `installOrRefreshHeightConstraint()` during appearance N+1,
+                // at a point uncorrelated with N+1's own transient system
+                // constraint window.
+                let expectedGeneration = appearanceGeneration
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.appearanceGeneration == expectedGeneration else {
+                        self?.log.debug("[height] installHeightConstraint: stale closure dropped")
+                        return
+                    }
+                    self.installOrRefreshHeightConstraint()
+                }
+            } else if !Self.useDemoteThenInstallTechnique
+                        && view.constraints.filter({ $0.firstAttribute == .height }).count > 1 {
+                // Self-healing: the system re-added its own height constraint
+                // alongside ours later in this same appearance. Re-run the
+                // strip-and-reinstall rather than mutating a constraint's
+                // `.constant` in place on every pass — see
+                // `viewWillLayoutSubviews` above for why that specific
+                // pattern was removed. Not applicable under
+                // `useDemoteThenInstallTechnique`: there, the system's height
+                // constraint is deliberately left active (just demoted to
+                // `.defaultHigh`), so more than one `.height`-attribute
+                // constraint on `view` is the expected steady state, not a
+                // signal to strip-and-reinstall — doing so anyway would
+                // re-create the exact tie this technique exists to avoid.
+                log.debug("[height] installHeightConstraint: system re-added, reinstalled")
+                installOrRefreshHeightConstraint()
+            }
+        }
 
         let width = view.bounds.width
         // The nudge is the whole product; it does not get to be the thing that
@@ -738,8 +1999,23 @@ final class AuraKeyboardController: UIInputViewController {
             top = barHeight
         }
 
-        keyboardView.frame = CGRect(x: 0, y: top, width: width,
-                                    height: max(0, view.bounds.height - top))
+        // 2026-08-07 (KNOWN-12): bottom-anchored and clamped to the key
+        // grid's own preferred height, not stretched to fill whatever height
+        // `view.bounds` currently reports. iOS's height negotiation for
+        // keyboard extensions is documented (2026-08-07 research — KeyboardKit
+        // maintainer's own on-device comparison, Apple Developer Forums
+        // reports) to be flaky in-flight even for shipped, well-known
+        // keyboards; the working theory for why Aura's version of that same
+        // platform flakiness reads as "unusable, covers the screen" while
+        // Gboard's reads as "a tiny harmless sliver" is that Gboard never lets
+        // its key grid stretch to fill an over-tall container the way this
+        // line used to. An over-tall `view.bounds.height` now shows up as a
+        // gap between the top band and the key grid — cosmetically imperfect,
+        // still fully usable — instead of stretched, mispositioned keys.
+        let available = max(0, view.bounds.height - top)
+        let keyboardHeight = min(available, keyboardView.preferredHeight(forWidth: width))
+        keyboardView.frame = CGRect(x: 0, y: view.bounds.height - keyboardHeight,
+                                    width: width, height: keyboardHeight)
         log.debug("[height] viewDidLayoutSubviews")
     }
 
@@ -752,44 +2028,6 @@ final class AuraKeyboardController: UIInputViewController {
             return card.preferredHeight(forWidth: max(0, width - 16 - 2 * sideInset)) + 16
         }
         return suggestionBar.preferredHeight()
-    }
-
-    private func updateHeightConstraint() {
-        // No fallback width here: a guessed width feeds directly into the
-        // computed height (KeyboardMetrics scales row height by width), so a
-        // wrong guess produces a visibly wrong height rather than a merely
-        // stale one. Skipping until bounds is real matches the same guard in
-        // viewDidLayoutSubviews below.
-        guard let constraint = heightConstraint, keyboardView != nil, view.bounds.width > 0 else { return }
-        let width = view.bounds.width
-        let target = Self.diagnosticFixedHeight
-            ?? (topBandHeight(forWidth: width) + keyboardView.preferredHeight(forWidth: width))
-        // TEMP DIAGNOSTIC (KNOWN-12 follow-up) — remove once the growth bug is
-        // pinned down on-device. No interpolation (PG008: the keyboard log may
-        // not carry runtime values, geometry included) — these are static
-        // markers only, so the *sequence and rate* of log lines is the signal,
-        // not their content. A tight, unbroken run of "changed" lines with no
-        // lifecycle marker between them is itself proof of a self-sustaining
-        // layout loop, without ever naming a number.
-        lastRequestedHeight = target
-        if abs(constraint.constant - target) > 0.5 {
-            constraint.constant = target
-            log.debug("[height] updateHeightConstraint: changed")
-        } else {
-            log.debug("[height] updateHeightConstraint: unchanged")
-        }
-        // REMOVED 2026-08-07 (KNOWN-12): this used to also reach into `view`'s
-        // constraint list and either overwrite or deactivate UIKit's own
-        // `"UIView-Encapsulated-Layout-Height"` constraint. Live logging
-        // showed that constraint being found and re-neutralized five-plus
-        // times within 150ms of a single appearance -- proof iOS itself keeps
-        // recreating/reactivating it, almost certainly as part of its own
-        // legitimate height-lock during the show/hide transition animation.
-        // Fighting a mechanism that keeps rebuilding itself can't win, and
-        // may have been actively destabilizing that transition rather than
-        // fixing anything -- removed. See `installHeightConstraint()` above
-        // for the new approach: stop trying to suppress the system's
-        // constraint and instead make ours unconditionally win.
     }
 
     /// No-op when neither the mode nor the field context changed — which is the
@@ -883,7 +2121,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// `insertText` round trip that preceded it, and unconditional so that no
     /// future edit can reintroduce a "we already know this field" shortcut.
     private func syncFieldIdentity() {
-        let identifier = textDocumentProxy.documentIdentifier
+        let identifier = safeDocumentIdentifier()
         let previousTraits = fieldTraits
         fieldTraits = FieldTraits.snapshot(of: textDocumentProxy)
 
@@ -1110,11 +2348,29 @@ final class AuraKeyboardController: UIInputViewController {
         // The keys do not move, they are simply pushed down by the new band —
         // no key is ever covered, and typing continues throughout. (§A.0)
         view.setNeedsLayout()
+        // 2026-08-09 (KNOWN-12): logged marker, not a behavior change. A fresh
+        // audit of this file (prompted by the founder's "continue... ultra
+        // investigative and precise") found that `presentReflectCard`/
+        // `hideReflectCard` are a SECOND entry point into
+        // `installOrRefreshHeightConstraint()`, entirely independent of the
+        // appearance-lifecycle path every prior capture has instrumented —
+        // a nudge card can show/hide mid-appearance, well after
+        // `viewWillAppear`'s own deferred install already ran. This alone is
+        // very unlikely to be the ratchet's cause (the 2026-08-09
+        // `useAlternatingHeightTest` result already proved this file's
+        // *requested* height has zero effect on the window's actual
+        // rendered size, and this call still only ever computes a fresh,
+        // bounded value from content — never an accumulator), but it has
+        // never been distinguished in a capture from the lifecycle-driven
+        // calls, so a repro that happens to trigger a nudge mid-session
+        // could not previously tell the two apart. This one line closes
+        // that gap for free on the next capture, whichever it is.
+        log.debug("[height] installHeightConstraint: triggered by reflect card show")
         UIView.animate(withDuration: 0.22,
                        delay: 0,
                        options: [.curveEaseOut, .beginFromCurrentState],
                        animations: { [weak self] in
-            self?.updateHeightConstraint()
+            self?.installOrRefreshHeightConstraint()
             self?.view.layoutIfNeeded()
         })
     }
@@ -1125,15 +2381,18 @@ final class AuraKeyboardController: UIInputViewController {
         card.removeFromSuperview()
         reflectCard = nil
         view.setNeedsLayout()
+        // 2026-08-09 (KNOWN-12): see the matching marker in
+        // `presentReflectCard` above — same reasoning, the hide path.
+        log.debug("[height] installHeightConstraint: triggered by reflect card hide")
         guard animated else {
-            updateHeightConstraint()
+            installOrRefreshHeightConstraint()
             return
         }
         UIView.animate(withDuration: 0.2,
                        delay: 0,
                        options: [.curveEaseOut, .beginFromCurrentState],
                        animations: { [weak self] in
-            self?.updateHeightConstraint()
+            self?.installOrRefreshHeightConstraint()
             self?.view.layoutIfNeeded()
         })
     }

@@ -41,7 +41,12 @@ final class SuggestionBarView: UIView {
     init(theme: KeyboardTheme) {
         self.theme = theme
         super.init(frame: .zero)
-        backgroundColor = .clear
+        // 2026-08-09 (KNOWN-12): was `.clear`, relying on
+        // `AuraKeyboardController.view`'s own background showing through.
+        // That stops working now that `view` itself is `.clear` — see
+        // `AuraKeyboardController.swift`'s `view.backgroundColor` doc comment
+        // for why. Paint this bar's own real content area opaque directly.
+        backgroundColor = theme.keyboardBackground
 
         for index in 0..<Self.slotCount {
             let button = UIButton(type: .system)
@@ -120,6 +125,7 @@ final class SuggestionBarView: UIView {
 
     func applyTheme(_ theme: KeyboardTheme) {
         self.theme = theme
+        backgroundColor = theme.keyboardBackground
         for button in buttons {
             button.setTitleColor(theme.suggestionForeground, for: .normal)
         }

@@ -29,14 +29,30 @@ protocol KeyboardViewDelegate: AnyObject {
     func keyboardView(_ view: KeyboardView, didCreateNextKeyboardControl control: UIControl)
 }
 
-/// `UIInputViewAudioFeedback` has to be adopted by the input view itself, not
-/// by a subview, for `playInputClick()` to be honoured. `AuraKeyboardController`
-/// installs one of these as its `inputView`.
+/// 2026-08-09: the doc comment this replaced claimed `UIInputViewAudioFeedback`
+/// "has to be adopted by the input view itself, not by a subview" and that
+/// `AuraKeyboardController` "installs one of these as its `inputView`" — neither
+/// half of that was ever actually true in this codebase (nothing ever
+/// constructed or installed an `AuraInputView`; `README.md`'s own known-gaps
+/// table has long flagged the resulting silent key clicks). Real, working,
+/// shipped counter-evidence found during KNOWN-12 research: `lime-ime/limeime`
+/// adopts this protocol directly on its `KeyboardView` — a plain `UIView`
+/// *subview* added to the controller's `view`, structurally identical to how
+/// Aura's own `KeyboardView` is used — not on a dedicated `UIInputView`. See
+/// `KeyboardView`'s conformance below, which is the actual fix; `AuraInputView`
+/// is kept only because nothing else in this file references it and deleting
+/// dead code isn't this pass's job — it is not installed anywhere and has no
+/// effect.
 final class AuraInputView: UIInputView, UIInputViewAudioFeedback {
     var enableInputClicksWhenVisible: Bool { true }
 }
 
-final class KeyboardView: UIView, KeyViewDelegate {
+final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
+    /// Matches `lime-ime/limeime`'s real, shipped pattern exactly (its own
+    /// `KeyboardView`, also a plain `UIView` subview, adopts this the same
+    /// way) — see the comment on `AuraInputView` above for why this replaced
+    /// the previous (untested, never-wired-up) approach.
+    var enableInputClicksWhenVisible: Bool { true }
 
     weak var delegate: KeyboardViewDelegate?
 
@@ -57,7 +73,13 @@ final class KeyboardView: UIView, KeyViewDelegate {
         self.metrics = KeyboardMetrics.metrics(containerWidth: 0, idiom: idiom, isLandscape: false)
         super.init(frame: .zero)
         isMultipleTouchEnabled = true
-        backgroundColor = .clear
+        // 2026-08-09 (KNOWN-12): was `.clear`, relying on
+        // `AuraKeyboardController.view`'s own background showing through.
+        // That stops working now that `view` itself is `.clear` — see
+        // `AuraKeyboardController.swift`'s `view.backgroundColor` doc comment
+        // for why. Paint the key grid's own real content area opaque
+        // directly.
+        backgroundColor = theme.keyboardBackground
         rebuildKeyViews()
     }
 
@@ -104,6 +126,7 @@ final class KeyboardView: UIView, KeyViewDelegate {
     func setTheme(_ theme: KeyboardTheme) {
         guard theme.style != self.theme.style else { return }
         self.theme = theme
+        backgroundColor = theme.keyboardBackground
         for row in keyViews { for view in row { view.apply(theme: theme) } }
     }
 

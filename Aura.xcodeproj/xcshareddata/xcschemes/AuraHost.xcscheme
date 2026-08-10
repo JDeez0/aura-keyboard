@@ -51,6 +51,17 @@
                ReferencedContainer = "container:Aura.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "C8795B67EBFC36A3F7603603"
+               BuildableName = "AuraHostUITests.xctest"
+               BlueprintName = "AuraHostUITests"
+               ReferencedContainer = "container:Aura.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>
