@@ -14,6 +14,11 @@ struct AuraHostApp: App {
     @StateObject private var model = AppModel(dependencies: .live())
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        // KNOWN-12 host-side geometry capture (DEBUG-only no-op in Release).
+        KeyboardFrameDiagnostic.shared.install()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

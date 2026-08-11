@@ -189,6 +189,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// crash -- so tomorrow's real attempt starts from fact instead of a
     /// guess from a 2017-era reverse-engineered header.
     private func logNSISEngineTraceAvailability() {
+        guard Self.enableKnown12Diagnostics else { return }
         guard let engineClass = NSClassFromString("NSISEngine") as? NSObject.Type else {
             log.debug("[nsisengine] class: not found")
             return
@@ -244,6 +245,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// KNOWN-12) — so this specific read carries a well-established, much lower
     /// risk profile within this codebase already.
     private func logSuperviewTiming(at point: String) {
+        guard Self.enableKnown12Diagnostics else { return }
         let hasSuperview = view.superview != nil
         switch (point, hasSuperview) {
         case ("viewDidLoad", true): log.debug("[height] superview timing: present at viewDidLoad")
@@ -305,6 +307,7 @@ final class AuraKeyboardController: UIInputViewController {
     private static var hasEverRecordedAnAppearance = false
 
     private func logHostedWindowIdentityAcrossAppearances() {
+        guard Self.enableKnown12Diagnostics else { return }
         guard let hostedWindow = view.window else {
             log.debug("[height] hostedWindow identity: no window yet")
             return
@@ -335,6 +338,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// the very next repro (see `logHostedWindowIdentityAcrossAppearances`'s
     /// doc comment for the correction).
     private func logHostedWindowClassName() {
+        guard Self.enableKnown12Diagnostics else { return }
         guard let hostedWindow = view.window else {
             log.debug("[height] hostedWindow class: no window yet")
             return
@@ -368,6 +372,10 @@ final class AuraKeyboardController: UIInputViewController {
     /// timer's own new block below for why this matters. Pure KVC read, same
     /// `responds(to:)` guards, no behavior change from the original.
     private func readHostingHandleHeight() -> CGFloat? {
+        // 2026-08-11 (KNOWN-12): defensive — both callers are themselves
+        // gated, but this is the single most hosting-adjacent read in the
+        // file, so it refuses on its own too. See `enableKnown12Diagnostics`.
+        guard Self.enableKnown12Diagnostics else { return nil }
         guard let hostedWindow = view.window as? NSObject else { return nil }
         let hostingHandleSelector = NSSelectorFromString("hostingHandle")
         guard hostedWindow.responds(to: hostingHandleSelector) else { return nil }
@@ -379,6 +387,7 @@ final class AuraKeyboardController: UIInputViewController {
     }
 
     private func logHostingHandleFrame() {
+        guard Self.enableKnown12Diagnostics else { return }
         guard let height = readHostingHandleHeight() else {
             log.debug("[height] hostingHandle: not readable")
             return
@@ -1044,6 +1053,42 @@ final class AuraKeyboardController: UIInputViewController {
     /// comment predicted going in.
     private static let useUnconditionalReassertOnAppear = false
 
+    /// 2026-08-11 (KNOWN-12): master kill switch for every diagnostic
+    /// *instrument* in this file — see finding F3 of the 2026-08-11
+    /// re-evaluation. The investigation has already proven that merely
+    /// *reading* hosting-adjacent private state can perturb the bug under
+    /// test (the read-only `self.inputView` access in `viewDidLoad`
+    /// measurably worsened KNOWN-12 — see that reverted block's comment),
+    /// and the 100ms KVC reads of `_UIHostedWindow.hostingHandle
+    /// .rootLayerFrame` are in the same hosting-adjacent class, so none of
+    /// this file's instruments can be assumed observer-neutral anymore.
+    /// Flipping this to `false` branches out every KNOWN-12 diagnostic
+    /// instrument at once — the `frameMonitor` timer (including all of its
+    /// hypothesis checks and its 100ms `hostingHandle` KVC sampling), every
+    /// `hostingHandle`/window KVC read (`readHostingHandleHeight`/
+    /// `logHostingHandleFrame`), the window-identity weak-reference check
+    /// (`logHostedWindowIdentityAcrossAppearances`), the window class check
+    /// (`logHostedWindowClassName`), superview timing logging
+    /// (`logSuperviewTiming`), the NSISEngine existence check
+    /// (`logNSISEngineTraceAvailability`), and the settled-height
+    /// vs-previous-appearance comparison in `viewWillDisappear` — so a
+    /// device build can test KNOWN-12 with ZERO observer-effect risk.
+    ///
+    /// Deliberately NOT gated by this switch, because they change (or
+    /// protect) real behavior rather than observe it: the root-view position
+    /// fix (`useRootViewPositionFix`), the cooperative container fill
+    /// (`useCooperativeContainerFill`), `safeDocumentIdentifier()` (a crash
+    /// fix, not a diagnostic), all constraint install/teardown logic, and
+    /// the static lifecycle markers (`"[height] lifecycle: ..."` — plain
+    /// string logs that read no view/window state, kept so a control-build
+    /// capture can still be aligned appearance by appearance).
+    ///
+    /// `true` is the normal, shipped state: current behavior unchanged,
+    /// every instrument live. Flip to `false` for exactly the
+    /// observer-effect control build; revert after, per this file's
+    /// established single-variable practice.
+    private static let enableKnown12Diagnostics = true
+
     /// Reads whichever height-attribute constraint on `view` is NOT Aura's
     /// own (matched by absence of the `"aura.heightConstraint"` identifier,
     /// not by guessing Apple's private identifier string, which this file
@@ -1382,25 +1427,27 @@ final class AuraKeyboardController: UIInputViewController {
         // an earlier capture showed a suspicious run of "unchanged" results.
         // `viewWillDisappear` fires exactly once per real dismissal in normal
         // operation, which this comparison needs.
-        let settledHeight = view.bounds.height
-        if let previous = Self.lastAppearanceSettledHeight {
-            let delta = settledHeight - previous
-            switch delta {
-            case ..<(-150): log.debug("[height] vs previous appearance: decreased, large")
-            case ..<(-1): log.debug("[height] vs previous appearance: decreased, small")
-            case (-1)...1: log.debug("[height] vs previous appearance: unchanged")
-            case 1...150: log.debug("[height] vs previous appearance: increased, small")
-            default: log.debug("[height] vs previous appearance: increased, large")
+        if Self.enableKnown12Diagnostics {
+            let settledHeight = view.bounds.height
+            if let previous = Self.lastAppearanceSettledHeight {
+                let delta = settledHeight - previous
+                switch delta {
+                case ..<(-150): log.debug("[height] vs previous appearance: decreased, large")
+                case ..<(-1): log.debug("[height] vs previous appearance: decreased, small")
+                case (-1)...1: log.debug("[height] vs previous appearance: unchanged")
+                case 1...150: log.debug("[height] vs previous appearance: increased, small")
+                default: log.debug("[height] vs previous appearance: increased, large")
+                }
+            } else {
+                log.debug("[height] vs previous appearance: first appearance, no baseline")
             }
-        } else {
-            log.debug("[height] vs previous appearance: first appearance, no baseline")
-        }
-        Self.lastAppearanceSettledHeight = settledHeight
+            Self.lastAppearanceSettledHeight = settledHeight
 
-        // 2026-08-09 (KNOWN-12): same call site, same reasoning — once per
-        // real dismissal, reading the settled state right before it tears
-        // down. See `logHostingHandleFrame`'s doc comment.
-        logHostingHandleFrame()
+            // 2026-08-09 (KNOWN-12): same call site, same reasoning — once
+            // per real dismissal, reading the settled state right before it
+            // tears down. See `logHostingHandleFrame`'s doc comment.
+            logHostingHandleFrame()
+        }
 
         teardownForDismissal()
     }
@@ -1441,6 +1488,11 @@ final class AuraKeyboardController: UIInputViewController {
     /// must be in front-end rendering (e.g. a CALayer-level transform) rather
     /// than the view's actual `bounds`.
     private func startFrameMonitor() {
+        // 2026-08-11 (KNOWN-12): the timer body is pure observation — every
+        // branch only logs; nothing downstream consumes anything it computes
+        // — so branching the whole monitor out is behavior-neutral. See
+        // `enableKnown12Diagnostics`.
+        guard Self.enableKnown12Diagnostics else { return }
         frameMonitorTimer?.invalidate()
         frameMonitorTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             guard let self else { return }

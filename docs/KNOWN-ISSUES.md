@@ -3058,6 +3058,99 @@ no one else has solved this severity; the third (commercial keyboards) found onl
 evidence. No Apple radar/FB number exists for this bug anywhere reachable. Apple Feedback remains the
 highest-confidence next lever not yet pulled, at the founder's discretion.
 
+**2026-08-11, full ground-up re-evaluation at the founder's direction ("completely reevaluate the issue from
+inside and out, be completely critical in every way") — an adversarial methodology audit, a differential code
+audit, a fresh external research sweep, and a re-mining of the raw capture archive. The re-mining produced
+the single largest evidentiary advance of the investigation, and the audit found that both conclusions
+steering strategy were never actually controlled for.**
+
+**Headline: the host side of the size negotiation had never been observed — and when the one truly
+system-wide capture in the archive was finally mined for it, it contained the smoking gun in exact numbers.**
+The capture this file's 2026-08-09 entry believed was "system-wide" (`ratchet_repro_syslog`) in fact contains
+only AuraKeyboard-process lines; the genuinely system-wide capture (`urgent_syslog_1786296073.log`, 202MB,
+2026-08-09 11:21–11:29, taken for an unrelated false-alarm check and never mined) shows, verbatim:
+
+- `MobileSafari{UIKitCore}: -[_UIRemoteKeyboards signalToProxyKeyboardChanged:...] Signaling keyboard changed
+  ... position {{0, -807}, {393, 1659}}; on screen YES ...` — **Safari believes the keyboard is 1659pt tall
+  (852pt screen + 807pt above the top edge), and it signals this 190ms BEFORE Aura's view controller is even
+  created** (44.155 vs 44.343 in the timeline). The wrong size is seeded from state carried inside the
+  long-running host-app process from an earlier session — not computed during this appearance at all.
+- A literal ratchet caught in-flight: `prepareToMoveKeyboard` heights going `1870 → 1887` (+17pt — exactly
+  the hidden-keyboard strip height) **during a dismissal**, alongside eight
+  `+[UIInputViewSetPlacementInvisible placementWithPlacement:]: Should not be called with an invisible
+  placement` UIKitCore ERRORs in SpringBoard fired precisely during that churn. An accumulation mechanism,
+  operating even while hiding, with an attached UIKit error signature nobody has previously connected to
+  this bug.
+- On iOS 26 the extension is hosted by the **client app itself** (Safari creates the
+  `_UIRemoteInputViewController`; runningboardd shows Safari holding the `UIHostedWindow` assertion and
+  endowing the extension's visibility) — not SpringBoard, not a daemon. The host-side keyboard-UI system
+  process is `InputUI` (`/Applications/InputUI.app`, mach service `com.apple.inputservice.keyboardui` — the
+  concrete server-side owner the `UIKeyboardUIService` header research could only hypothesize about), but it
+  logs no geometry; the tracked-rect state lives in UIKit's `_UIRemoteKeyboards`/keyboard-tracking machinery
+  **inside each host app's process**.
+
+**This reframes the working model:** the "memory" that seeds every fresh `_UIHostedWindow` with a wrong size
+is per-host-app, in-process UIKit state (`_UIRemoteKeyboards`' tracked keyboard rect), which ratchets across
+show/hide transitions and resets only when the **host app** dies — matching the observed recovery
+(force-close the host app) exactly, and explaining why every extension-side lever was structurally incapable
+of touching it. It also connects directly to the SDK question below: this machinery runs inside host apps,
+and iOS 26 gates host-app keyboard geometry on SDK/compatibility mode.
+
+**The adversarial methodology audit (full report in issue #201) found, most load-bearing first:**
+1. **No minimal control extension was ever built** — every "Aura-specific vs platform" conclusion rests on
+   the Gboard comparison, which confounds codebase, toolchain, SDK, signing, and install path at once. The
+   KeyboardKit maintainer's own prescribed control ("create a new iOS project with a custom keyboard
+   extension") was quoted in this file and never run.
+2. **The linked-SDK confound was never examined.** Aura is an iOS 18.2-SDK binary on iOS 26.5. Verified
+   externally: Apple has required Xcode 26 / iOS 26 SDK for all App Store uploads **since 2026-04-28** (the
+   current toolchain is un-submittable regardless of this bug); iOS 26 keyboard geometry is demonstrably
+   gated on design/compatibility mode (IQKeyboardManager#2177: compatibility-mode apps get legacy
+   keyboard-chrome metrics; Apple forums 800838 is titled "Extra margins around custom keyboard extensions in
+   iOS 26 native apps"). Every mild-symptom public reporter is presumably a current-SDK binary; Aura may be
+   alone on the legacy hosting path.
+3. **Observer effect never controlled:** every capture since 2026-08-07 ran with the 100ms frameMonitor
+   KVC-reading private hosting state, after this file itself proved a mere `self.inputView` read materially
+   worsens the bug. No diagnostics-free repro exists.
+4. **PG008 bucketing structurally blinded the investigation to the growth curve** (the "600-900" bucket is
+   300pt wide; 700→852 growth logs identically), which is why the founder's screenshot-verified growth and
+   the "flat forever" captures were never reconciled. PG008 governs the keyboard target only — host-side
+   numeric logging was always available and never used.
+5. Unrun controls now scheduled: Gboard through the actual burst-lockup protocol; Simulator repro check
+   (would unlock the View Debugger); reboot/fresh-bundle-ID retest against the cache hypotheses; stripped
+   sibling-extensions install; Release-config build; the unexplained "priming appearance"; browser-session
+   verification of the DTS quote and LimeIME corpus per this file's own anti-fabrication rule.
+
+**New scaffolding, in-tree and ready to build:**
+- `tools/minimal-kbd/` — the control probe: stock keyboard template, no height constraint, no timers, no
+  private API, fresh bundle identity (doubles as the different-bundle-ID cache test), host app that displays
+  system-reported keyboard frames on screen. `KbdProbe.xcodeproj` already generated.
+- `app-host/ios/AuraHost/Support/KeyboardFrameDiagnostic.swift` — DEBUG-only, logs the exact numeric
+  keyboard frame the system reports to AuraHost (the `_UIRemoteKeyboards`-fed value the mining proved is
+  where the defect lives), PG008-exempt by scope.
+- A diagnostics master kill-switch in `AuraKeyboardController` (`enableKnown12Diagnostics`) for
+  observer-effect-free control builds.
+- pymobiledevice3 upgraded 10.3.2.dev36 → 10.7.3 (includes the June fix family for the `dvt oslog` decoder
+  crash that destroyed the `useCooperativeContainerFill` capture; note v10.5+ changed machine-readable
+  output formats).
+
+**Ranked next experiments (each cheap, each decisive about a different branch):**
+1. Minimal probe on-device through the burst repro — splits environment from Aura's code in one test.
+2. Diagnostics-free Aura build (`enableKnown12Diagnostics = false`) — closes the observer-effect question.
+3. **iOS 26 SDK rebuild** (Xcode 26.0–26.3 needs only macOS Sequoia 15.6+; also available via CI, which
+   already targets Xcode 26 and is failing solely on a GitHub billing/spending-limit error) — tests the
+   compatibility-path hypothesis and is mandatory for shipping anyway.
+4. Repro typed into AuraHost with `KeyboardFrameDiagnostic` live — numeric host-side growth curve per cycle,
+   in a host app we control end to end.
+5. Next syslog captures: system-wide, filtered post-hoc on the now-known signatures
+   (`signalToProxyKeyboardChanged`, `prepareToMoveKeyboard`, `UIInputViewSetPlacementInvisible`,
+   KeyboardArbiter) — the host side, no longer the extension side.
+
+**Infrastructure state (2026-08-11):** phone not connected (no Apple USB device); `usbmuxd` still dead from
+its 2026-08-10 segfault (needs `sudo systemctl restart usbmuxd`); Mac VM unreachable (connection refused —
+QEMU guest on the brother's host appears down; also needs its macOS version checked against Xcode 26's
+Sequoia 15.6 floor); GitHub Actions blocked by account billing. A stale mem-poll loop from the 2026-08-09
+session was found still running against the disconnected device and killed.
+
 ---
 
 ## KNOWN-11 — Three visual-design changes landed together, none device-verified

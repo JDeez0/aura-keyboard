@@ -1,0 +1,94 @@
+# tools/minimal-kbd — KNOWN-12 control experiment (2026-08-11 re-evaluation, finding F1).
+#
+# A completely stock keyboard extension + trivial host app, built through the SAME
+# toolchain / signing / install pipeline as Aura, under a FRESH bundle identity.
+# It exists to answer the one question three days of investigation never controlled for:
+# does the oversized-container / full-screen-lockup behavior follow AURA'S CODE, or does
+# it follow the ENVIRONMENT (toolchain SDK, signing, install path, device, OS,
+# per-identity host-side state)?
+#
+#   probe locks up too   -> environmental. Every Aura-code-level hypothesis is exonerated
+#                           at once; suspicion moves to the iOS 18.2-SDK-on-iOS-26.5
+#                           compatibility path (rebuild with Xcode 26) and the platform.
+#   probe behaves fine   -> Aura-specific. Binary-search Aura's differences (frameMonitor
+#                           private-API reads, root-view TAMIC changes, classifier load,
+#                           per-appearance XPC) by disabling them one at a time.
+#
+# Fresh bundle IDs (com.jasperdeen.kbdprobe[.keyboard]) are deliberate: they double as
+# the "different bundle identity" experiment — any system-side cached size state keyed by
+# extension identity cannot apply to a first-ever-installed identity.
+#
+# Generate (from the repo root, same XcodeGen bootstrap as the main project):
+#   xcodegen generate --spec tools/minimal-kbd/project.yml --project tools/minimal-kbd
+# Then build tools/minimal-kbd/KbdProbe.xcodeproj on the VM exactly like Aura.xcodeproj
+# (scheme ProbeHost), and install the built .app with pymobiledevice3 apps install.
+#
+# This is a diagnostic probe. It never ships. It logs only geometry, never text.
+
+name: KbdProbe
+
+options:
+  bundleIdPrefix: com.jasperdeen
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Same convention as the main project: resolved from the environment at build
+    # time on the VM (export AURA_DEVELOPMENT_TEAM=... before launching the build).
+    DEVELOPMENT_TEAM: $(AURA_DEVELOPMENT_TEAM)
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      CODE_SIGN_STYLE: Automatic
+
+configs:
+  Debug: debug
+  Release: release
+
+targets:
+
+  ProbeHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: ProbeHost
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.kbdprobe
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+    dependencies:
+      - target: ProbeKeyboard
+        embed: true
+
+  ProbeKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ProbeKeyboard
+    info:
+      path: ProbeKeyboard/Info.plist
+      properties:
+        CFBundleDisplayName: KbdProbe
+        NSExtension:
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-US
+            # Deliberately FALSE (unlike Aura's true): the probe starts from the most
+            # minimal configuration. If the probe is clean, a second arm flips this to
+            # true to test the Full Access / open-access hosting configuration axis.
+            RequestsOpenAccess: false
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.kbdprobe.keyboard
