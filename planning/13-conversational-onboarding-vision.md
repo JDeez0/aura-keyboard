@@ -65,6 +65,22 @@ tracked in the issues referenced at the bottom.
    (e.g. Spotify DJ) as a *category* reference only — Aura's own vibe, no direct
    imitation.
 
+## Founder direction decisions (2026-08-11, Q&A pass)
+
+1. **Voice**: design the whole experience voice-ready; ship voice in v1 only if research
+   confirms the iOS 26 on-device speech stack is genuinely smooth — otherwise voice lands
+   in the first update. ("Voice if it's easy.")
+2. **Bot brain**: lean "smart interview first" (conversational-feeling guided setup that
+   maps free text + tappable suggestions onto goal templates, custom keywords, and
+   sliders; the on-device AI brain slots in later) — but held open pending extensive
+   research on Apple's on-device model before locking. ("1 but also 3, do extensive
+   research.")
+3. **Brand vibe**: **Sleek & premium** (darker, glassy, glowing accent, quietly
+   futuristic) × **Clean & typographic** (white space, type-led, no decoration).
+   Explicitly NOT warm/cozy, NOT playful.
+4. **Sequencing**: **keyboard craft ships first**; onboarding overhaul is planned in
+   parallel and executes second.
+
 ## Interactions with existing decisions (flags, not conclusions)
 
 - OD-1 (deterministic Tier-0 composer, LLM demoted to Phase 3) predates this vision; the
