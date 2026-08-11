@@ -17,6 +17,23 @@ A dated record of **decisions, gates and material changes**. Newest first.
 
 ---
 
+## 2026-08-11 — KNOWN-12 fixed and closed; CI disabled in favor of the pre-commit gate
+
+**Change:** the launch-blocking iOS keyboard lockup (KNOWN-12, #201) is fixed by
+`useContentDrivenHeightChain` (commit `6e78275`) and founder-confirmed on-device. Root cause proven
+numerically: iOS 26.x host-side keyboard memory inflates by a fixed offset per attach and only a
+content-derived fitting size lets the host correct it; Aura's container-filling layouts were never
+correctable. A stock-template control probe (`tools/minimal-kbd`) isolated platform vs Aura halves.
+**Decision (founder):** GitHub Actions disabled repo-wide (macOS runner billing); the test gate moved
+into the pre-commit hook (`scripts/preflight.sh` now runs Swift/Python/parity suites conditionally,
+installed via `core.hooksPath`).
+**Impact:** the keyboard is usable on-device; the remaining transient is the same ~30ms flash all
+third-party keyboards show. NEW CONSTRAINT (#203): App Store uploads have required Xcode 26 / iOS 26 SDK
+since 2026-04-28, the Mac VM (macOS 14.8.7) cannot run Xcode 26 (needs Sequoia 15.6+), and with Actions
+off there is currently NO submittable-build path — resolve before any TestFlight/App Store milestone.
+Apple Feedback decision tracked in #204 (draft: `docs/research/apple-feedback-known12.md`).
+**Evidence:** #201 (closed, full numeric chain), `docs/KNOWN-ISSUES.md` 2026-08-11 entries.
+
 ## 2026-08-06 — iOS build/sign/install pipeline merged; verified on a physical iPhone
 
 **Change:** the device-bringup branch (`Aura.xcodeproj` generation on Linux, VM-side signing, Linux-
