@@ -57,6 +57,9 @@ targets:
   ProbeHost:
     type: application
     platform: iOS
+    # Explicit scheme so `xcodebuild -scheme ProbeHost` works on the VM.
+    scheme:
+      testTargets: []
     sources:
       - path: ProbeHost
     settings:
