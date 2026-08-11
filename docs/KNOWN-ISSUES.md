@@ -3151,6 +3151,45 @@ QEMU guest on the brother's host appears down; also needs its macOS version chec
 Sequoia 15.6 floor); GitHub Actions blocked by account billing. A stale mem-poll loop from the 2026-08-09
 session was found still running against the disconnected device and killed.
 
+**2026-08-11, same day, on-device: the fix. Three single-variable experiments, measured host-side in exact
+numbers (phone reconnected, VM restored, device now on iOS 26.6 — bug reproduced identically there first).**
+
+- **Control probe verdict:** the stock-template probe keyboard (fresh bundle ID, no constraints/timers/
+  private API) showed the ratchet too — transient spike growing exactly +195pt per attach across ten
+  appearances (801→996→…→2361) — but **settled to a healthy 216 within ~30ms every time**. The ratchet is
+  the platform's (iOS 26.5 and 26.6, host-side per-attach accumulation, step size host-app-dependent:
+  +228 Safari, +195 ProbeHost); the *failure to settle* was Aura's. Also established numerically: the
+  remembered height is per keyboard identity per host app, survives extension-process death, resets with
+  the host app — and every fresh host session starts sane, retracting "wrong from the very first
+  appearance" (that was accumulated host state).
+- **Arm A (diagnostics-off build): clean negative.** With `enableKnown12Diagnostics = false` (zero
+  instrument reads), Aura still held its spike value for whole appearances while the probe settled beside
+  it in the same session. The instruments were not the amplifier. `enableKnown12Diagnostics` stays `false`
+  as the new default — host-side measurement (`KeyboardFrameDiagnostic`, ProbeHost) is the observer-clean
+  replacement.
+- **Arm B (`useContentDrivenHeightChain`, shipped `true`): the fix.** Root `view`'s height is derived
+  purely from content (suggestion-bar/reflect-card band + `keyboardView.preferredHeight(forWidth:)`) via a
+  once-installed constraint chain — no reads of `view.bounds.height` anywhere (the self-referential clamp
+  that killed both 2026-08-07 TAMIC attempts), no height constraint on `view`, no cooperative-fill top pin.
+  Result, on-device: **every Aura attach now spikes once and settles to Aura's correct 342pt within ~30ms —
+  the same shape as the stock probe — and the ratchet stops accumulating entirely** (spikes bounded at
+  settled+195, because each settle rewrites the host's remembered value; nothing above 537 across the whole
+  session, versus 2361 and climbing before). Zero crashes. The lockup's mechanism (unbounded accumulation +
+  no settle) is eliminated at both ends.
+
+**Mechanism, final statement:** iOS 26.x's host-side keyboard-height memory adds a fixed per-attach offset
+and applies the remembered value on every attach; the host then *corrects* to the extension's content-derived
+fitting size, if the extension's hierarchy yields one. Keyboards whose root view mirrors the container
+(Aura's every configuration until today) give the correction path nothing to correct to, so they render at
+the accumulated value forever — the growth, the gray box, and (once past ~3 cycles) the lockup. The fix is
+to be correctable, not to win the container fight this file spent five days losing.
+
+**Still open on this issue:** founder visual/typing confirmation of the arm-B build (numeric result is
+unambiguous; regression risk in this change family is real and checked next), a Safari dismiss/reopen burst
+through the original lockup protocol, and the founder's call on filing Apple Feedback for the platform-side
+ratchet — the evidence is now arithmetic-grade with a stock-template repro. The 30ms one-step flash that
+remains is the same class of transient every third-party keyboard shows on this OS (Gboard's "sliver").
+
 ---
 
 ## KNOWN-11 — Three visual-design changes landed together, none device-verified

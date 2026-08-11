@@ -484,6 +484,24 @@ final class AuraKeyboardController: UIInputViewController {
     /// See `installRootViewPositionConstraintsIfNeeded`.
     private weak var rootViewPositionSuperview: UIView?
     private var rootViewPositionConstraints: [NSLayoutConstraint] = []
+    /// 2026-08-11 (KNOWN-12, arm B): `useContentDrivenHeightChain`'s
+    /// constraint objects — created exactly once per controller instance in
+    /// `installContentDrivenHeightChainIfNeeded()` and only ever mutated via
+    /// `.constant` afterwards (never stripped and reinstalled — that pattern
+    /// is implicated in the ratchet). The card-side objects live once per
+    /// `ReflectCardView` instance instead: a fresh card is built on every
+    /// `presentReflectCard()`, gets fresh constraints there, and both die
+    /// together in `hideReflectCard`. All `nil`/empty whenever the toggle is
+    /// `false`.
+    private var contentDrivenKeyboardHeightConstraint: NSLayoutConstraint?
+    private var contentDrivenBarHeightConstraint: NSLayoutConstraint?
+    private var contentDrivenBarLeadingConstraint: NSLayoutConstraint?
+    private var contentDrivenBarTrailingConstraint: NSLayoutConstraint?
+    private var contentDrivenViewTopToBarConstraint: NSLayoutConstraint?
+    private var contentDrivenCardHeightConstraint: NSLayoutConstraint?
+    private var contentDrivenCardLeadingConstraint: NSLayoutConstraint?
+    private var contentDrivenCardTrailingConstraint: NSLayoutConstraint?
+    private var contentDrivenCardConstraints: [NSLayoutConstraint] = []
     /// TEMP DIAGNOSTIC (KNOWN-12 follow-up). Every lifecycle hook and layout
     /// pass in this file has now logged "our own math never changes" across
     /// four separate on-device tests, yet the founder still sees the height
@@ -894,7 +912,94 @@ final class AuraKeyboardController: UIInputViewController {
     /// host-controlled regardless of what `view` does locally). Flip to
     /// `false` and revert if inconclusive or worse, per this file's
     /// established practice.
+    ///
+    /// 2026-08-11 (KNOWN-12, arm B): superseded while the chain lever is on —
+    /// when `useContentDrivenHeightChain` (below) is `true`, it takes
+    /// precedence over this toggle's top pin (the pin is not installed; the
+    /// arm-B hypothesis is that this exact pin is what starves the host's
+    /// correction path of a signal) and over
+    /// `installOrRefreshHeightConstraint` entirely, so this toggle's branch
+    /// in that method is never reached. With the chain lever `false`, this
+    /// toggle behaves exactly as documented above, unchanged.
     private static let useCooperativeContainerFill = true
+
+    /// 2026-08-11 (KNOWN-12, arm B): eighth experiment lever, and the first
+    /// motivated by *numeric on-device evidence* rather than an external
+    /// codebase. The 2026-08-11 arm-B capture showed the host's keyboard-
+    /// height memory ratcheting +~195pt on every third-party-keyboard
+    /// attach — and, decisively, that the host *corrects* (settles back)
+    /// within ~30ms for a stock-template keyboard but never once for Aura.
+    /// Hypothesis: the host's correction path keys on the extension's view
+    /// hierarchy producing a definite, content-driven fitting size / a
+    /// post-attach resize edge. Aura's live config (`useRootViewPositionFix`
+    /// + `useCooperativeContainerFill`) pins `view` to all four superview
+    /// edges, so its fitting size simply mirrors whatever oversized
+    /// container the host hands it — no correction signal, ever, by
+    /// construction.
+    ///
+    /// When `true`, `view`'s height is derivable ONLY from an internal,
+    /// bottom-up constraint chain, never from its container:
+    ///   • root `view`: TAMIC off with bottom/leading/trailing pinned to the
+    ///     superview (`useRootViewPositionFix`'s arrangement) — but NO top
+    ///     pin (this lever takes precedence over
+    ///     `useCooperativeContainerFill`'s top pin, see that toggle) and NO
+    ///     height constraint on `view` at all:
+    ///     `installOrRefreshHeightConstraint` routes straight to
+    ///     `updateContentDrivenHeightConstants()`, and
+    ///     `viewDidLayoutSubviews`'s deferred-install and self-healing
+    ///     branches are skipped entirely.
+    ///   • `keyboardView`: TAMIC off, leading/trailing/bottom pinned to
+    ///     `view`, height = a once-created constraint whose constant comes
+    ///     only from `keyboardView.preferredHeight(forWidth:)`, with the
+    ///     width read from the superview (falling back to
+    ///     `UIScreen.main.bounds.width`) — never from any vertical bounds.
+    ///     Both historical TAMIC attempts (docs/KNOWN-ISSUES.md, ~996-1174)
+    ///     died on a self-referential clamp (`min(view.bounds.height - top,
+    ///     preferredHeight)` — `view`'s own height read back into a
+    ///     constraint that feeds `view`'s height); this mode never reads
+    ///     `view`/superview/window *vertical* bounds into any constant,
+    ///     anywhere, which is the load-bearing difference.
+    ///   • top band: `suggestionBar` converted to constraints — leading/
+    ///     trailing to `view` with the same safe-area side inset the manual
+    ///     code applied, bottom = `keyboardView.top`, height = the same
+    ///     38-68pt clamp `SuggestionBarView.preferredHeight()` already
+    ///     computes from its own font metrics — and `view.top` pinned to
+    ///     the top of the topmost visible band element, so top-band height
+    ///     + keyboard height fully determines `view`'s height.
+    ///     `reflectCard` IS part of the top band in the existing design
+    ///     (`viewDidLayoutSubviews` swaps it in for the bar, hides the bar,
+    ///     and sizes it content-driven via `preferredHeight(forWidth:)` /
+    ///     `sizeThatFits` — it does not overlay), so it gets the same
+    ///     treatment: its height constant comes from `sizeThatFits` at the
+    ///     chain's width, and while it is presented `view.top` follows the
+    ///     card (with the manual code's 8pt margins) instead of the bar.
+    ///
+    /// Mechanics kept deliberately ratchet-safe: every constraint object is
+    /// created exactly once (per controller instance; per card instance for
+    /// the card's five, since each `presentReflectCard()` builds a fresh
+    /// `ReflectCardView`) and afterwards only ever mutated via `.constant`,
+    /// from exactly the places content actually changes — safe-area change,
+    /// width change, Dynamic Type change, reflect-card show/hide. Never
+    /// stripped and reinstalled. The one exception to "never touch
+    /// `.isActive` again" is the bar's `view.top` link, which is parked
+    /// while a card is presented and reactivated on hide: both band
+    /// elements exist in the hierarchy at once and a hidden view still
+    /// participates in Auto Layout, so leaving both `view.top` links active
+    /// would over-determine `view.top`. It is the same once-created object
+    /// across every swap. Both `view.top` links sit at 999 — this file's
+    /// established lose-transient-ties-deterministically priority — so a
+    /// transient system `UIView-Encapsulated-Layout-Height` constraint
+    /// appearing on `view` mid-transition degrades to today's cosmetic
+    /// gap-above-the-band instead of an arbitrary break inside the chain.
+    ///
+    /// `true` is shipped for this experiment build. With it `false`, every
+    /// path above is byte-for-byte today's behavior (cooperative fill,
+    /// manual frames, `installOrRefreshHeightConstraint`, teardown
+    /// frame-zeroing — all unchanged). Requires `useRootViewPositionFix ==
+    /// true`: that lever supplies the bottom/leading/trailing superview
+    /// pins this chain hangs from. Flip to `false` and revert if
+    /// inconclusive or worse, per this file's established practice.
+    private static let useContentDrivenHeightChain = true
 
     /// 2026-08-09 (KNOWN-12): the lever the 2026-08-09 window-height finding
     /// newly and precisely implicates, and the one thing no attempt in this
@@ -962,7 +1067,12 @@ final class AuraKeyboardController: UIInputViewController {
         // is what makes `view`'s height entirely derived from its
         // superview rather than needing a competing explicit height
         // constraint to fully resolve its frame.
-        if Self.useCooperativeContainerFill {
+        // 2026-08-11 (KNOWN-12, arm B): `useContentDrivenHeightChain` takes
+        // precedence — its whole hypothesis is that this exact top pin makes
+        // `view`'s fitting size mirror the oversized container and starves
+        // the host's correction path of a signal, so in that mode the top
+        // edge is left to the internal chain instead.
+        if Self.useCooperativeContainerFill && !Self.useContentDrivenHeightChain {
             constraints.append(view.topAnchor.constraint(equalTo: superview.topAnchor))
         }
         NSLayoutConstraint.activate(constraints)
@@ -1087,7 +1197,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// every instrument live. Flip to `false` for exactly the
     /// observer-effect control build; revert after, per this file's
     /// established single-variable practice.
-    private static let enableKnown12Diagnostics = true
+    private static let enableKnown12Diagnostics = false
 
     /// Reads whichever height-attribute constraint on `view` is NOT Aura's
     /// own (matched by absence of the `"aura.heightConstraint"` identifier,
@@ -1142,6 +1252,19 @@ final class AuraKeyboardController: UIInputViewController {
             log.debug("[height] installHeightConstraint: skipped (stale instance)")
             return
         }
+        // 2026-08-11 (KNOWN-12, arm B): `useContentDrivenHeightChain` takes
+        // precedence over everything below — in that mode nothing may ever
+        // install a height constraint on `view`, including the cooperative-
+        // fill baseline bookkeeping. This method's existing call sites
+        // (safe-area change, reflect-card show/hide, the deferred install —
+        // though `viewDidLayoutSubviews` skips scheduling that one entirely
+        // in chain mode) are exactly the set of places content actually
+        // changes, so they route to the chain's constant refresh instead.
+        if Self.useContentDrivenHeightChain {
+            updateContentDrivenHeightConstants()
+            log.debug("[height] installHeightConstraint: routed to content-driven chain")
+            return
+        }
         // 2026-08-08 (KNOWN-12): single dispatch point so every one of this
         // method's several call sites automatically routes to whichever
         // experiment lever is active, without needing each call site edited
@@ -1194,6 +1317,125 @@ final class AuraKeyboardController: UIInputViewController {
         heightConstraint = constraint
         lastRequestedHeight = target
         log.debug("[height] installHeightConstraint: installed")
+    }
+
+    /// 2026-08-11 (KNOWN-12, arm B): builds `useContentDrivenHeightChain`'s
+    /// internal constraint chain, exactly once per controller instance — see
+    /// that toggle's doc comment for the structure and the evidence. The
+    /// card-side constraints are NOT built here; each fresh `ReflectCardView`
+    /// gets its own in `presentReflectCard()`. No superview dependency (every
+    /// item is `view` or one of its subviews), so this is safe from
+    /// `viewWillAppear` and idempotently backstopped from
+    /// `viewDidLayoutSubviews`.
+    private func installContentDrivenHeightChainIfNeeded() {
+        guard Self.useContentDrivenHeightChain else { return }
+        guard contentDrivenKeyboardHeightConstraint == nil else { return }
+        guard keyboardView != nil, suggestionBar != nil else { return }
+
+        keyboardView.translatesAutoresizingMaskIntoConstraints = false
+        suggestionBar.translatesAutoresizingMaskIntoConstraints = false
+
+        let superviewWidth = view.superview?.bounds.width ?? 0
+        let width = superviewWidth > 0 ? superviewWidth : UIScreen.main.bounds.width
+        let sideInset = max(view.safeAreaInsets.left, view.safeAreaInsets.right)
+
+        let keyboardHeight = keyboardView.heightAnchor.constraint(
+            equalToConstant: keyboardView.preferredHeight(forWidth: width))
+        keyboardHeight.identifier = "aura.contentChain.keyboardHeight"
+        let barHeight = suggestionBar.heightAnchor.constraint(
+            equalToConstant: suggestionBar.preferredHeight())
+        barHeight.identifier = "aura.contentChain.barHeight"
+        let barLeading = suggestionBar.leadingAnchor.constraint(
+            equalTo: view.leadingAnchor, constant: sideInset)
+        let barTrailing = suggestionBar.trailingAnchor.constraint(
+            equalTo: view.trailingAnchor, constant: -sideInset)
+        // The chain's top link. 999, not `.required` — see the toggle's doc
+        // comment: a transient system height constraint on `view` must lose
+        // against this one deterministically, not force an arbitrary break
+        // somewhere inside the chain.
+        let viewTopToBar = suggestionBar.topAnchor.constraint(equalTo: view.topAnchor)
+        viewTopToBar.priority = UILayoutPriority(999)
+
+        NSLayoutConstraint.activate([
+            keyboardView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            keyboardView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            keyboardView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            keyboardHeight,
+            barLeading,
+            barTrailing,
+            suggestionBar.bottomAnchor.constraint(equalTo: keyboardView.topAnchor),
+            barHeight,
+            viewTopToBar
+        ])
+        contentDrivenKeyboardHeightConstraint = keyboardHeight
+        contentDrivenBarHeightConstraint = barHeight
+        contentDrivenBarLeadingConstraint = barLeading
+        contentDrivenBarTrailingConstraint = barTrailing
+        contentDrivenViewTopToBarConstraint = viewTopToBar
+        lastRequestedHeight = barHeight.constant + keyboardHeight.constant
+        log.debug("[height] contentDrivenChain: installed")
+    }
+
+    /// 2026-08-11 (KNOWN-12, arm B): the chain's ONLY mutation path — every
+    /// constant recomputed from content (`preferredHeight` /
+    /// `sizeThatFits`-derived) and environment (safe-area *side* insets),
+    /// then written via `.constant` only when it actually changed, so a
+    /// no-change call never dirties layout. Reached from exactly the places
+    /// content actually changes: the existing
+    /// `installOrRefreshHeightConstraint` call sites (safe-area change,
+    /// reflect-card show/hide), `viewDidLayoutSubviews`'s idempotent
+    /// per-pass refresh (which is what catches width changes and the
+    /// one-pass-late safe-area propagation into `keyboardView`), and
+    /// `handleTraitChange`'s Dynamic Type branch. NEVER reads any
+    /// vertical bounds of `view`/superview/window — the self-referential
+    /// read that killed both historical TAMIC attempts (docs/KNOWN-ISSUES.md
+    /// ~996-1174). Width reads only.
+    private func updateContentDrivenHeightConstants() {
+        guard Self.useContentDrivenHeightChain else { return }
+        guard contentDrivenKeyboardHeightConstraint != nil,
+              keyboardView != nil, suggestionBar != nil else { return }
+
+        let superviewWidth = view.superview?.bounds.width ?? 0
+        let width = superviewWidth > 0 ? superviewWidth : UIScreen.main.bounds.width
+        let sideInset = max(view.safeAreaInsets.left, view.safeAreaInsets.right)
+
+        var wroteAnyConstant = false
+        let keyboardTarget = keyboardView.preferredHeight(forWidth: width)
+        wroteAnyConstant = setChainConstant(contentDrivenKeyboardHeightConstraint, to: keyboardTarget) || wroteAnyConstant
+        let barTarget = suggestionBar.preferredHeight()
+        wroteAnyConstant = setChainConstant(contentDrivenBarHeightConstraint, to: barTarget) || wroteAnyConstant
+        wroteAnyConstant = setChainConstant(contentDrivenBarLeadingConstraint, to: sideInset) || wroteAnyConstant
+        wroteAnyConstant = setChainConstant(contentDrivenBarTrailingConstraint, to: -sideInset) || wroteAnyConstant
+
+        var topBandTarget = barTarget
+        if let card = reflectCard, card.superview != nil {
+            // Same width arithmetic the manual layout used — the card's own
+            // 8pt margin plus the safe-area side inset, both horizontal.
+            let cardInset = 8 + sideInset
+            let cardTarget = card.preferredHeight(forWidth: max(0, width - 2 * cardInset))
+            wroteAnyConstant = setChainConstant(contentDrivenCardHeightConstraint, to: cardTarget) || wroteAnyConstant
+            wroteAnyConstant = setChainConstant(contentDrivenCardLeadingConstraint, to: cardInset) || wroteAnyConstant
+            wroteAnyConstant = setChainConstant(contentDrivenCardTrailingConstraint, to: -cardInset) || wroteAnyConstant
+            topBandTarget = cardTarget + 16
+        }
+        // Diagnostics baseline only (`frameMonitor`) — same bookkeeping the
+        // cooperative-fill branch keeps; nothing in the chain consumes it.
+        lastRequestedHeight = effectiveDiagnosticHeight() ?? (topBandTarget + keyboardTarget)
+        // Logged only when a constant genuinely moved, so a capture shows
+        // real content changes rather than one line per layout pass.
+        if wroteAnyConstant {
+            log.debug("[height] contentDrivenChain: constants refreshed")
+        }
+    }
+
+    /// Idempotent `.constant` write for the chain — sub-half-point deltas are
+    /// measurement noise, not content changes, and must not dirty layout.
+    /// Returns whether it actually wrote.
+    @discardableResult
+    private func setChainConstant(_ constraint: NSLayoutConstraint?, to target: CGFloat) -> Bool {
+        guard let constraint, abs(constraint.constant - target) > 0.5 else { return false }
+        constraint.constant = target
+        return true
     }
 
     /// 2026-08-08 (KNOWN-12) — see `useDemoteThenInstallTechnique`'s doc
@@ -1257,6 +1499,12 @@ final class AuraKeyboardController: UIInputViewController {
         logHostedWindowClassName()
         logHostedWindowIdentityAcrossAppearances()
         installRootViewPositionConstraintsIfNeeded()
+        // 2026-08-11 (KNOWN-12, arm B): the internal chain has no superview
+        // dependency, but installing it here — immediately after the root
+        // view's own TAMIC-off position pins — keeps the window in which
+        // `view` is TAMIC-on with an active internal chain as small as
+        // possible. Idempotent; `viewDidLayoutSubviews` backstops it.
+        installContentDrivenHeightChainIfNeeded()
 
         // 2026-08-09 (KNOWN-12): freeze before this appearance's own request
         // overwrites it — see `previousAppearanceRequestedHeight`'s doc
@@ -1743,8 +1991,17 @@ final class AuraKeyboardController: UIInputViewController {
         // always starts its next appearance from a clean, known frame instead
         // of one carried over from whatever the previous appearance's
         // transition last left it at.
-        keyboardView?.frame = .zero
-        suggestionBar?.frame = .zero
+        //
+        // 2026-08-11 (KNOWN-12, arm B): skipped in chain mode — both views
+        // are constraint-managed there, so zeroing their frames would only
+        // fight the engine's next pass, and the stale-frame problem this
+        // zeroing solves does not exist: the chain re-derives every frame
+        // from once-created constraints whose constants come from content,
+        // not from whatever frame the last appearance left behind.
+        if !Self.useContentDrivenHeightChain {
+            keyboardView?.frame = .zero
+            suggestionBar?.frame = .zero
+        }
     }
 
     /// Everything that is per-*field* rather than per-appearance.
@@ -1926,6 +2183,14 @@ final class AuraKeyboardController: UIInputViewController {
             keyboardView?.refreshFonts()
             suggestionBar?.refreshFonts()
             reflectCard?.refreshFonts()
+            // 2026-08-11 (KNOWN-12, arm B): a Dynamic Type change moves the
+            // bar's 38-68pt clamped height and the card's wrapped-text
+            // height — a genuine content change. The manual layout absorbed
+            // it implicitly by recomputing frames every pass; the chain's
+            // constants must be told. No-op with the chain lever off.
+            if Self.useContentDrivenHeightChain {
+                updateContentDrivenHeightConstants()
+            }
             view.setNeedsLayout()
         }
     }
@@ -1978,6 +2243,27 @@ final class AuraKeyboardController: UIInputViewController {
         // catch if some future appearance ever proves that timing wrong.
         installRootViewPositionConstraintsIfNeeded()
         guard view.bounds.width > 0 else { return }
+
+        // 2026-08-11 (KNOWN-12, arm B): in chain mode, constraints own every
+        // view this method used to frame by hand (`keyboardView`,
+        // `suggestionBar`, and `reflectCard` while presented), and no height
+        // constraint is ever installed on `view` — so both the deferred-
+        // install/self-healing block and the manual-frame code below are
+        // skipped entirely. See `useContentDrivenHeightChain`. The only work
+        // left for a layout pass is the idempotent constant refresh below.
+        if Self.useContentDrivenHeightChain {
+            installContentDrivenHeightChainIfNeeded()
+            // Idempotent refresh, not a per-pass mutation: `setChainConstant`
+            // only ever writes a constant that genuinely changed, so this
+            // settles instead of looping — and it is what catches the two
+            // content inputs whose arrival outruns any single callback: the
+            // safe-area inset propagating into `keyboardView` one pass after
+            // the controller's own `viewSafeAreaInsetsDidChange`, and a
+            // width change (rotation, iPad pane resize).
+            updateContentDrivenHeightConstants()
+            log.debug("[height] viewDidLayoutSubviews")
+            return
+        }
 
         if Self.installCustomHeightConstraint {
             if !hasInstalledHeightConstraintThisAppearance {
@@ -2397,6 +2683,52 @@ final class AuraKeyboardController: UIInputViewController {
 
         card.present(prompt: prompt, duration: ReflectCardView.defaultDuration)
 
+        // 2026-08-11 (KNOWN-12, arm B): in chain mode the card joins the
+        // constraint chain in the bar's place — see
+        // `useContentDrivenHeightChain`'s doc comment. Built AFTER
+        // `card.present(...)` so the height constant is computed against the
+        // real prompt text, not an empty label. Created once per card
+        // instance — a fresh card is built on every present, so these are
+        // never reused across presentations, only their constants mutated.
+        if Self.useContentDrivenHeightChain {
+            installContentDrivenHeightChainIfNeeded()
+            card.translatesAutoresizingMaskIntoConstraints = false
+            let superviewWidth = view.superview?.bounds.width ?? 0
+            let width = superviewWidth > 0 ? superviewWidth : UIScreen.main.bounds.width
+            let sideInset = max(view.safeAreaInsets.left, view.safeAreaInsets.right)
+            let cardInset = 8 + sideInset
+            let cardHeight = card.heightAnchor.constraint(
+                equalToConstant: card.preferredHeight(forWidth: max(0, width - 2 * cardInset)))
+            cardHeight.identifier = "aura.contentChain.cardHeight"
+            let cardLeading = card.leadingAnchor.constraint(
+                equalTo: view.leadingAnchor, constant: cardInset)
+            let cardTrailing = card.trailingAnchor.constraint(
+                equalTo: view.trailingAnchor, constant: -cardInset)
+            // The manual layout's 8pt margins above and below the card, now
+            // fixed constants inside the chain. The card's `view.top` link
+            // matches the bar's 999 priority, for the same reason.
+            let cardToKeyboardGap = keyboardView.topAnchor.constraint(
+                equalTo: card.bottomAnchor, constant: 8)
+            let viewTopToCard = card.topAnchor.constraint(
+                equalTo: view.topAnchor, constant: 8)
+            viewTopToCard.priority = UILayoutPriority(999)
+            // The bar stays in the hierarchy (hidden), and a hidden view
+            // still participates in Auto Layout — both `view.top` links
+            // active at once would over-determine `view.top`, so the bar's
+            // is parked (same once-created object, reactivated on hide;
+            // never recreated). Hiding the bar here replaces the toggle
+            // `viewDidLayoutSubviews` used to flip on every manual pass.
+            contentDrivenViewTopToBarConstraint?.isActive = false
+            suggestionBar.isHidden = true
+            let cardConstraints = [cardLeading, cardTrailing, cardHeight,
+                                   cardToKeyboardGap, viewTopToCard]
+            NSLayoutConstraint.activate(cardConstraints)
+            contentDrivenCardConstraints = cardConstraints
+            contentDrivenCardHeightConstraint = cardHeight
+            contentDrivenCardLeadingConstraint = cardLeading
+            contentDrivenCardTrailingConstraint = cardTrailing
+        }
+
         // The keys do not move, they are simply pushed down by the new band —
         // no key is ever covered, and typing continues throughout. (§A.0)
         view.setNeedsLayout()
@@ -2430,6 +2762,23 @@ final class AuraKeyboardController: UIInputViewController {
     private func hideReflectCard(animated: Bool) {
         guard let card = reflectCard else { return }
         card.stop()
+        // 2026-08-11 (KNOWN-12, arm B): unwind the card's chain membership
+        // before it leaves the hierarchy and hand `view.top` back to the bar
+        // — see `useContentDrivenHeightChain`'s doc comment. The card's own
+        // constraints die with the card instance (the next card gets fresh
+        // ones); the bar's `view.top` link is the same once-created object
+        // being reactivated, never a new install. Unhiding the bar here
+        // replaces the toggle `viewDidLayoutSubviews` used to flip on every
+        // manual pass.
+        if Self.useContentDrivenHeightChain {
+            NSLayoutConstraint.deactivate(contentDrivenCardConstraints)
+            contentDrivenCardConstraints = []
+            contentDrivenCardHeightConstraint = nil
+            contentDrivenCardLeadingConstraint = nil
+            contentDrivenCardTrailingConstraint = nil
+            contentDrivenViewTopToBarConstraint?.isActive = true
+            suggestionBar?.isHidden = false
+        }
         card.removeFromSuperview()
         reflectCard = nil
         view.setNeedsLayout()
