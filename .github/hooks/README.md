@@ -10,7 +10,7 @@ you install them — they are short.
 
 | Hook | What it does | Runtime |
 |---|---|---|
-| `pre-commit` | Runs `scripts/preflight.sh` over your **staged** files: privacy guard, workflow validation, whitespace/JSON, Python syntax | < 1s typically |
+| `pre-commit` | Runs `scripts/preflight.sh` over your **staged** files: privacy guard, workflow validation, whitespace/JSON, Python syntax — plus, since GitHub Actions was disabled (2026-08-11), the test suites, each only when matching files are staged: Swift tests (`.swift`/`Package.swift`), Python tests (`.py`), classifier parity (classifier/signal paths) | < 1s no-op; ~5–15s when a suite fires |
 | `commit-msg` | Checks the subject line shape (`<type>[(scope)]: <summary>`, under 72 chars) | instant |
 
 ## Install
@@ -55,11 +55,12 @@ git config --unset core.hooksPath
 git commit --no-verify
 ```
 
-This is fine for a work-in-progress commit on your own branch. CI runs the same
-checks and is the real gate — the hook exists to save you a round trip, not to
-be the enforcement.
+This is fine for a work-in-progress commit on your own branch — but note that
+since 2026-08-11 GitHub Actions is **disabled** (founder decision, macOS runner
+billing), so this hook IS the gate: nothing re-runs these checks after a
+bypass. If you bypass, run `bash scripts/preflight.sh` by hand before pushing.
 
-**One exception.** If you bypass the hook and it was the **privacy guard** that
-failed, say so in the PR description. Not because CI will miss it (it will not),
-but because a reviewer needs to know the finding was seen and deliberately
-carried, rather than never noticed. See `CONTRIBUTING.md`.
+**One exception that must always be surfaced.** If you bypass the hook and it
+was the **privacy guard** that failed, say so explicitly in the commit/PR
+description — with CI off, no reviewer will otherwise ever learn the finding
+was seen and deliberately carried. See `CONTRIBUTING.md`.

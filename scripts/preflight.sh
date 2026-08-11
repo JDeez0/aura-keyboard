@@ -74,6 +74,38 @@ else
   skip "python syntax" "no python files staged"
 fi
 
+# ---------------------------------------------------------------------------
+# Test suites. GitHub Actions was disabled on 2026-08-11 (founder decision —
+# macOS runner billing), so this hook is now the only automated gate. Each
+# suite runs only when files it covers are staged, keeping the no-op commit
+# path fast. The iOS/UIKit compile check (old ios-build.yml) has no Linux
+# equivalent — that layer is verified only by real VM builds.
+# ---------------------------------------------------------------------------
+
+# 5. Swift tests (SwiftPM, Linux-compilable layer). ~5s warm; first run after
+#    a toolchain change rebuilds and takes minutes — that cost is real but
+#    rare, and losing the suite entirely would be worse.
+if echo "$staged" | grep -qE '(\.swift$|^Package\.swift$)'; then
+  run "swift tests" bash scripts/swift_test.sh
+else
+  skip "swift tests" "no swift files staged"
+fi
+
+# 6. Python test suite (~13s), when any .py is staged.
+if [ ${#py[@]} -gt 0 ]; then
+  run "python tests" bash scripts/test.sh
+else
+  skip "python tests" "no python files staged"
+fi
+
+# 7. Classifier/signal parity (<1s), when either side of the parity boundary
+#    is staged (Python trainer, parity harness, or the Swift/Kotlin ports).
+if echo "$staged" | grep -qE '(^classifier/|^tools/parity/|AuraClassifier|AuraSignal)'; then
+  run "parity verify" python3 tools/parity/check_parity.py verify
+else
+  skip "parity" "no classifier/signal files staged"
+fi
+
 if ! summary; then
   cat <<'MSG'
 
