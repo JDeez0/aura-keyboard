@@ -29,6 +29,11 @@ import Foundation
 /// whether a touch point falls inside a rendered boundary.
 public enum TouchDecoder {
 
+    /// A tap location in the keyboard's coordinate space. A typealias for the
+    /// `(x, y)` tuple `distance(from:...)` already takes, so callers and the
+    /// spatial word scorer share one spelling of "a point."
+    public typealias Point = (x: Double, y: Double)
+
     /// The dual-Gaussian model's fitted constants. Variance in each axis is
     /// `α · size² + σₐ²`, where `size` is the candidate's own extent in that
     /// axis: `α` is the "relative precision" term — touch spread scales with

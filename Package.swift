@@ -98,6 +98,7 @@ let package = Package(
                 "KeyboardLayout.swift",
                 "KeyboardMode.swift",
                 "SignalEmitter.swift",
+                "SpatialWordScorer.swift",
                 // Pure Foundation. `CrisisLexicon` now lives in Shared/AuraSafetyKit,
                 // which this target links, so gate S1 resolves.
                 "SuppressionGates.swift",
