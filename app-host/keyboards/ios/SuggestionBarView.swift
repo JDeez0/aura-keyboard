@@ -242,6 +242,19 @@ final class SuggestionBarView: UIView {
         return min(max(lineHeight + 12, 45), 68)
     }
 
+    // MARK: Touch passthrough
+
+    /// Empty regions of the strip do not swallow touches: with no visible
+    /// button under the finger, the touch falls through to the sibling behind —
+    /// `KeyboardView`, whose `topTouchSlop` band catches high top-row taps that
+    /// would otherwise die in this band (dead-zone class R3,
+    /// docs/research/touch-accuracy-models.md). Buttons and the upsell keep
+    /// their touches exactly as before.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let view = super.hitTest(point, with: event)
+        return view === self ? nil : view
+    }
+
     // MARK: Actions
 
     @objc private func suggestionTapped(_ sender: UIButton) {

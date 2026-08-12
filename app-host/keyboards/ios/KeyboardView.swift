@@ -78,6 +78,31 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     /// past change (KNOWN-12 TAMIC attempts) regressed, so it earns the caution.
     static let useBayesianHitTesting = true
 
+    /// 2026-08-12 (dropped-presses report): the container owns EVERY touch.
+    /// UIControl tracking is one-touch-per-control, and a `KeyView` with
+    /// `isMultipleTouchEnabled = false` never receives a second touch that
+    /// lands on it while the first is down — so fast same-key sequences
+    /// ("ll", "ss") silently lost the second press, the verified loss class in
+    /// docs/research/touch-accuracy-models.md (R1; AOSP runs one tracker per
+    /// pointer for this reason). When true: `hitTest` returns SELF for the key
+    /// grid (globe excepted — it needs real UIControl events for
+    /// `handleInputModeList`), `touchesBegan/Moved/Ended/Cancelled` arbitrate
+    /// each touch with the same Bayesian chooser and drive keys through
+    /// `containerPress*`. Single-variable, instantly revertible.
+    static let useUnifiedTouchDispatch = true
+
+    /// How far above the key grid a touch is still routed to the top row when
+    /// unified dispatch is on. The suggestion bar's EMPTY regions pass touches
+    /// through (`SuggestionBarView.hitTest`), and without this band those
+    /// touches died in a strip the system keyboard treats as key surface —
+    /// dead-zone class R3 in docs/research/touch-accuracy-models.md.
+    static let topTouchSlop: CGFloat = 10
+
+    /// Per-touch key assignment for unified dispatch. A touch is arbitrated
+    /// ONCE at touch-down; the key then tracks it to the end (Apple-style —
+    /// keys commit where the finger went down, sliding does not retarget).
+    private var touchAssignments: [UITouch: KeyView] = [:]
+
     /// 2026-08-11: long-press-and-drag the space bar to move the caret (the iOS
     /// system gesture; math in `SpaceCursorDrag`). Gated OFF because turning it on
     /// changes the space bar from fire-on-touch-down to fire-on-release — the only
@@ -333,6 +358,18 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
                 hitTargets.append((view, frame))
             }
         }
+        // Rebuilt once per layout, not once per hitTest call — `hitTest` runs
+        // more than once per touch-down and was allocating this array (and
+        // recomputing per-key log-variances inside TouchDecoder) every time
+        // (latency audit finding #11).
+        cachedCandidates = hitTargets.map { target in
+            TouchDecoder.Candidate(
+                id: target.view,
+                frame: LayoutRect(x: Double(target.frame.minX),
+                                  y: Double(target.frame.minY),
+                                  width: Double(target.frame.width),
+                                  height: Double(target.frame.height)))
+        }
 
         if abs(lastSolvedWidth - bounds.width) > 0.5 {
             lastSolvedWidth = bounds.width
@@ -350,6 +387,17 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     /// grid does not cover (it has no other interactive subviews) falls back to
     /// the default behaviour. The winning key is handed the touch and does its
     /// normal `UIControl` tracking from there.
+    /// Flat candidate index for `TouchDecoder`, rebuilt in `layoutSubviews`.
+    private var cachedCandidates: [TouchDecoder.Candidate<KeyView>] = []
+
+    /// The single most-likely key for a touch at `point`, by Bayesian Touch
+    /// Distance over all keys at once.
+    private func arbitratedKey(at point: CGPoint) -> KeyView? {
+        guard !cachedCandidates.isEmpty else { return nil }
+        return TouchDecoder.bestCandidate(for: (x: Double(point.x), y: Double(point.y)),
+                                          among: cachedCandidates)
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard Self.useBayesianHitTesting,
               isUserInteractionEnabled, !isHidden, alpha > 0.01,
@@ -359,26 +407,65 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
             return super.hitTest(point, with: event)
         }
 
-        let candidates = hitTargets.map { target in
-            TouchDecoder.Candidate(
-                id: target.view,
-                frame: LayoutRect(x: Double(target.frame.minX),
-                                  y: Double(target.frame.minY),
-                                  width: Double(target.frame.width),
-                                  height: Double(target.frame.height))
-            )
-        }
-        guard let winner = TouchDecoder.bestCandidate(
-            for: (x: Double(point.x), y: Double(point.y)),
-            among: candidates
-        ) else {
+        guard let winner = arbitratedKey(at: point) else {
             return super.hitTest(point, with: event)
         }
-        // Hand the touch to the arbitrated key in the key's own coordinates.
-        // `KeyView` accepts an arbitrated touch-down generously (see its
-        // commit-region note) so a point that landed in an inter-row gap is
-        // never lost.
+        if Self.useUnifiedTouchDispatch {
+            // The globe key must receive REAL UIControl touches —
+            // `handleInputModeList(from:with:)` is wired to its control events
+            // and cannot be driven through the container path.
+            if winner.spec.action == .nextInputMode { return winner }
+            // Everything else: the container takes the touch and dispatches in
+            // `touchesBegan` — one tracker per touch, so a second finger on an
+            // already-pressed key still registers (the "ll" fix).
+            return self
+        }
+        // Legacy path: hand the touch to the arbitrated key; UIControl tracks
+        // it from there (one touch per key — the dropped-press limitation).
         return winner
+    }
+
+    /// Unified dispatch accepts a thin band ABOVE the grid (`topTouchSlop`):
+    /// touches that land in the suggestion bar's empty regions fall through
+    /// (see `SuggestionBarView.hitTest`) and belong to the top key row.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard Self.useUnifiedTouchDispatch else {
+            return super.point(inside: point, with: event)
+        }
+        return point.x >= 0 && point.x <= bounds.width
+            && point.y >= -Self.topTouchSlop && point.y <= bounds.height
+    }
+
+    // MARK: Unified touch dispatch
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard Self.useUnifiedTouchDispatch else { return super.touchesBegan(touches, with: event) }
+        for touch in touches {
+            guard let key = arbitratedKey(at: touch.location(in: self)) else { continue }
+            touchAssignments[touch] = key
+            key.containerPressBegan(touch)
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard Self.useUnifiedTouchDispatch else { return super.touchesMoved(touches, with: event) }
+        for touch in touches {
+            touchAssignments[touch]?.containerPressMoved(touch)
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard Self.useUnifiedTouchDispatch else { return super.touchesEnded(touches, with: event) }
+        for touch in touches {
+            touchAssignments.removeValue(forKey: touch)?.containerPressEnded(touch)
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard Self.useUnifiedTouchDispatch else { return super.touchesCancelled(touches, with: event) }
+        for touch in touches {
+            touchAssignments.removeValue(forKey: touch)?.containerPressCancelled(touch)
+        }
     }
 
     /// Snap to the device pixel grid so adjacent caps do not show seams.

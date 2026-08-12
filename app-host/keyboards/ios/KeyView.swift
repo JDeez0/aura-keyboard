@@ -110,6 +110,11 @@ final class KeyView: UIControl {
     /// key would refuse to commit a tap the container already assigned to it.
     private var arbitratedTouch = false
 
+    /// How many container-dispatched touches are currently down on this key
+    /// (`KeyboardView.useUnifiedTouchDispatch`). More than one is the fast
+    /// "ll"/"ss" case UIControl silently dropped — see `containerPressBegan`.
+    private var containerPressCount = 0
+
     private var capInset: UIEdgeInsets = UIEdgeInsets(top: 4, left: 3, bottom: 4, right: 3)
     private var cornerRadius: CGFloat = 5
 
@@ -320,6 +325,109 @@ final class KeyView: UIControl {
         return self.point(inside: point, with: nil)
     }
 
+    // MARK: Container-dispatched presses
+    //
+    // `KeyboardView.useUnifiedTouchDispatch`: the container owns every touch
+    // (multitouch-enabled, one Bayesian arbitration per touch-down) and drives
+    // keys through these methods instead of UIControl tracking. The reason this
+    // path exists: UIControl tracks exactly ONE touch, and a `KeyView` with
+    // `isMultipleTouchEnabled = false` never even receives a second touch that
+    // lands on it while the first is still down — so fast same-key sequences
+    // ("ll", "ss", rolled double taps) silently lost their second press. That
+    // was the founder's "the keyboard fully doesn't pick up a key press"
+    // (docs/research/touch-accuracy-models.md R1; the AOSP keyboard family runs
+    // one tracker per pointer for exactly this reason). Commit-on-touch-down
+    // makes the fix simple: a second touch on the same key just fires again.
+
+    func containerPressBegan(_ touch: UITouch) {
+        containerPressCount += 1
+        let tapPoint = superview.map { touch.location(in: $0) } ?? touch.location(in: self)
+
+        guard containerPressCount == 1 else {
+            // Second finger on the SAME key while the first is down. Fire the
+            // key again for touch-down actions; visual state is already
+            // pressed, and the press count keeps the highlight honest.
+            if !isCursorDragKey, spec.action.firesOnTouchDown {
+                delegate?.keyView(self, didTouchDown: spec, at: tapPoint)
+                delegate?.keyView(self, didActivate: spec, isRepeat: false)
+            }
+            return
+        }
+
+        arbitratedTouch = true
+        isHighlighted = true
+        didFireOnTouchDown = false
+        delegate?.keyView(self, didTouchDown: spec, at: tapPoint)
+
+        if isCursorDragKey {
+            let p = touch.location(in: self)
+            spaceDrag.begin(at: (x: Double(p.x), y: Double(p.y)))
+            return
+        }
+        if spec.action.firesOnTouchDown {
+            didFireOnTouchDown = true
+            delegate?.keyView(self, didActivate: spec, isRepeat: false)
+        }
+        if spec.action.repeatsWhenHeld {
+            startRepeat()
+        }
+    }
+
+    func containerPressMoved(_ touch: UITouch) {
+        guard containerPressCount > 0 else { return }
+
+        if isCursorDragKey {
+            let p = touch.location(in: self)
+            let steps = spaceDrag.update(to: (x: Double(p.x), y: Double(p.y)))
+            if steps != 0 { delegate?.keyView(self, didDragCursorBy: steps) }
+            if isHighlighted { isHighlighted = false }
+            return
+        }
+        let inside = touchIsWithinCommitRegion(touch.location(in: self))
+        if inside != isHighlighted {
+            isHighlighted = inside
+            if !inside { stopRepeat() }
+        }
+    }
+
+    func containerPressEnded(_ touch: UITouch) {
+        guard containerPressCount > 0 else { return }
+        containerPressCount -= 1
+        // Another finger is still holding this key down — keep its state.
+        guard containerPressCount == 0 else { return }
+
+        stopRepeat()
+        if isCursorDragKey {
+            let movedCaret = spaceDrag.didMoveCaret
+            spaceDrag.end()
+            isHighlighted = false
+            arbitratedTouch = false
+            if !movedCaret {
+                delegate?.keyView(self, didActivate: spec, isRepeat: false)
+            }
+            return
+        }
+
+        let wasInside = touchIsWithinCommitRegion(touch.location(in: self))
+        isHighlighted = false
+        if wasInside, !didFireOnTouchDown {
+            delegate?.keyView(self, didActivate: spec, isRepeat: false)
+        }
+        didFireOnTouchDown = false
+        arbitratedTouch = false
+    }
+
+    func containerPressCancelled(_ touch: UITouch) {
+        guard containerPressCount > 0 else { return }
+        containerPressCount -= 1
+        guard containerPressCount == 0 else { return }
+        stopRepeat()
+        spaceDrag.end()
+        isHighlighted = false
+        didFireOnTouchDown = false
+        arbitratedTouch = false
+    }
+
     // MARK: Touch tracking
 
     override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
@@ -417,6 +525,7 @@ final class KeyView: UIControl {
         if newWindow == nil {
             stopRepeat()
             isHighlighted = false
+            containerPressCount = 0
         }
     }
 
@@ -445,7 +554,7 @@ final class KeyView: UIControl {
     }
 
     private func fireRepeat() {
-        guard isHighlighted, isTracking else { stopRepeat(); return }
+        guard isHighlighted, isTracking || containerPressCount > 0 else { stopRepeat(); return }
         repeatCount += 1
         guard repeatCount <= Self.repeatMaximumEvents else { stopRepeat(); return }
 
