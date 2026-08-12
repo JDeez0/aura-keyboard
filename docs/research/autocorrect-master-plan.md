@@ -7,15 +7,16 @@ blueprint), the academic-frontier findings (decoding/eval/spatial 2023–2026), 
 production/iOS-extension-limits + lexicon-sources findings. Tags: VERIFIED / REPORTED /
 INFERENCE as in the source reports.
 
-> **BUILD PAUSED (2026-08-11, founder):** before building the engine ourselves, an explicit
-> build-vs-buy evaluation is underway (KeyboardKit Pro / Fleksy / Typewise / SymSpell /
-> Hunspell / Apple APIs — capabilities, on-device/privacy fit, license, cost, integration).
-> Autocorrect is "almost certainly not something we build." The pure-Swift pieces already
-> built (SpatialWordScorer, ContextLanguageModel, WordCorrectionDecider, TapAwareCorrector)
-> are the reusable Aura-specific POLICY/interface layer (privacy gating, the "correct typos,
-> don't grammar-police valid words" rule) — kept regardless of what engine powers it. Do NOT
-> resume sourcing the lexicon / n-gram data / neural model until the evaluation picks the
-> engine. See [[feedback-aura-build-vs-buy]].
+> **BUILD-VS-BUY RESOLVED (2026-08-11, `autocorrect-build-vs-buy.md`):** no drop-in SDK
+> fits Aura (KeyboardKit Pro's affordable tiers require Full Access → fatal; the good OSS
+> neural engines are GPL/non-commercial → disqualified; Apple gives only a single-word
+> spell-checker). The open-source-first path: **adopt open-source dictionary DATA** (MIT
+> SymSpell dict or SCOWL+AOSP+Ngram) to replace the 300-word stub, **keep the spatial +
+> context + policy + privacy re-ranking layer Aura already built** (the un-buyable
+> differentiator — SpatialWordScorer / ContextLanguageModel / WordCorrectionDecider /
+> TapAwareCorrector), and **layer Apple's free UITextChecker + UILexicon** as backstops. So
+> the architecture below stands, but "source a from-scratch corpus" becomes "adopt an
+> open-source dictionary + n-gram." No purchase. See that doc for the full ruling.
 
 ## The one-paragraph answer
 

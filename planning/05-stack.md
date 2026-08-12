@@ -34,7 +34,17 @@ This split is **mandatory**, not optional — a 360M+ model blows the keyboard m
 ### 1. Keyboard surface — **NATIVE Swift**
 - **Language:** Swift
 - **UI:** SwiftUI
-- **Library:** [**KeyboardKit**](https://keyboardkit.com) — handles `UIInputViewController`, Full Access, next-keyboard switching, the iOS-18 SwiftUI `Link` workaround for opening the host app.
+- **Library:** ~~[**KeyboardKit**](https://keyboardkit.com)~~ **CORRECTED 2026-08-11 → NONE
+  (hand-rolled).** This lock was wrong twice over: (1) the implementation never adopted
+  KeyboardKit — the shipping keyboard is Aura's own `KeyboardView`/`KeyView`/layout/gestures
+  (hard-won through KNOWN-12, hit-arbitration, chrome); (2) KeyboardKit is **closed-source,
+  not "MIT/open-source core"** (VERIFIED: its LICENSE is a Closed Source License; Pro is
+  paid: $600/yr min → $6,000/yr for emoji → business tier once app >$1M rev). Per the
+  build-vs-buy eval (`docs/research/stack-build-vs-buy.md`) and the founder's
+  open-source-first directive, **keep the hand-rolled keyboard; do not adopt KeyboardKit.**
+  Its autocomplete Pro tier is separately rejected in `autocorrect-build-vs-buy.md` (its
+  affordable license validates over the network → requires Full Access, fatal to Aura's
+  privacy promise).
 - **Config:** `RequestsOpenAccess = YES`.
 - **Memory budget:** design target **<30 MB resident**; planning ceiling **48 MB**. **There is no Apple-documented cap** — evidence spans 40–70 MB, KeyboardKit's "~60–70 MB" is self-hedged, and 48 MB is the tightest well-attested figure ([facebook/react-native#31910](https://github.com/facebook/react-native/issues/31910) `[anecdote]`). The documented way to ask is **`os_proc_available_memory()`** at runtime ([Apple](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.kernel.increased-memory-limit) `[apple]`, retrieved 2026-07-26) — call it at launch and log it. Test on a physical device; the simulator enforces nothing. *(Was: "keep total footprint <50 MB to stay safely under the ~60–70 MB Jetsam cap" — a hedge that had become a hard constraint through repetition.)*
 - **This is why the native decision above was made — the record, not a live tradeoff:** the keyboard was always going to be native Swift (Flutter cannot run there at all — see `02-architecture.md` §2.1). The open question earlier drafts of this repo carried was whether the *host app* should be Flutter, on the theory that one codebase could serve both platforms' UI. That question is closed: the host app that actually exists (`app-host/ios/AuraHost/`, `android/app/`) is native SwiftUI/Kotlin end to end, no Flutter dependency anywhere in the repo (OD-2 / [#36](https://github.com/JDeez0/aura-keyboard/issues/36); see `02-architecture.md` §2.2). The reasoning that closed it: Flutter's own documentation states it *"doesn't fully support running app extensions in debug mode on physical devices … because a physical device might run out of memory"* and that it is *"advisable to only modify an app extension's UI if the app extension supports at least 100MB of memory"* ([Flutter docs — iOS app extensions](https://docs.flutter.dev/platform-integration/ios/app-extensions), Flutter 3.44.7, updated 2026-06-08) `[primary]`. **100 MB is roughly double the tightest keyboard figure**, and losing debug-on-device in the one target that can only be validated on a device is disqualifying on its own. *(This bullet previously cited [Flutter issue #59753](https://github.com/flutter/flutter/issues/59753). That issue is a 2020-06-18 `ld: framework not found Flutter` linker misconfiguration, closed in under a day, mentioning neither memory nor crashes. The citation was wrong; the decision was right. See `04-risk-register.md` R17.)*
