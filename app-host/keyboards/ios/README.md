@@ -62,7 +62,7 @@ covers a key.
 
 | File | What it is |
 |---|---|
-| `lexicon-en.txt` | **stub** word list (~300 words). See [Generating the real lexicon](#generating-the-real-lexicon) |
+| `lexicon-en.txt` | Real ~10,000-word frequency list (MIT SymSpell en-80k, SCOWL+Google-Ngram-derived; 2026-08-11). Was a ~300-word stub. Follow-up: contractions + n-gram context model. |
 | `nb_v0.json` | trained Naive Bayes model (copy from `../../classifier/models/`). **⚠️ Currently STALE** — this copy is the v0 schema (no `schema_version`, no `feature_config`, no `scoring`) with hyphenated class labels, while the source is schema v2 with underscored labels. `AuraClassifier` validates `feature_config` at load and will reject it. See `docs/KNOWN-ISSUES.md` KNOWN-1b. **Copy it in the build with a SHA-256 check; never by hand** — a hand-copied artifact is the same class of defect as the hand-copied featurizer that caused KNOWN-1 |
 | `AuraClassifier.swift` | NB classifier + `StubClassifier` fallback — owned by the classifier workstream |
 | `KeyboardTests/` | XCTest for the pure-logic pieces |
