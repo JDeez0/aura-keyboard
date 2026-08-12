@@ -69,11 +69,23 @@ public enum SpatialWordScorer {
         /// a candidate is only chosen when nothing better fits — but finite, so
         /// it's not impossible.
         public var missingKey: Double
+        /// Ceiling on a single tap↔letter match cost (Gboard's
+        /// `min((Δx²+Δy²)/(2σ²), substitution_cost)`, Sivek & Riley 2022 eq. 2).
+        /// A SPELLING error ("recieve") produces taps that land far from the
+        /// correct word's keys; without a cap those few far taps dominate the
+        /// score and a more-common but worse-fitting word wins ("their"→"the").
+        /// Capping each mismatch keeps the decision a balance of edit-count,
+        /// spatial fit AND language model instead of letting one far tap veto the
+        /// right word. `.infinity` = uncapped (pre-cap behaviour). Tuned via the
+        /// eval harness.
+        public var substitutionCap: Double
 
-        public init(insertion: Double = 8.0, deletion: Double = 8.0, missingKey: Double = 12.0) {
+        public init(insertion: Double = 8.0, deletion: Double = 8.0, missingKey: Double = 12.0,
+                    substitutionCap: Double = .infinity) {
             self.insertion = insertion
             self.deletion = deletion
             self.missingKey = missingKey
+            self.substitutionCap = substitutionCap
         }
 
         public static let `default` = Penalties()
@@ -117,7 +129,11 @@ public enum SpatialWordScorer {
             for j in 1...m {
                 let matchCost: Double
                 if let frame = frames[j - 1] {
-                    matchCost = TouchDecoder.distance(from: tap, to: frame, constants: constants)
+                    // Cap the per-tap mismatch so a few far taps (a spelling error's
+                    // transposition) can't veto an otherwise-better word. See
+                    // Penalties.substitutionCap.
+                    matchCost = Swift.min(TouchDecoder.distance(from: tap, to: frame, constants: constants),
+                                          penalties.substitutionCap)
                 } else {
                     matchCost = penalties.missingKey
                 }

@@ -34,7 +34,7 @@ public enum TapAwareCorrector {
     /// that blocked every rare-word correction. Tunable; the eval harness sets the
     /// real value under a hard valid-word-breakage constraint. See
     /// docs/research/autocorrect-sota-2026.md.
-    static let realWordGuardWeight: Double = 2.0
+    static var realWordGuardWeight: Double = 6.0
 
     /// The additive guard for correcting away from `literal`, sized by how common
     /// it is. 0 when the literal is out-of-vocabulary (nothing valid to protect).
@@ -62,6 +62,7 @@ public enum TapAwareCorrector {
                               lexicon: Lexicon,
                               languageModel: ContextLanguageModel,
                               parameters: WordCorrectionDecider.Parameters = .default,
+                              penalties: SpatialWordScorer.Penalties = .default,
                               maxCandidates: Int = 6) -> CorrectionDecision {
         let lowered = literal.lowercased()
         guard !lowered.isEmpty, lowered.allSatisfy({ $0.isLetter }) else {
@@ -83,13 +84,13 @@ public enum TapAwareCorrector {
         var seen: Set<String> = [lowered]
         var candidates: [WordCorrectionDecider.Candidate] = [
             .init(word: literal, spatialCost: spatialCost(of: literal, literal: literal,
-                                                          taps: taps, keyboard: keyboard))
+                                                          taps: taps, keyboard: keyboard, penalties: penalties))
         ]
         for n in neighbours where !seen.contains(n.word) {
             seen.insert(n.word)
             candidates.append(.init(word: n.word,
                                     spatialCost: spatialCost(of: n.word, literal: literal,
-                                                             taps: taps, keyboard: keyboard)))
+                                                             taps: taps, keyboard: keyboard, penalties: penalties)))
         }
 
         guard candidates.count > 1 else { return .leaveLiteral }
@@ -109,9 +110,10 @@ public enum TapAwareCorrector {
     private static func spatialCost(of candidate: String,
                                     literal: String,
                                     taps: [TouchDecoder.Point]?,
-                                    keyboard: SpatialWordScorer.Keyboard?) -> Double {
+                                    keyboard: SpatialWordScorer.Keyboard?,
+                                    penalties: SpatialWordScorer.Penalties = .default) -> Double {
         if let taps, let keyboard, !taps.isEmpty {
-            return SpatialWordScorer.spatialCost(of: candidate, taps: taps, keyboard: keyboard)
+            return SpatialWordScorer.spatialCost(of: candidate, taps: taps, keyboard: keyboard, penalties: penalties)
         }
         let distance = EditDistance.damerauLevenshtein(Array(literal.lowercased()),
                                                        Array(candidate.lowercased()),

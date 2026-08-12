@@ -115,7 +115,9 @@ final class WordCorrectionDeciderTests: XCTestCase {
             candidates: [.init(word: "yku", spatialCost: 2), .init(word: "you", spatialCost: 3)],
             previousWord: nil,
             languageModel: flatLM,
-            parameters: .init(autocorrectMargin: 4.0, suggestMargin: 1.0))
+            // lmWeight pinned to 1.0 for the arithmetic below (the shipped default
+            // is 2.5; this test is about the suggest/correct band boundaries).
+            parameters: .init(lmWeight: 1.0, autocorrectMargin: 4.0, suggestMargin: 1.0))
         // Δ = cost(yku) − cost(you) = (2 + 6.5) − (3 + 3.0) = 2.5 → suggest band (1 < Δ ≤ 4).
         XCTAssertEqual(decision, .suggest("you"))
     }
