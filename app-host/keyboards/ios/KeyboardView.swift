@@ -264,10 +264,20 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
                                           isLandscape: isLandscape(width: bounds.width),
                                           safeArea: currentSafeArea())
 
-        let capInset = UIEdgeInsets(top: CGFloat(metrics.rowSpacing) * 0.30,
-                                    left: CGFloat(metrics.keySpacing) * 0.5,
-                                    bottom: CGFloat(metrics.rowSpacing) * 0.30,
-                                    right: CGFloat(metrics.keySpacing) * 0.5)
+        // 2026-08-11 (founder): bigger keys, tighter gaps. The visible cap now
+        // nearly fills its layout slot, so the gap between caps is essentially
+        // just the slot spacing (keySpacing/rowSpacing) — not that PLUS a large
+        // cap inset, which was double-counting the gap and shrinking every key.
+        // At the phone-portrait base (keySpacing 6, rowSpacing 11) this takes
+        // the visible horizontal gap from ~12pt to ~7pt and the vertical from
+        // ~18pt to ~13pt, enlarging the caps toward the iOS look. Hit targets
+        // are unchanged — they tile the full surface via the layout slots — so
+        // only the drawn cap grows; accuracy is unaffected. First pass; magnitude
+        // is a taste dial to iterate with the founder.
+        let capInset = UIEdgeInsets(top: CGFloat(metrics.rowSpacing) * 0.12,
+                                    left: CGFloat(metrics.keySpacing) * 0.12,
+                                    bottom: CGFloat(metrics.rowSpacing) * 0.12,
+                                    right: CGFloat(metrics.keySpacing) * 0.12)
         // 9pt on phone matches iOS 26 "Liquid Glass"'s own key corner radius
         // (design-system.md §5.2) — up from 5pt, which was iOS 13-era.
         // The pad value is untouched: no iOS-26 iPad figure exists to

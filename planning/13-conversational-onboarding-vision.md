@@ -81,6 +81,25 @@ tracked in the issues referenced at the bottom.
 4. **Sequencing**: **keyboard craft ships first**; onboarding overhaul is planned in
    parallel and executes second.
 
+## Keyboard visual design direction (founder, 2026-08-11)
+
+Verbatim intent: the current key design is **not** what the founder wants. Two horizons:
+
+**Near-term, concrete (act now):** the biggest problem is **keys are too small with too
+much space between them** — the gaps make it feel like you must be precise. Make the keys
+**bigger with much tighter inter-key spacing** (visual coverage → psychological ease, less
+precision anxiety). The layout/keys should end up **closer to the current iOS keyboard**
+than Aura is now. (Root cause found: Aura had a double gap — layout slot spacing PLUS a
+large cap inset — making the visible gap ~2× iOS. First fix: shrink the cap inset so caps
+nearly fill their slots; hit targets unchanged. Ship-and-eyeball, iterate on magnitude.)
+
+**Later, deferred (not now — its own dedicated track):** the founder wants us to
+eventually **present options for the best keyboard design possible**, including
+**avant-garde / boundary-pushing designs** that push how *easily* a keyboard can be typed
+on and how *aesthetic and usable* it can feel. This is an explicit future exploration —
+capture it, bring back researched options with mockups when we get there; do not spec it
+unilaterally now. Fits the K4 visual track in `14-experience-plan.md`.
+
 ## Interactions with existing decisions (flags, not conclusions)
 
 - OD-1 (deterministic Tier-0 composer, LLM demoted to Phase 3) predates this vision; the
