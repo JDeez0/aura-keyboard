@@ -61,10 +61,24 @@ Two-part fix:
 ### K3 — Fit-and-finish behaviors 🟠
 Delete repeat (500ms/100ms, word-chunk after ~2.5–3s); double-space period (AOSP
 prev-char conditions, ~1.1s window); full shift/caps state machine (0.5s double-tap lock,
-shift-slide-to-capital, sentence auto-shift); space long-press cursor drag (5pt/step, keys
-dim); return-key type/tint/auto-disable. Several may already be partially present — audit
-`KeyboardView`/behavior code first, close gaps. Ties off KNOWN-9's ordering assumptions
-with real device verification.
+shift-slide-to-capital, sentence auto-shift); return-key type/tint/auto-disable. Several
+may already be partially present — audit `KeyboardView`/behavior code first, close gaps.
+Ties off KNOWN-9's ordering assumptions with real device verification.
+
+### K3b — Space-bar cursor navigation + text selection/highlighting 🟠 (founder-requested)
+Aura currently has **none** of this (no `adjustTextPosition` anywhere) — a real gap vs
+every major keyboard. Founder (2026-08-11): research how the space bar drives cursor
+navigation and highlighting on iOS *and* the other major platforms, and implement the same
+best practices. Scope to research + build: (1) **long-press space → trackpad mode** —
+drag the space bar to move the cursor (iOS convention: ~0.5s long-press, keys blank/dim,
+KeyboardKit uses ~5pt drag per character step), via `adjustTextPosition(byCharacterOffset:)`;
+(2) **selection/highlighting** — how iOS extends this to select text (e.g. long-press again
+while in trackpad mode to start a selection, or a modifier), and the hard constraint that a
+keyboard *extension* has very limited selection API through `UITextDocumentProxy` (can move
+the cursor, `selectedText` is readable, but there's no direct "select range" call — the
+system-keyboard trick uses `UITextInput` the extension doesn't get); (3) haptics/visual
+feedback conventions during navigation. Research report → `docs/research/` → implement
+behind a toggle → device-verify. Dispatched 2026-08-11.
 
 ### K4 — iOS 26 visual pass 🟠
 Floating rounded panel, ~9pt key radius, shadowless, translucent Liquid Glass material
