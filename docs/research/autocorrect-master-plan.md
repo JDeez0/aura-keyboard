@@ -67,6 +67,19 @@ fusion clears every one of Aura's constraints today and delivers most of the gai
    `literalGuard` δ that makes overriding an already-valid typed word expensive (Gboard
    §4.1). Precision over recall — a false correction hurts trust far more than a missed
    one. Always keep the literal escapable; **backspace reverts an auto-correction**.
+
+   **Context disambiguates typos; it does NOT enforce grammar (founder, 2026-08-11).**
+   The language model's job is to pick the right correction when the input is a *typo*
+   ("hiw are" → choose "how" over "his" for the non-word "hiw"). It must NOT rewrite a
+   validly-spelled word just because a different phrase is more probable: "his are" — where
+   "his" is a real word the user actually typed — must be left alone, even though "his are"
+   is ungrammatical and "how are" is common. Sloppy grammar, fragments, slang, and
+   deliberate phrasing all survive. Implementation: (a) a **strong literalGuard** so a
+   real, in-vocabulary typed word is very rarely overridden; (b) context's primary role is
+   ranking candidates for **non-word** inputs; (c) real-word→different-real-word
+   "corrections" (their/there) are a separate, conservative, very-high-confidence-only path
+   — never aggressive grammar correction. This is [[feedback-aura-keyboard-ux-scope]]'s
+   "trust the user types what they want," applied to autocorrect.
 6. **Commit/undo as decoder state** — commit on space/terminal punctuation with an undo
    window; treat autocapitalization jointly, not as a post-filter.
 7. **Personalization (local only)** — online per-user spatial offset/covariance; personal
