@@ -168,6 +168,7 @@ enum OnboardingCopy {
         "Turn on Allow Full Access"
     ]
     static let fullAccessAction = "Open Settings"
+    static let fullAccessDone = "I've turned on Full Access"
     static let fullAccessSkip = "Not now — use Aura without it"
 
     // MARK: Screen Time

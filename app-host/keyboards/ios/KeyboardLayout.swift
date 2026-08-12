@@ -287,7 +287,14 @@ public enum KeyboardLayoutProvider {
         keys.append(KeySpec(id: "B-return",
                             action: .newline,
                             label: .text(context.returnKeyTitle),
-                            weight: 2.0,
+                            // 2026-08-11 (founder): the action ("Go"/"Search"/
+                            // "Send"/"Done") return key is square, matching the
+                            // 1.5-weight backspace, instead of the wide 2.0.
+                            // The freed width flows into the space bar (which is
+                            // the row's remainder — see `spaceWeight`), pushing
+                            // the trailing period rightward. Plain "return"
+                            // stays the conventional wide key.
+                            weight: context.returnKeyIsAccent ? 1.5 : 2.0,
                             style: context.returnKeyIsAccent ? .accent : .secondary,
                             accessibilityLabel: context.returnKeyTitle,
                             usesCompactLabel: true))
@@ -310,7 +317,9 @@ public enum KeyboardLayoutProvider {
         if context.needsInputModeSwitchKey { used += 1.0 }
         if context.isEmailField { used += 1.0 }
         if context.isURLField { used += 1.0 }
-        used += 2.0                // return
+        // Must match the return key's own weight above: 1.5 (square) for the
+        // action return, 2.0 for a plain "return", so space claims the rest.
+        used += context.returnKeyIsAccent ? 1.5 : 2.0
         if context.isEmailField || context.isURLField { used += 1.0 }   // trailing "."
         if context.showsDismissKey { used += 1.25 }
         return max(2.0, 10.0 - used)

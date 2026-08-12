@@ -305,9 +305,21 @@ final class AppModel: ObservableObject {
         case .done:            document.onboarding.completedAt = now
         default:               break
         }
-        if step.order > document.onboarding.furthestStep.order {
-            document.onboarding.furthestStep = step
-        }
+        reachStep(step)
+    }
+
+    /// Record that onboarding is *displaying* this step, so a cold relaunch —
+    /// e.g. after the user leaves for Settings to install the keyboard or grant
+    /// Full Access, and iOS reclaims the app — resumes exactly here instead of
+    /// at the welcome screen. Forward-only (never rewinds) and persisted
+    /// immediately, so the resume point survives a process death. This is the
+    /// fix for the "returning from Settings sends me back to the start" bug: the
+    /// old code only recorded a step when the user *left* it, and only restored
+    /// once in `.onAppear`, which loses to the async document load on a cold
+    /// launch.
+    func reachStep(_ step: OnboardingStep) {
+        guard step.order > document.onboarding.furthestStep.order else { return }
+        document.onboarding.furthestStep = step
         save()
     }
 

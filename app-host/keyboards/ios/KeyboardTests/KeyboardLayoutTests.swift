@@ -98,6 +98,26 @@ final class KeyboardLayoutTests: XCTestCase {
         XCTAssertEqual(withoutGlobe - withGlobe, 1.0, accuracy: epsilon)
     }
 
+    func testActionReturnKeyIsSquareAndSpaceClaimsTheDifference() {
+        let plain = KeyboardLayoutProvider.Context(needsInputModeSwitchKey: true,
+                                                   returnKeyTitle: "return",
+                                                   returnKeyIsAccent: false)
+        let action = KeyboardLayoutProvider.Context(needsInputModeSwitchKey: true,
+                                                    returnKeyTitle: "Go",
+                                                    returnKeyIsAccent: true)
+        // The action ("Go") return key is square (1.5, matching backspace),
+        // down from the plain return's 2.0 — the freed 0.5 goes to space.
+        let plainReturn = KeyboardLayoutProvider.layout(for: KeyboardMode(), context: plain)
+            .rows[3].keys.first { $0.action == .newline }!.weight
+        let actionReturn = KeyboardLayoutProvider.layout(for: KeyboardMode(), context: action)
+            .rows[3].keys.first { $0.action == .newline }!.weight
+        XCTAssertEqual(plainReturn, 2.0, accuracy: epsilon)
+        XCTAssertEqual(actionReturn, 1.5, accuracy: epsilon)
+        XCTAssertEqual(KeyboardLayoutProvider.spaceWeight(context: action)
+                       - KeyboardLayoutProvider.spaceWeight(context: plain),
+                       0.5, accuracy: epsilon)
+    }
+
     func testEveryPageHasAGlobeAndABackspace() {
         for page in KeyboardPage.allCases {
             let layout = KeyboardLayoutProvider.layout(for: KeyboardMode(page: page),

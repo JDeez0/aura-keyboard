@@ -49,7 +49,25 @@ struct OnboardingView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
         }
-        .onAppear { step = model.document.onboarding.furthestStep }
+        // Resume where the user left off. Done reactively, not just once in
+        // `.onAppear`: on a cold relaunch (iOS reclaims the app during a trip to
+        // Settings) the document loads asynchronously, so `.onAppear` often runs
+        // while `model.document` is still `.empty` — reading `.welcome` and
+        // stranding the user at the start. Re-checking whenever the persisted
+        // furthest step changes catches the late load. Forward-only, so it never
+        // undoes progress the user made this session.
+        .onAppear { resumeToFurthestStep() }
+        .onChange(of: model.document.onboarding.furthestStep) { _, _ in resumeToFurthestStep() }
+        // Persist the displayed step immediately, so leaving for Settings and
+        // being killed still resumes exactly here.
+        .onChange(of: step) { _, newValue in model.reachStep(newValue) }
+    }
+
+    private func resumeToFurthestStep() {
+        let saved = model.document.onboarding.furthestStep
+        if saved.order > step.order {
+            withAnimation { step = saved }
+        }
     }
 
     private func advance() {
@@ -267,9 +285,17 @@ private struct FullAccessStep: View {
                 Button(OnboardingCopy.fullAccessAction, action: openSystemSettings)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                // The affirmative continue for someone who has already enabled
+                // Full Access (matching the Install-Keyboard step's "I've done
+                // this"). Distinct from the decline below, so a user who granted
+                // it can move forward without re-opening Settings and without
+                // being framed as opting out of the feature.
+                Button(OnboardingCopy.fullAccessDone, action: advance)
+                    .controlSize(.large)
                 // Not greyed out, not small, not last-resort styled.
                 Button(OnboardingCopy.fullAccessSkip, action: advance)
                     .controlSize(.large)
+                    .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
         }
