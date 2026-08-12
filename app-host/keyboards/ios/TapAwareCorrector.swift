@@ -24,6 +24,27 @@ public enum TapAwareCorrector {
     /// stay meaningful in both modes.
     static let proxyCostPerEdit: Double = 6.0
 
+    /// γ — weight on the frequency-scaled guard against correcting a VALID typed
+    /// word. The guard is `γ · log(N / (rank+1))`: LARGE for common words (≈15 for
+    /// a top-100 word in an 82k lexicon → strongly protected, "his are" stays),
+    /// SMALL for rare words (≈1.6 for rank ~38k → a much more common neighbour can
+    /// win, "mire" → "more"), and exactly 0 for OOV literals (corrected freely,
+    /// "wirb" → "with"). This is Gboard's additive "cost for correcting away from a
+    /// valid word" (Ouyang 2017 §4.1), replacing the old binary two-regime guard
+    /// that blocked every rare-word correction. Tunable; the eval harness sets the
+    /// real value under a hard valid-word-breakage constraint. See
+    /// docs/research/autocorrect-sota-2026.md.
+    static let realWordGuardWeight: Double = 2.0
+
+    /// The additive guard for correcting away from `literal`, sized by how common
+    /// it is. 0 when the literal is out-of-vocabulary (nothing valid to protect).
+    static func literalGuard(for literal: String, lexicon: Lexicon) -> Double {
+        guard lexicon.count > 0, let rank = lexicon.rank(of: literal.lowercased()) else {
+            return 0
+        }
+        return realWordGuardWeight * log(Double(lexicon.count) / Double(Int(rank) + 1))
+    }
+
     /// Decide what the just-finished word should become.
     ///
     /// - Parameters:
@@ -75,7 +96,7 @@ public enum TapAwareCorrector {
 
         return WordCorrectionDecider.decide(
             literal: literal,
-            literalIsRealWord: lexicon.contains(lowered),
+            literalGuard: literalGuard(for: lowered, lexicon: lexicon),
             candidates: candidates,
             previousWord: previousWord,
             languageModel: languageModel,

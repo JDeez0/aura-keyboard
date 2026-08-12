@@ -2,18 +2,29 @@
 //  WordCorrectionDeciderTests.swift
 //  AuraKeyboardTests
 //
-//  Pins the two things the founder asked for:
+//  Pins the behaviour of the ADDITIVE, frequency-scaled guard (Gboard's model,
+//  Ouyang 2017 §4.1) that replaced the old binary two-regime guard:
 //    1. ALL lengths corrected when context is decisive (no length floor) —
 //       "hiw are" -> "how are", the 3-letter typo the old floor blocked.
-//    2. Context does NOT enforce grammar — a validly-typed real word survives
-//       even in unusual context ("his are" stays "his are"), because the
-//       real-word guard makes it unflippable on language-model score alone.
+//    2. A COMMON valid word survives even in unusual context ("his are" stays
+//       "his are") — its large guard makes it unflippable on LM score alone.
+//    3. A RARE valid word ("mire") IS corrected to a much more common spatial
+//       neighbour ("more") — its guard is small. This is what a binary
+//       "never flip a real word" guard wrongly blocked.
+//  The guard is supplied to the decider precomputed (`literalGuard:`); its
+//  frequency sizing (γ·log(N/(rank+1))) is TapAwareCorrector's job, tested there.
 //
 
 import XCTest
 @testable import AuraKeyboard
 
 final class WordCorrectionDeciderTests: XCTestCase {
+
+    /// A guard value representative of a COMMON word (top-hundreds of an 82k
+    /// lexicon → γ·log(N/rank) ≈ 14-20 with γ=2). Large enough to be inviolable.
+    private let commonWordGuard = 20.0
+    /// A guard value representative of a RARE word (rank ~38k of 82k → ≈1.6).
+    private let rareWordGuard = 1.5
 
     // "how are" is a strong bigram; "his are"/"hiw are" are not. "how" and "his"
     // are both one edit from "hiw".
@@ -36,46 +47,60 @@ final class WordCorrectionDeciderTests: XCTestCase {
     }
 
     func testShortNonWordTypoIsCorrectedByContext() {
-        // Regime A: "hiw" is not a word. Even though it fits the taps better than
-        // "how", the LM (how-are strong, hiw OOV) makes "how" far cheaper -> fix.
+        // OOV literal: "hiw" is not a word, guard 0. Even though it fits the taps
+        // better than "how", the LM (hiw OOV -20 vs how -3) makes "how" cheaper.
         let decision = WordCorrectionDecider.decide(
             literal: "hiw",
-            literalIsRealWord: false,
+            literalGuard: 0,
             candidates: candidates(literal: "hiw", neighbourWord: "how"),
-            previousWord: nil,          // followed by "are" is right-context; here left is start
+            previousWord: nil,
             languageModel: lm())
-        // With "are" as the NEXT word this is post-correction; for the on-space
-        // path the relevant bigram is (how, are). Model P(how)≈OOV-beating anyway:
-        // hiw is OOV (-20) vs how unigram (-3), so the LM alone corrects it.
         XCTAssertEqual(decision, .autocorrect("how"))
     }
 
-    func testValidRealWordIsNotFlippedByContext_theFoundersCase() {
-        // Regime B: "his" IS a real word. "how are" is a much stronger phrase,
-        // but a validly-typed word must survive unusual/sloppy context. The
-        // real-word guard makes "how" unreachable -> leave "his".
+    func testCommonValidWordIsNotFlippedByContext_theFoundersCase() {
+        // "his" is a COMMON word (large guard). "how are" is a much stronger
+        // phrase, but a validly-typed common word must survive sloppy context.
         let decision = WordCorrectionDecider.decide(
             literal: "his",
-            literalIsRealWord: true,
+            literalGuard: commonWordGuard,
             candidates: candidates(literal: "his", neighbourWord: "how"),
             previousWord: nil,
             languageModel: lm())
         XCTAssertEqual(decision, .leaveLiteral)
     }
 
-    func testRealWordGuardHoldsEvenWhenNeighbourFitsTapsPerfectly() {
-        // Worst case for a valid word: the neighbour also matches the taps and
+    func testCommonWordGuardHoldsEvenWhenNeighbourFitsTapsPerfectly() {
+        // Worst case for a common word: the neighbour also matches the taps and
         // the LM strongly prefers it. The guard must STILL protect the literal.
         let strongLM = BigramLanguageModel(
             unigramLogProbabilities: ["his": -3.0, "how": -0.1],
             bigramLogProbabilities: [:], oovLogProbability: -20.0)
         let decision = WordCorrectionDecider.decide(
             literal: "his",
-            literalIsRealWord: true,
+            literalGuard: commonWordGuard,
             candidates: [.init(word: "his", spatialCost: 2), .init(word: "how", spatialCost: 2)],
             previousWord: nil,
             languageModel: strongLM)
-        XCTAssertEqual(decision, .leaveLiteral, "a validly-typed word is never flipped on LM score alone")
+        XCTAssertEqual(decision, .leaveLiteral, "a validly-typed common word is never flipped on LM score alone")
+    }
+
+    func testRareValidWordIsCorrectedToACommonNeighbour_mireToMore() {
+        // The behaviour the old binary guard wrongly blocked. "mire" IS a word but
+        // rare (small guard); "more" is one adjacent key away and far more common.
+        // Model: the LM's sparse unigram doesn't know "mire" (OOV floor) but knows
+        // "more"; the lexicon still gave "mire" a small guard.
+        let lm = BigramLanguageModel(
+            unigramLogProbabilities: ["more": -3.0], bigramLogProbabilities: [:],
+            oovLogProbability: -20.0)
+        let decision = WordCorrectionDecider.decide(
+            literal: "mire",
+            literalGuard: rareWordGuard,
+            // taps fit "mire" (2); "more" is a near-miss (one adjacent-key tap, 3).
+            candidates: [.init(word: "mire", spatialCost: 2), .init(word: "more", spatialCost: 3)],
+            previousWord: nil,
+            languageModel: lm)
+        XCTAssertEqual(decision, .autocorrect("more"))
     }
 
     func testAmbiguousTypoBecomesASuggestionNotAnAutocorrect() {
@@ -86,7 +111,7 @@ final class WordCorrectionDeciderTests: XCTestCase {
             backoffPenalty: 0, oovLogProbability: -6.5) // OOV floor modestly worse than "you"
         let decision = WordCorrectionDecider.decide(
             literal: "yku",
-            literalIsRealWord: false,
+            literalGuard: 0,
             candidates: [.init(word: "yku", spatialCost: 2), .init(word: "you", spatialCost: 3)],
             previousWord: nil,
             languageModel: flatLM,
@@ -100,7 +125,7 @@ final class WordCorrectionDeciderTests: XCTestCase {
         // decisive context autocorrects.
         let decision = WordCorrectionDecider.decide(
             literal: "teh",
-            literalIsRealWord: false,
+            literalGuard: 0,
             candidates: [.init(word: "teh", spatialCost: 2), .init(word: "the", spatialCost: 4)],
             previousWord: nil,
             languageModel: BigramLanguageModel(
@@ -112,7 +137,7 @@ final class WordCorrectionDeciderTests: XCTestCase {
     func testLiteralWinningKeepsIt() {
         let decision = WordCorrectionDecider.decide(
             literal: "you",
-            literalIsRealWord: true,
+            literalGuard: commonWordGuard,
             candidates: [.init(word: "you", spatialCost: 1), .init(word: "yov", spatialCost: 9)],
             previousWord: nil,
             languageModel: lm())

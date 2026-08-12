@@ -10,15 +10,21 @@
 //    Δ = cost(literal) − min_w cost(w)
 //      Δ > θ_correct  → autocorrect ;  θ_suggest < Δ ≤ θ_correct → suggest ;  else leave
 //
-//  The literal guard is the whole reason this is safe AND removes the length
-//  floor. It branches on whether the user typed a real word:
-//    • Regime A — literal is NOT a word (a typo like "hiw"): guard ≈ 0, so
-//      context corrects freely at every length ("hiw are" → "how are").
-//    • Regime B — literal IS a real word ("his"): guard is large, so context
-//      can never flip a validly-typed word on probability alone ("his are"
-//      stays "his are"). Context disambiguates typos; it does not enforce
-//      grammar. Real-word→real-word swaps belong only to a separate, tightly
-//      gated homophone module, never here.
+//  `literalGuard` is a single ADDITIVE cost applied to every candidate that is not
+//  the literal — the cost of correcting AWAY from what the user typed. This is
+//  exactly Gboard's design (Ouyang et al. 2017 §4.1: "an additional cost for
+//  correcting away from an already valid word"), NOT a two-regime switch. The
+//  caller (`TapAwareCorrector`) sizes it by how COMMON the literal is:
+//    • OOV literal ("hiw", "wirb"): guard = 0 → context corrects freely at every
+//      length ("hiw are" → "how are").
+//    • rare valid word ("mire"): guard is SMALL → a much more common spatial
+//      neighbour ("more") can win. Big keyboards do this; a binary "never flip a
+//      real word" guard was the bug that blocked it.
+//    • common valid word ("his", "the"): guard is LARGE → never flipped on
+//      probability alone ("his are" stays "his are"). Context disambiguates typos;
+//      it does not enforce grammar.
+//  Monotonic in frequency, one term does both jobs — see
+//  docs/research/autocorrect-sota-2026.md.
 //
 //  PURE SWIFT — no UIKit. Testable on Linux. Callers supply the candidate words
 //  with their spatial costs (from SpatialWordScorer) — INCLUDING the literal —
@@ -45,13 +51,6 @@ public enum WordCorrectionDecider {
     public struct Parameters: Equatable, Sendable {
         /// λ — how much the language model counts against the spatial evidence.
         public var lmWeight: Double
-        /// γ_real — the cost of correcting away from a *valid typed word*
-        /// (Regime B). Large by design: no LM gap between two real words should
-        /// flip a word the user spelled correctly.
-        public var realWordGuard: Double
-        /// χ — the cost of correcting away from a *non-word typo* (Regime A).
-        /// Near zero: there is no valid intent to protect.
-        public var oovGuard: Double
         /// θ_correct — margin the best candidate must beat the literal by to be
         /// auto-applied.
         public var autocorrectMargin: Double
@@ -60,13 +59,9 @@ public enum WordCorrectionDecider {
         public var suggestMargin: Double
 
         public init(lmWeight: Double = 1.0,
-                    realWordGuard: Double = 30.0,
-                    oovGuard: Double = 0.0,
                     autocorrectMargin: Double = 4.0,
                     suggestMargin: Double = 1.0) {
             self.lmWeight = lmWeight
-            self.realWordGuard = realWordGuard
-            self.oovGuard = oovGuard
             self.autocorrectMargin = autocorrectMargin
             self.suggestMargin = suggestMargin
         }
@@ -87,23 +82,20 @@ public enum WordCorrectionDecider {
     }
 
     /// Decide what to do with `literal`, given the spatially-scored candidates,
-    /// the left context, and whether the literal is itself a dictionary word.
+    /// the left context, and the additive `literalGuard` — the cost of correcting
+    /// away from the literal, which the caller has already sized by how common the
+    /// literal is (0 for OOV, small for rare words, large for common words).
     public static func decide(literal: String,
-                              literalIsRealWord: Bool,
+                              literalGuard: Double,
                               candidates: [Candidate],
                               previousWord: String?,
                               languageModel: ContextLanguageModel,
                               parameters: Parameters = .default) -> CorrectionDecision {
         guard !candidates.isEmpty else { return .leaveLiteral }
 
-        // The guard for correcting AWAY from the literal depends on whether the
-        // literal is a real word — not on the candidate. Regime B (real word)
-        // gets the large guard; Regime A (typo) gets ~none.
-        let guardForCorrecting = literalIsRealWord ? parameters.realWordGuard : parameters.oovGuard
-
         func cost(of candidate: Candidate) -> Double {
             let lm = -languageModel.logProbability(of: candidate.word, given: previousWord)
-            let guardCost = (candidate.word == literal) ? 0 : guardForCorrecting
+            let guardCost = (candidate.word == literal) ? 0 : literalGuard
             return candidate.spatialCost + parameters.lmWeight * lm + guardCost
         }
 
