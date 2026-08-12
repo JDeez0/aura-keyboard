@@ -75,6 +75,8 @@ let package = Package(
             exclude: [
                 "README.md",
                 "lexicon-en.txt",
+                "unigram-en.txt",
+                "bigram-en.txt",
                 "nb_v0.json",
                 "KeyboardTests",
                 "Tests",
@@ -92,6 +94,7 @@ let package = Package(
                 "Autocorrect.swift",
                 "ContextLanguageModel.swift",
                 "FullAccessGate.swift",
+                "LanguageModelLoader.swift",
                 // The App-Group container lookup is behind `#if canImport(Darwin)`, the
                 // same guard `Core/Persistence/FileStore.swift` uses. The decode and
                 // policy logic — which is all the tests touch — is pure Foundation.
