@@ -257,3 +257,34 @@ KNOWN-12-sensitive area (self.inputView / self-sizing regressed twice before), s
 it must be a single-variable, revertible, device-tested change behind a toggle —
 proposed, not yet done. Sources: developer.apple.com/forums/thread/778827,
 developer.apple.com/forums/thread/801060.
+
+## Spotify / per-app inconsistency — can Aura control the system bars? (2026-08-12)
+
+Founder: in Spotify the rounded TOP bar is absent and the globe/mic BOTTOM bar is
+black; in Safari it looks right. Research (Apple forums 793686/800838/801060/
+811992/804509/822177/802419 + KeyboardKit):
+
+- The top "bar" and the surface behind the globe/mic dock are the **system's
+  Liquid-Glass rounded background**, drawn **only when the HOST app is a
+  Liquid-Glass app** (built against iOS 26 SDK, not opting out via
+  `UIDesignRequiresCompatibility`). Safari is LG; Spotify is not -> no wrapper ->
+  Aura's clear background reveals black. VERIFIED (siburb2/Tiank, thread 793686).
+- Aura CANNOT: summon glass in a non-LG host, recolor/remove the system globe/mic
+  dock (only `hasDictationKey`/`needsInputModeSwitchKey` toggle existence), read
+  the host bundle id / bg color / "is LG" (`_hostBundleID` blocked, 811992), or
+  draw over system inset margins. `keyboardAppearance` is readable but CRASHES on
+  iOS 26 in 3rd-party keyboards -> guard it (804509); only tells light/dark.
+- Aura CAN: paint its own opaque background + draw its OWN top suggestion/toolbar
+  bar inside `inputView` (a top bar always exists), own its next-keyboard control.
+  This is what Gboard/SwiftKey do -- consistent everywhere, forfeits glass in LG.
+- STRATEGY DECISION (founder's):
+  - A. Glass-native (current): clear everywhere. Perfect in LG hosts, black/broken
+    in legacy (Spotify).
+  - B. Own-chrome (Gboard): always opaque Aura bg + own top bar. Consistent incl.
+    Spotify, but opaque panel in Safari not glass.
+  - C. Hybrid: clear when wrapper present, opaque when not -- needs LG detection,
+    NO API, only an UNVERIFIED geometry heuristic (LG hosts inset the extension;
+    legacy don't). Fragile per iOS release; device-validate.
+  Research recommends B refined by the C heuristic. The suggestion bar we're
+  building supplies the "own top bar" half of B. Apple adds a Clear/Tinted keyboard
+  opacity SETTING in 26.1 -- a user toggle is a legitimate escape hatch.
