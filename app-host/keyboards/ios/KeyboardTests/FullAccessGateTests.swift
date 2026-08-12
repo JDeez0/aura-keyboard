@@ -50,11 +50,21 @@ final class FullAccessGateTests: XCTestCase {
         XCTAssertTrue(on.canUseHaptics)
     }
 
-    func testInputClicksRequireFullAccess() {
-        // playInputClick() blocks for seconds without Full Access; this gate is
-        // what stops the keyboard freezing.
+    func testInputClicksNeverUsePlayInputClick() {
+        // 2026-08-11: Aura no longer uses UIDevice.playInputClick() at all (it
+        // blocked for seconds without Full Access and needed a conforming input
+        // view Aura never reliably mounted). canPlayInputClicks is pinned false
+        // by policy so nothing resurrects that path — key clicks go through
+        // AudioServicesPlaySystemSound instead. See canPlaySystemSound.
         XCTAssertFalse(off.canPlayInputClicks)
-        XCTAssertTrue(on.canPlayInputClicks)
+        XCTAssertFalse(on.canPlayInputClicks)
+    }
+
+    func testSystemSoundNeedsNoFullAccess() {
+        // The replacement path: system key-click sounds require no Full Access,
+        // so key clicks are audible for every user, not only Full-Access ones.
+        XCTAssertTrue(off.canPlaySystemSound)
+        XCTAssertTrue(on.canPlaySystemSound)
     }
 
     func testPasteboardRequiresFullAccess() {

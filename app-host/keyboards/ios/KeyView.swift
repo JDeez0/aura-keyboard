@@ -79,6 +79,14 @@ final class KeyView: UIControl {
     private var repeatStartedAt: Date?
     private var didFireOnTouchDown = false
 
+    /// True when the current touch was routed here by `KeyboardView`'s
+    /// container-level Bayesian arbitration rather than by this view's own
+    /// `point(inside:)`. When it is, the touch-down point can legitimately sit
+    /// in an inter-row gap outside this key's own slot, so tracking uses a
+    /// generous commit region (see `touchIsWithinCommitRegion`) — otherwise the
+    /// key would refuse to commit a tap the container already assigned to it.
+    private var arbitratedTouch = false
+
     private var capInset: UIEdgeInsets = UIEdgeInsets(top: 4, left: 3, bottom: 4, right: 3)
     private var cornerRadius: CGFloat = 5
 
@@ -246,9 +254,24 @@ final class KeyView: UIControl {
     }
 
     /// Extend the hit area upward. Horizontal slop is unnecessary because
-    /// adjacent slots already abut.
+    /// adjacent slots already abut. Used only when container-level Bayesian
+    /// arbitration is off (`KeyboardView.useBayesianHitTesting == false`); when
+    /// it is on, `KeyboardView.hitTest` selects the key and this is bypassed.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         bounds.insetBy(dx: 0, dy: -Self.verticalTouchSlop).contains(point)
+    }
+
+    /// Whether a still-tracking touch should keep this key highlighted and, on
+    /// lift, commit it. For a container-arbitrated touch this is a generous
+    /// region — the key's slot expanded by roughly its own size on every edge —
+    /// so a touch-down in the gap between rows still commits, while a deliberate
+    /// slide well clear of the key cancels. For a self-hit-tested touch it is
+    /// the same narrow region `point(inside:)` uses.
+    private func touchIsWithinCommitRegion(_ point: CGPoint) -> Bool {
+        if arbitratedTouch {
+            return bounds.insetBy(dx: -bounds.width, dy: -bounds.height).contains(point)
+        }
+        return self.point(inside: point, with: nil)
     }
 
     // MARK: Touch tracking
@@ -258,6 +281,7 @@ final class KeyView: UIControl {
         // .touchUpInside actions — the globe key relies on them to reach
         // `handleInputModeList(from:with:)`.
         _ = super.beginTracking(touch, with: event)
+        arbitratedTouch = KeyboardView.useBayesianHitTesting
         isHighlighted = true
         didFireOnTouchDown = false
         delegate?.keyView(self, didTouchDown: spec)
@@ -274,7 +298,7 @@ final class KeyView: UIControl {
 
     override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
         _ = super.continueTracking(touch, with: event)
-        let inside = point(inside: touch.location(in: self), with: event)
+        let inside = touchIsWithinCommitRegion(touch.location(in: self))
         if inside != isHighlighted {
             isHighlighted = inside
             if !inside { stopRepeat() }
@@ -284,12 +308,13 @@ final class KeyView: UIControl {
 
     override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
         stopRepeat()
-        let wasInside = touch.map { point(inside: $0.location(in: self), with: event) } ?? false
+        let wasInside = touch.map { touchIsWithinCommitRegion($0.location(in: self)) } ?? false
         isHighlighted = false
         if wasInside, !didFireOnTouchDown {
             delegate?.keyView(self, didActivate: spec, isRepeat: false)
         }
         didFireOnTouchDown = false
+        arbitratedTouch = false
         super.endTracking(touch, with: event)
     }
 
@@ -297,6 +322,7 @@ final class KeyView: UIControl {
         stopRepeat()
         isHighlighted = false
         didFireOnTouchDown = false
+        arbitratedTouch = false
         super.cancelTracking(with: event)
     }
 

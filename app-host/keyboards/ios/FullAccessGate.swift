@@ -58,11 +58,27 @@ public struct KeyboardCapabilities: Equatable, Sendable {
     public var canWriteSharedContainer: Bool { hasFullAccess }
 
     /// `UIImpactFeedbackGenerator` / `UISelectionFeedbackGenerator`.
+    ///
+    /// Historically these are inert in a keyboard extension until Full Access is
+    /// granted (developer reports since iOS 10; KeyboardKit issue #335). One
+    /// 2026 source disputes this still holds — `KeyFeedback.attemptHapticsWithoutFullAccess`
+    /// exists to settle it with a single on-device test. Gated here by default.
     public var canUseHaptics: Bool { hasFullAccess }
 
-    /// `UIDevice.current.playInputClick()`. Blocks for seconds if called
-    /// without Full Access, so this gate is load-bearing.
-    public var canPlayInputClicks: Bool { hasFullAccess }
+    /// `UIDevice.current.playInputClick()` specifically DOES require Full Access
+    /// and can block the calling thread for seconds without it. Aura no longer
+    /// uses that API — key-click sound now goes through
+    /// `AudioServicesPlaySystemSound` (see `KeyFeedback`), which needs no Full
+    /// Access, respects the ringer/silent switch, and is the same mechanism the
+    /// system keyboard and KeyboardKit use — so key clicks are audible for every
+    /// user, not only Full-Access ones. Kept as `false`-by-policy so nothing
+    /// resurrects the blocking `playInputClick()` path by accident.
+    public var canPlayInputClicks: Bool { false }
+
+    /// Key-click sound via `AudioServicesPlaySystemSound`. Available to any
+    /// keyboard extension regardless of Full Access; the only gate is the user's
+    /// own in-app sound preference.
+    public var canPlaySystemSound: Bool { true }
 
     /// `UIPasteboard`.
     public var canAccessPasteboard: Bool { hasFullAccess }

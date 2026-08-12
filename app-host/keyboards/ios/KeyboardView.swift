@@ -64,6 +64,23 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     private var metrics: KeyboardMetrics
     private var lastSolvedWidth: CGFloat = -1
 
+    /// 2026-08-11 (Track K, #189): container-owned Bayesian hit arbitration.
+    /// When true, `hitTest(_:with:)` ranks ALL keys by Bayesian Touch Distance
+    /// (`TouchDecoder`) and routes the touch to the single most-likely key,
+    /// instead of letting each `KeyView` answer `point(inside:)` independently
+    /// and letting UIKit break the resulting slop-overlap ties arbitrarily.
+    /// This is the "score taps, don't box them" fix the research calls the
+    /// single biggest accuracy lever. Gated so a device test is single-variable
+    /// and instantly revertible — this is exactly the touch-registration axis a
+    /// past change (KNOWN-12 TAMIC attempts) regressed, so it earns the caution.
+    static let useBayesianHitTesting = true
+
+    /// Flat (keyView, touch-frame) index for the current layout, rebuilt each
+    /// layout pass. The touch-frame tiles the full surface — a key's frame is
+    /// its layout slot, which abuts its neighbours, so every point over the
+    /// grid resolves to some key with no dead zones.
+    private var hitTargets: [(view: KeyView, frame: CGRect)] = []
+
     // MARK: Init
 
     init(layout: KeyboardLayout, theme: KeyboardTheme, idiom: DeviceIdiom) {
@@ -242,13 +259,16 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         )
 
         let scale = max(traitCollection.displayScale, 1)
+        hitTargets.removeAll(keepingCapacity: true)
         for (rowIndex, rowFrames) in frames.enumerated() {
             guard rowIndex < keyViews.count else { break }
             for (keyIndex, rect) in rowFrames.enumerated() {
                 guard keyIndex < keyViews[rowIndex].count else { break }
                 let view = keyViews[rowIndex][keyIndex]
                 view.applyMetrics(capInset: capInset, cornerRadius: cornerRadius)
-                view.frame = Self.pixelAligned(rect, scale: scale)
+                let frame = Self.pixelAligned(rect, scale: scale)
+                view.frame = frame
+                hitTargets.append((view, frame))
             }
         }
 
@@ -256,6 +276,47 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
             lastSolvedWidth = bounds.width
             invalidateIntrinsicContentSize()
         }
+    }
+
+    // MARK: Hit arbitration
+
+    /// Route every touch that lands on the key grid to the single most-likely
+    /// key, decided by Bayesian Touch Distance over all keys at once, rather
+    /// than to whichever overlapping `KeyView` UIKit happens to hit-test first.
+    ///
+    /// Only touches inside this view's own bounds are arbitrated; anything the
+    /// grid does not cover (it has no other interactive subviews) falls back to
+    /// the default behaviour. The winning key is handed the touch and does its
+    /// normal `UIControl` tracking from there.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard Self.useBayesianHitTesting,
+              isUserInteractionEnabled, !isHidden, alpha > 0.01,
+              self.point(inside: point, with: event),
+              !hitTargets.isEmpty
+        else {
+            return super.hitTest(point, with: event)
+        }
+
+        let candidates = hitTargets.map { target in
+            TouchDecoder.Candidate(
+                id: target.view,
+                frame: LayoutRect(x: Double(target.frame.minX),
+                                  y: Double(target.frame.minY),
+                                  width: Double(target.frame.width),
+                                  height: Double(target.frame.height))
+            )
+        }
+        guard let winner = TouchDecoder.bestCandidate(
+            for: (x: Double(point.x), y: Double(point.y)),
+            among: candidates
+        ) else {
+            return super.hitTest(point, with: event)
+        }
+        // Hand the touch to the arbitrated key in the key's own coordinates.
+        // `KeyView` accepts an arbitrated touch-down generously (see its
+        // commit-region note) so a point that landed in an inter-row gap is
+        // never lost.
+        return winner
     }
 
     /// Snap to the device pixel grid so adjacent caps do not show seams.
