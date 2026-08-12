@@ -87,6 +87,59 @@ Implemented: `KeyView.refreshShadow()` — `shadowOpacity = 0` when
 (dark), radius 0, offset (0,1). Runtime OS check (not `#available`, not SDK-gated) so it
 compiles under the iOS 18.2 build SDK and keys correctly off the device's actual OS.
 
+## 2026-08-11 deeper investigation (the Gemini mismatch) — root cause, and why NOT to "fix" it reactively
+
+The clear-background fix matched Safari but not the Gemini app. Deep investigation
+(committed reasoning; primary Apple docs + runtime headers + forum corroboration):
+
+**Root cause, now fully understood:** the system-drawn glass keyboard background is gated
+on the **HOST app's design mode / linked SDK, NOT the extension's**. VERIFIED: Liquid
+Glass adoption is SDK-linkage-gated (Apple "Adopting Liquid Glass"); `UIDesignRequires
+Compatibility` is an app-global opt-out; the glass backdrop is a system-owned host-side
+layer (`_UIKBLightEffectsBackground`), and `_UIHostedWindow` stores `_hostSDKVersion` (the
+*host's* SDK). So:
+- Glass host (Safari) → system paints glass → Aura's clear reveals it → matches.
+- Legacy/opt-out host → system paints the **legacy opaque keyboard backing** → Aura's clear
+  reveals that (not raw app content).
+- **Gemini** is iOS-26-SDK-linked (updated after the 2026-04-28 mandatory-SDK cutoff) yet
+  renders non-glass — so it is almost certainly an explicit `UIDesignRequiresCompatibility
+  = YES` opt-out and/or a custom input surface. (UNVERIFIED gap: couldn't pull Gemini's
+  Info.plist; would need on-device ipa inspection. Doesn't change the recommendation.)
+
+**No runtime detection of glass-vs-legacy is reliably possible.** No public trait; the
+host signals (`_hostSDKVersion`, `__hostBundleIdentifier`) are private, KVC-only, and Apple
+is actively closing that channel (KeyboardKit's `hostApplicationBundleId` began returning
+nil in iOS 26.4). KeyboardKit — which has every incentive — does NOT detect it. Verdict:
+don't build a detector.
+
+**Both "obvious fixes" REGRESS Safari — do not apply them:**
+- Reverting to an opaque background → mismatches every glass host again (the original bug).
+- `UIInputView(inputViewStyle: .keyboard)` backing → VERIFIED it renders the **legacy**
+  backdrop (UIKBRenderConfig blur), not `UIGlassEffect`; in a glass host the system already
+  paints the glass, so a UIInputView composites a **second** backdrop over it → the key area
+  reads denser/darker than the chrome bars → re-breaks Safari. Reject. (My earlier instinct
+  to consider UIInputView was wrong; this is why.)
+
+**Correct approach = exactly what Aura already ships (KeyboardKit's own model): clear
+background + self-contained opaque keys.** KeyboardKit draws no material, no UIInputView —
+it lets the system paint whatever backdrop the host warrants (glass or legacy) and relies
+on self-contained key/chip fills. Aura's current state (root/keyboardView/suggestionBar
+clear; KeyView caps opaque) IS this robust approach. **So the correct action on the Gemini
+report is NOT a reactive code change** — the alternatives are strictly worse.
+
+**What remains genuinely open (needs one screenshot to resolve, non-blocking):** whether
+Gemini's mismatch is (a) the *inherent, acceptable* look of a legacy-mode host (keys on the
+legacy backing — nothing to fix), or (b) a separate **light/dark theme-resolution** bug —
+e.g. Gemini renders its UI dark (in-app override) while Aura resolves the keyboard to light
+(field reports `.default`, extension `traitCollection.userInterfaceStyle` follows the
+*system* not Gemini's in-app theme) → light keys in a dark context. (b) would be a real,
+fixable bug distinct from the background question. Distinguishing (a) from (b) needs to SEE
+the Gemini keyboard + know if Gemini is light or dark — do not guess-and-ship.
+
+**Also: rebuilding Aura with the iOS 26 SDK (mandatory for the App Store since 2026-04-28,
+#203) will NOT fix Gemini** (host-gated), but is required anyway and gives correct trait/
+rounding participation — validate on-device after.
+
 ## Open / unverified
 - Safari's exact `keyboardAppearance` on iOS 26 (not needed — refuted as the cause).
 - iOS 26.1 "Tinted/Clear" Liquid Glass toggle API surface — handled automatically by the
