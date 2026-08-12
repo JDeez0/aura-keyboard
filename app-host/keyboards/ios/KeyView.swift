@@ -47,6 +47,11 @@ protocol KeyViewDelegate: AnyObject {
     func keyView(_ keyView: KeyView, didTouchDown spec: KeySpec, at point: CGPoint)
     /// The key's action should be performed.
     func keyView(_ keyView: KeyView, didActivate spec: KeySpec, isRepeat: Bool)
+    /// The user is dragging on the space bar to move the caret. `steps` is a
+    /// signed number of character positions to move right now (positive = toward
+    /// the document end). Only emitted for the space key when
+    /// `KeyboardView.enableSpaceCursorDrag` is on. See `SpaceCursorDrag`.
+    func keyView(_ keyView: KeyView, didDragCursorBy steps: Int)
 }
 
 final class KeyView: UIControl {
@@ -81,6 +86,21 @@ final class KeyView: UIControl {
     private var repeatCount = 0
     private var repeatStartedAt: Date?
     private var didFireOnTouchDown = false
+
+    /// Live state for space-bar-drag caret navigation. Only used while this key
+    /// is the space bar and `KeyboardView.enableSpaceCursorDrag` is on; inert
+    /// otherwise. Anchored/updated in this key's own coordinate space.
+    private var spaceDrag = SpaceCursorDrag()
+
+    /// This key participates in drag-to-move-caret: it is the space bar and the
+    /// feature is enabled. When true, the key fires a space on *release* (iff the
+    /// finger never moved the caret), matching the system keyboard, instead of on
+    /// touch-down — that is the only way a drag can suppress the space.
+    private var isCursorDragKey: Bool {
+        guard KeyboardView.enableSpaceCursorDrag else { return false }
+        if case .space = spec.action { return true }
+        return false
+    }
 
     /// True when the current touch was routed here by `KeyboardView`'s
     /// container-level Bayesian arbitration rather than by this view's own
@@ -318,6 +338,14 @@ final class KeyView: UIControl {
         let tapPoint = superview.map { touch.location(in: $0) } ?? touch.location(in: self)
         delegate?.keyView(self, didTouchDown: spec, at: tapPoint)
 
+        if isCursorDragKey {
+            // Space bar in drag mode: anchor the drag and wait. Do NOT fire the
+            // space now — release decides (a plain tap types it; a drag does not).
+            let p = touch.location(in: self)
+            spaceDrag.begin(at: (x: Double(p.x), y: Double(p.y)))
+            return true
+        }
+
         if spec.action.firesOnTouchDown {
             didFireOnTouchDown = true
             delegate?.keyView(self, didActivate: spec, isRepeat: false)
@@ -330,6 +358,18 @@ final class KeyView: UIControl {
 
     override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
         _ = super.continueTracking(touch, with: event)
+
+        if isCursorDragKey {
+            // Track anywhere — the finger legitimately leaves the space bar during
+            // a drag. Emit incremental caret steps (usually ±1); the highlight
+            // stays off so it does not flicker as the finger sweeps across keys.
+            let p = touch.location(in: self)
+            let steps = spaceDrag.update(to: (x: Double(p.x), y: Double(p.y)))
+            if steps != 0 { delegate?.keyView(self, didDragCursorBy: steps) }
+            if isHighlighted { isHighlighted = false }
+            return true
+        }
+
         let inside = touchIsWithinCommitRegion(touch.location(in: self))
         if inside != isHighlighted {
             isHighlighted = inside
@@ -340,6 +380,21 @@ final class KeyView: UIControl {
 
     override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
         stopRepeat()
+
+        if isCursorDragKey {
+            let movedCaret = spaceDrag.didMoveCaret
+            spaceDrag.end()
+            isHighlighted = false
+            arbitratedTouch = false
+            // A drag that moved the caret consumes the touch — no space. A drag
+            // that never crossed a step threshold is just a slow tap: type space.
+            if !movedCaret {
+                delegate?.keyView(self, didActivate: spec, isRepeat: false)
+            }
+            super.endTracking(touch, with: event)
+            return
+        }
+
         let wasInside = touch.map { touchIsWithinCommitRegion($0.location(in: self)) } ?? false
         isHighlighted = false
         if wasInside, !didFireOnTouchDown {
@@ -352,6 +407,7 @@ final class KeyView: UIControl {
 
     override func cancelTracking(with event: UIEvent?) {
         stopRepeat()
+        spaceDrag.end()
         isHighlighted = false
         didFireOnTouchDown = false
         arbitratedTouch = false

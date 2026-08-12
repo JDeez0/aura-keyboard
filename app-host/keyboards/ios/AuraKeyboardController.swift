@@ -2861,6 +2861,26 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         }
     }
 
+    func keyboardView(_ keyboard: KeyboardView, didDragCursorBy steps: Int) {
+        guard steps != 0 else { return }
+        // `adjustTextPosition` is the proxy's only cursor-move primitive. The drag
+        // core already emits small (usually ±1) increments so the async proxy
+        // applies them one at a time instead of coalescing a single big jump.
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: steps)
+        // The caret has left the end of what was being typed, so the current-word
+        // buffer/authorship/tap context and any pending suggestion no longer
+        // describe the text around it. Drop them rather than let them go stale —
+        // the same "don't re-read the editor" (S3) reasoning as a selection-delete.
+        // Guarded on `isEmpty` so only the first step of a drag does the work.
+        if !buffer.isEmpty {
+            buffer.clear()
+            authorship.reset()
+            suggestionEngine?.clearFieldSessionState()
+            suggestionBar?.clearSuggestions()
+        }
+        if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
+    }
+
     func keyboardView(_ keyboard: KeyboardView, didCreateNextKeyboardControl control: UIControl) {
         // `.allTouchEvents` is what gives the globe key its two behaviours:
         // tap advances to the next keyboard, touch-and-hold shows the list.
