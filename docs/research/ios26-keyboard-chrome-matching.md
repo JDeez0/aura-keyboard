@@ -1,0 +1,100 @@
+# iOS 26 keyboard chrome matching + key shadows (2026-08-11)
+
+Research resolving #207 (keyboard background doesn't match the system top/bottom
+chrome in Safari/other apps) and #208 (key-cap bottom shadow wrong in light mode).
+Tags: VERIFIED = primary source read · REPORTED = secondary/consensus · INFERENCE.
+
+## Root cause (both bugs): opaque paint over a translucent system material
+
+On iOS 26 the system draws a **rounded translucent Liquid Glass background behind the
+whole keyboard**, and the thin curved top bar + the globe/mic bottom bar are that same
+material. It refracts whatever is behind the floating keyboard, so its apparent colour
+shifts with the host content. Aura paints an **opaque** fill (`RGB(0.82,0.83,0.85)`
+light) on top, which can only match by luck in a plain light host — and mismatches in
+Safari, where the page shows through the glass. Same story for the key shadow: an opaque
+mid-gray line reads wrong against the glass.
+
+**VERIFIED (Apple Developer Forums, fetched directly — WebFetch worked though curl is
+bot-gated):**
+- Thread 793686 (dev "siburb"): *"This is not a gray bar at the top of the keyboard, it
+  is the entire rounded background view of the keyboard and your content is inset
+  vertically inside it. The idea is that your keyboard (or custom UIInputView) has a
+  clear background, and therefore seamlessly shows the system's rounded background view."*
+- Thread 800971 (dev "Tiank"): *"in apps that support liquid glass, when the keyboard is
+  opened, Apple forces a bottom view with a liquid glass effect to wrap around it. You
+  need to remove the background color for it to look right. However, in apps that do not
+  support liquid glass, everything appears normal."*
+- Thread 801060 (dev "Makc0n"): the keyboard now has rounded corners "under which the
+  system background is visible," and a fixed light/dark opaque background "breaks all
+  keyboard calls."
+All developer consensus (REPORTED — no Apple-staff answer exists in these threads), but
+consistent and matching the founder's exact observation.
+
+**Hypothesis B (Safari sets a non-default `keyboardAppearance`): REFUTED as the cause.**
+The mismatch is opaque-vs-translucent, not a light/dark discrepancy (Aura already
+resolves light/dark correctly). Do not special-case Safari.
+
+## The fix for #207: paint clear, ride the system surface
+
+Stop painting the key grid and suggestion bar opaque; paint them **clear** so the
+system's Liquid Glass keyboard surface shows through and matches the chrome by
+construction. This is KeyboardKit's own default (VERIFIED: `KeyboardViewStyle.standard
+.background == nil` — no whole-keyboard background painted). The controller's root `view`
+is already `.clear` (from KNOWN-12 work); the remaining opaque fills were a KNOWN-12
+stopgap now safe to reverse because arm B corrected the container sizing that stopgap was
+compensating for.
+
+**Reduce Transparency fallback (required):** when `UIAccessibility.isReduceTransparency
+Enabled`, the system draws no glass — fall back to the opaque theme colour. Implemented in
+`KeyboardView.resolvedChromeBackground`.
+
+**Alternative considered — `UIInputView(inputViewStyle: .keyboard)`** (VERIFIED docs:
+"Apply both blur and tinting effects to the view to mimic the keyboard background"). This
+provides the material yourself. Rejected as the primary fix because on iOS 26 the system
+*already* draws the backing behind a clear keyboard (KNOWN-12 pixel analysis confirmed a
+system backdrop renders behind Aura's clear regions), so adding our own material would
+double the glass and re-mismatch. Keep as a future option only if a host is found with no
+system backing.
+
+Reference opaque values (VERIFIED, KeyboardKit 9.9.1 asset catalog), for the Reduce-
+Transparency fallback only: classic bg light `RGB(0.835,0.839,0.867)` / dark
+`RGB(0.173,0.173,0.173)`; key bg light `#FFFFFF` / dark `#6B6B6B`. Aura's existing opaque
+values are within rounding of these — the values were never the problem; using an opaque
+value *at all* over glass was.
+
+## The fix for #208: shadowless on iOS 26, subtle black edge on legacy
+
+Aura's key shadow (`shadowOpacity=1`, `shadowRadius=0`, `shadowOffset=(0,1)`, colour
+mid-gray `RGB(0.53,0.55,0.58)`) is wrong two ways. Ground truth from KeyboardKit 9.9.1
+(VERIFIED, read directly):
+
+1. **iOS 26 keys are shadowless.** `KeyboardAction+ButtonStyle.swift`:
+   `if context.isLiquidGlassEnabled { return .noShadow }`, where liquid-glass availability
+   is `operatingSystemVersion.majorVersion > 18` (there was no iOS 19–25; 26 is next).
+   Keys also go semi-transparent on glass (`keyboardButtonBackgroundLiquid`, opacity 0.55)
+   — not adopted yet; opaque caps are safe and were left as-is.
+2. **On legacy iOS the shadow colour is BLACK, not mid-gray.** KeyboardKit's
+   `keyboardButtonShadow` colorset (VERIFIED): black at **alpha 0.30 light / 0.70 dark**,
+   1pt down. Aura's opaque mid-gray at opacity 1.0 is why the light-mode edge read as a
+   hard gray line.
+3. The "shadow" being a hard 1pt edge (radius 0) is itself the historically-correct
+   *classic* look (KeyboardKit implements it as a masked overlay sliver, not a blurred
+   layer shadow) — so radius 0 is fine on legacy; only the colour/opacity and the iOS-26
+   removal were wrong.
+
+Implemented: `KeyView.refreshShadow()` — `shadowOpacity = 0` when
+`isLiquidGlassEra` (runtime `majorVersion >= 26`), else black at 0.30 (light) / 0.70
+(dark), radius 0, offset (0,1). Runtime OS check (not `#available`, not SDK-gated) so it
+compiles under the iOS 18.2 build SDK and keys correctly off the device's actual OS.
+
+## Open / unverified
+- Safari's exact `keyboardAppearance` on iOS 26 (not needed — refuted as the cause).
+- iOS 26.1 "Tinted/Clear" Liquid Glass toggle API surface — handled automatically by the
+  system material; no per-keyboard code expected, unverified.
+- Whether any host on iOS 26 lacks a system backing behind a clear keyboard (would make
+  the `UIInputView` material approach necessary); none observed.
+
+KeyboardKit 9.9.1 source referenced (cloned at `/tmp/kk991` during research):
+`_Keyboard/Views/Keyboard+ButtonShadow.swift`, `Styling/KeyboardAction+ButtonStyle.swift`,
+`Styling/KeyboardAction+ButtonColor.swift`, `Resources/Colors.xcassets/
+keyboardButtonShadow.colorset/Contents.json`, `_Keyboard/KeyboardViewStyle.swift`.

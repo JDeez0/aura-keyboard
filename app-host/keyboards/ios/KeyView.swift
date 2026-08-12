@@ -102,9 +102,12 @@ final class KeyView: UIControl {
         // The cap is a plain layer: no view, no gesture recognisers, no
         // accessibility element of its own.
         capLayer.cornerCurve = .continuous
-        capLayer.shadowOpacity = 1
-        capLayer.shadowRadius = 0
+        // 2026-08-11 (#208): shadow configured per OS era in `refreshShadow()`,
+        // not hardcoded here — iOS 26 (Liquid Glass) keys are shadowless; older
+        // iOS gets a subtle black edge, not the opaque mid-gray line that read
+        // wrong in light mode.
         capLayer.shadowOffset = CGSize(width: 0, height: 1)
+        capLayer.shadowRadius = 0
         layer.addSublayer(capLayer)
 
         titleLabel.textAlignment = .center
@@ -192,11 +195,33 @@ final class KeyView: UIControl {
 
     private func refreshColors() {
         capLayer.backgroundColor = theme.background(for: spec.style, highlighted: isHighlighted).cgColor
-        capLayer.shadowColor = theme.keyShadow.cgColor
+        refreshShadow()
         let foreground = theme.foreground(for: spec.style)
         titleLabel.textColor = foreground
         symbolView?.tintColor = foreground
     }
+
+    /// 2026-08-11 (#208): the key-cap bottom edge, matched to what the system
+    /// keyboard actually renders. On iOS 26 (Liquid Glass) the system keys are
+    /// shadowless — a shadow reads as wrong against the glass — so drop it
+    /// entirely. On older iOS, keep the classic 1pt bottom edge but as a subtle
+    /// BLACK shadow (0.30 alpha light / 0.70 alpha dark, per KeyboardKit's own
+    /// asset), not the opaque mid-gray that showed as a hard line on white keys.
+    private func refreshShadow() {
+        if Self.isLiquidGlassEra {
+            capLayer.shadowOpacity = 0
+            return
+        }
+        capLayer.shadowColor = UIColor.black.cgColor
+        capLayer.shadowOpacity = theme.style == .dark ? 0.70 : 0.30
+        capLayer.shadowRadius = 0
+        capLayer.shadowOffset = CGSize(width: 0, height: 1)
+    }
+
+    /// iOS 26+ (the first "Liquid Glass" release; there was no iOS 19–25).
+    /// Checked at runtime, SDK-independent — matches KeyboardKit's own
+    /// `majorVersion > 18` test and compiles under the older build SDK.
+    static let isLiquidGlassEra = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26
 
     override var isHighlighted: Bool {
         didSet {

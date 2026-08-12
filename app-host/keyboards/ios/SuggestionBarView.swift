@@ -41,12 +41,10 @@ final class SuggestionBarView: UIView {
     init(theme: KeyboardTheme) {
         self.theme = theme
         super.init(frame: .zero)
-        // 2026-08-09 (KNOWN-12): was `.clear`, relying on
-        // `AuraKeyboardController.view`'s own background showing through.
-        // That stops working now that `view` itself is `.clear` — see
-        // `AuraKeyboardController.swift`'s `view.backgroundColor` doc comment
-        // for why. Paint this bar's own real content area opaque directly.
-        backgroundColor = theme.keyboardBackground
+        // 2026-08-11 (#207): clear so the system Liquid Glass keyboard surface
+        // shows through, matching the chrome. See
+        // `KeyboardView.resolvedChromeBackground`.
+        backgroundColor = KeyboardView.resolvedChromeBackground(theme)
 
         for index in 0..<Self.slotCount {
             let button = UIButton(type: .system)
@@ -125,7 +123,7 @@ final class SuggestionBarView: UIView {
 
     func applyTheme(_ theme: KeyboardTheme) {
         self.theme = theme
-        backgroundColor = theme.keyboardBackground
+        backgroundColor = KeyboardView.resolvedChromeBackground(theme)
         for button in buttons {
             button.setTitleColor(theme.suggestionForeground, for: .normal)
         }

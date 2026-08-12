@@ -81,6 +81,29 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     /// grid resolves to some key with no dead zones.
     private var hitTargets: [(view: KeyView, frame: CGRect)] = []
 
+    /// 2026-08-11 (#207): on iOS 26 the system draws a translucent Liquid Glass
+    /// background behind the keyboard, and the top/bottom chrome bars are that
+    /// same material. Painting an opaque colour over it mismatches the chrome in
+    /// any host where content shows through the glass (Safari, etc.) — matching
+    /// only by luck in a plain light host. The fix, per the iOS-26 developer
+    /// consensus and KeyboardKit's own default (a `nil`/clear keyboard
+    /// background), is to paint the key grid and suggestion bar CLEAR so the
+    /// system surface shows through and matches by construction. Shipped `true`;
+    /// flip to restore the opaque fill if a host is ever found with no system
+    /// backing behind a clear keyboard.
+    static let useSystemChromeBackground = true
+
+    /// The colour the key grid / suggestion bar should paint as their own
+    /// background. Clear when riding the system's Liquid Glass surface; the
+    /// opaque theme colour only under Reduce Transparency, where the system
+    /// draws no glass and a solid fallback is correct.
+    static func resolvedChromeBackground(_ theme: KeyboardTheme) -> UIColor {
+        guard useSystemChromeBackground, !UIAccessibility.isReduceTransparencyEnabled else {
+            return theme.keyboardBackground
+        }
+        return .clear
+    }
+
     // MARK: Init
 
     init(layout: KeyboardLayout, theme: KeyboardTheme, idiom: DeviceIdiom) {
@@ -90,13 +113,13 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         self.metrics = KeyboardMetrics.metrics(containerWidth: 0, idiom: idiom, isLandscape: false)
         super.init(frame: .zero)
         isMultipleTouchEnabled = true
-        // 2026-08-09 (KNOWN-12): was `.clear`, relying on
-        // `AuraKeyboardController.view`'s own background showing through.
-        // That stops working now that `view` itself is `.clear` — see
-        // `AuraKeyboardController.swift`'s `view.backgroundColor` doc comment
-        // for why. Paint the key grid's own real content area opaque
-        // directly.
-        backgroundColor = theme.keyboardBackground
+        // 2026-08-11 (#207): clear so the system's Liquid Glass keyboard surface
+        // shows through and matches the top/bottom chrome bars. See
+        // `resolvedChromeBackground`. (Was opaque `theme.keyboardBackground`, a
+        // 2026-08-09 KNOWN-12 stopgap that is now the cause of the Safari
+        // chrome mismatch — safe to reverse since arm B corrected the container
+        // sizing that stopgap was compensating for.)
+        backgroundColor = Self.resolvedChromeBackground(theme)
         rebuildKeyViews()
     }
 
@@ -143,7 +166,7 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     func setTheme(_ theme: KeyboardTheme) {
         guard theme.style != self.theme.style else { return }
         self.theme = theme
-        backgroundColor = theme.keyboardBackground
+        backgroundColor = Self.resolvedChromeBackground(theme)
         for row in keyViews { for view in row { view.apply(theme: theme) } }
     }
 
