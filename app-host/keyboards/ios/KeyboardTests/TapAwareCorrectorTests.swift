@@ -83,4 +83,24 @@ final class TapAwareCorrectorTests: XCTestCase {
         // Taps match "sad" exactly and it's a valid word → keep it.
         XCTAssertEqual(decision, .leaveLiteral)
     }
+
+    func testContractionTypoCorrectedButValidWordProtected() {
+        // "dont" isn't a word -> corrected to "don't" (regime A). Uses a real LM
+        // where "don't" has a unigram and "dont" is OOV.
+        let lm = LanguageModelLoader.parse(unigram: "don't\t-3.0", bigram: "")
+        let lex = LexiconLoader.parse("don't\t0\ndo\t1\nnot\t2")
+        XCTAssertEqual(
+            TapAwareCorrector.decide(literal: "dont", taps: nil, keyboard: nil, previousWord: nil,
+                                     lexicon: lex, languageModel: lm),
+            .autocorrect("don't"))
+
+        // "its" IS a valid word -> NOT flipped to "it's" even though it's is a
+        // candidate (its vs it's is a homophone; regime B protects the typed word).
+        let lm2 = LanguageModelLoader.parse(unigram: "it's\t-2.0\nits\t-4.0", bigram: "")
+        let lex2 = LexiconLoader.parse("it's\t0\nits\t1")
+        XCTAssertEqual(
+            TapAwareCorrector.decide(literal: "its", taps: nil, keyboard: nil, previousWord: nil,
+                                     lexicon: lex2, languageModel: lm2),
+            .leaveLiteral)
+    }
 }

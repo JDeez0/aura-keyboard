@@ -1,16 +1,9 @@
 # Aura keyboard lexicon — en
 #
-# ~10,000 most-frequent English words, frequency-sorted (rank = line number,
-# 0 = most frequent). Replaces the ~300-word STUB (2026-08-11).
-#
-# Source: SymSpell en-80k frequency dictionary (github.com/wolfgarbe/SymSpell,
-# MIT License), derived from permissive corpora (SCOWL + Google Books Ngram).
-# Filtered to pure lowercase letters, top 10k by frequency. See
-# docs/research/lexicon-licensing.md and autocorrect-build-vs-buy.md.
-#
-# Format: one word per line; rank is the line index. Parsed by LexiconLoader.parse.
-# FOLLOW-UP: contractions (i'm, don't, you're) + a real n-gram context model are
-# separate — see docs/research/autocorrect-context-policy.md.
+# ~10,000 most-frequent English words + common contractions, frequency-sorted
+# (rank = line index). Source: MIT SymSpell en-80k (SCOWL + Google Books Ngram),
+# contractions curated + frequency-estimated. See docs/research/lexicon-licensing.md
+# and autocorrect-build-vs-buy.md. Format: one word/line; rank = line index.
 #
 the
 of
@@ -30,6 +23,7 @@ by
 on
 not
 he
+that's
 i
 this
 are
@@ -38,6 +32,7 @@ his
 from
 at
 which
+it's
 but
 have
 an
@@ -45,10 +40,15 @@ had
 they
 you
 were
+isn't
+wasn't
+ain't
 their
 one
 all
 we
+he's
+aren't
 can
 her
 has
@@ -63,17 +63,25 @@ who
 so
 no
 she
+i've
+haven't
 other
 its
 may
+hadn't
 these
+they're
+they've
 what
 them
 than
 some
 him
+you're
+you've
 time
 into
+weren't
 only
 do
 such
@@ -83,6 +91,8 @@ about
 out
 also
 two
+we're
+we've
 any
 up
 first
@@ -91,17 +101,30 @@ our
 then
 most
 see
+can't
 me
+hasn't
 should
+there's
 after
 said
 your
 very
 between
+won't
+i'll
+you'll
+we'll
+they'll
 made
+i'd
+you'd
+wouldn't
 many
+who's
 over
 like
+she's
 those
 did
 now
@@ -116,14 +139,17 @@ same
 work
 being
 because
+what's
 man
 life
 before
 each
 much
 under
+s
 years
 way
+don't
 great
 state
 both
@@ -147,6 +173,7 @@ men
 general
 during
 another
+couldn't
 little
 found
 here
@@ -159,6 +186,7 @@ case
 against
 might
 still
+shouldn't
 back
 right
 know
@@ -184,6 +212,7 @@ thus
 form
 within
 small
+didn't
 shall
 public
 large
@@ -191,6 +220,7 @@ law
 come
 less
 children
+where's
 war
 point
 called
@@ -206,6 +236,7 @@ get
 house
 second
 though
+how's
 present
 example
 himself
@@ -282,9 +313,11 @@ taken
 side
 times
 away
+c
 known
 period
 best
+b
 line
 am
 court
@@ -324,10 +357,12 @@ least
 level
 themselves
 economic
+here's
 child
 death
 service
 view
+doesn't
 action
 five
 ii
@@ -433,6 +468,7 @@ major
 similar
 care
 theory
+d
 brought
 whom
 office
@@ -468,6 +504,7 @@ west
 clear
 model
 near
+e
 students
 probably
 french
@@ -510,6 +547,7 @@ treatment
 six
 food
 close
+t
 systems
 blood
 population
@@ -541,9 +579,11 @@ call
 services
 rights
 current
+m
 believe
 effects
 letter
+x
 looked
 story
 forms
@@ -579,6 +619,7 @@ attention
 books
 town
 space
+o
 price
 turned
 rule
@@ -590,6 +631,7 @@ building
 anything
 physical
 capital
+n
 hard
 makes
 sea
@@ -640,10 +682,12 @@ beyond
 rest
 developed
 outside
+i'm
 organization
 religious
 board
 live
+l
 design
 needs
 persons
@@ -655,6 +699,7 @@ latter
 sure
 culture
 relationship
+let's
 ten
 methods
 followed
@@ -713,6 +758,7 @@ today
 decision
 labor
 page
+v
 published
 workers
 bank
@@ -721,6 +767,7 @@ wanted
 journal
 passed
 door
+p
 importance
 western
 tax
@@ -773,6 +820,7 @@ kept
 review
 significant
 former
+j
 meaning
 associated
 wrote
@@ -790,6 +838,7 @@ text
 date
 application
 author
+f
 cell
 distribution
 fall
@@ -805,6 +854,7 @@ clearly
 expected
 federal
 nearly
+r
 ed
 extent
 parents
@@ -1015,6 +1065,7 @@ goods
 considerable
 ready
 occur
+y
 notes
 forward
 rates
@@ -1125,6 +1176,7 @@ contact
 lot
 continue
 measures
+h
 heavy
 companies
 suggested
@@ -1230,6 +1282,7 @@ hall
 motion
 receive
 till
+g
 carry
 connection
 female
@@ -1367,6 +1420,7 @@ moving
 avoid
 technical
 mouth
+k
 running
 exist
 network
@@ -1729,6 +1783,7 @@ establish
 composition
 garden
 grant
+w
 violence
 russia
 quantity
@@ -1858,6 +1913,7 @@ stopped
 competition
 psychology
 waiting
+u
 talking
 therapy
 soft
@@ -2745,6 +2801,7 @@ ml
 imperial
 breath
 hypothesis
+q
 intervention
 grass
 silent
@@ -3106,6 +3163,7 @@ viii
 accident
 terrible
 academy
+z
 courage
 internet
 machinery
@@ -9947,68 +10005,3 @@ mesh
 judiciary
 encourages
 satisfactorily
-textbooks
-retains
-chronological
-devoid
-penetrated
-dilute
-admitting
-triangular
-deprivation
-apology
-relational
-tu
-salisbury
-anguish
-illustrious
-tricks
-disguise
-baltic
-sells
-reckoned
-rt
-commonplace
-constitutions
-slides
-terrestrial
-prisons
-advertisements
-fairness
-gut
-biochemical
-casualties
-undergraduate
-francs
-heterogeneous
-doomed
-pioneers
-karen
-vatican
-pensions
-lipid
-lag
-highways
-tongues
-ridges
-transcription
-closet
-dismiss
-stealing
-spectators
-cherry
-courtyard
-ashore
-interrupt
-fishermen
-amy
-beijing
-tentative
-corpse
-incidental
-determinants
-mole
-scarcity
-sudan
-vowel
-deception
