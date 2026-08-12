@@ -89,7 +89,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// Everything gated by this is inert when false (no tap buffering, no LM
     /// load), so it cannot affect typing until enabled. See
     /// docs/research/autocorrect-context-policy.md.
-    private static let useContextCorrector = false
+    private static let useContextCorrector = true
 
     /// Raw tap points for the word currently being typed, in the keyboard's
     /// coordinate space. Fed to the spatial model at word commit. Only populated

@@ -48,8 +48,15 @@ public enum TapAwareCorrector {
         }
 
         // Candidate generation: the literal plus its lexicon neighbours. No
-        // length floor — short words get candidates like any other.
-        let maxDistance = lowered.count >= 7 ? 2 : 1
+        // length floor — short words get candidates like any other. Distance 2 is
+        // allowed for anything longer than 2 letters: badly-garbled short words
+        // ("tvjs" → "this") are two substitutions from their target, and blocking
+        // them at distance 1 is why they were never even generated. The two-regime
+        // guard (WordCorrectionDecider) is what keeps this safe — a *valid* typed
+        // word is still protected no matter how many neighbours exist; only OOV
+        // typos are corrected freely. 1-2 letter tokens stay at distance 1 (a
+        // 2-edit reach from a 2-letter word is noise, not a typo).
+        let maxDistance = lowered.count <= 2 ? 1 : 2
         let neighbours = lexicon.neighbours(of: lowered, maxDistance: maxDistance, limit: maxCandidates)
 
         var seen: Set<String> = [lowered]

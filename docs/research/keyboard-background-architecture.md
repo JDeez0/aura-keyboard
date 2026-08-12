@@ -1,0 +1,158 @@
+# Keyboard background architecture — how real iOS keyboards match the system chrome
+
+Source-level teardown (2026-08-12) of how shipped iOS custom keyboard extensions
+handle their background so it matches the surrounding iOS keyboard chrome and
+adapts to light/dark + iOS 26 Liquid Glass. Companion to
+`ios26-keyboard-chrome-matching.md`. Primary sources read directly; VERIFIED vs
+INFERRED called out per claim.
+
+## The one-line answer
+The "keyboard gray" is **not something a well-behaved keyboard paints** — it is
+the **system input surface** showing through. Real keyboards paint *only the key
+caps* and keep everything else transparent, OR anchor their view to a
+`UIInputView(inputViewStyle: .keyboard)` which supplies the system blur+tint
+material. Hardcoding a backing gray (the thing Aura does today via
+`theme.keyboardBackground` fallbacks and opaque caps) is the known failure mode:
+it drifts from the neighbouring system chrome — exactly the mismatch reported.
+
+## Correction to a prior assumption
+**FUTO Keyboard has no iOS version** — it is Android-only (verified against the
+whole `futo-org` GitHub org; the "Support for iOS" request #1594 is still open).
+FUTO stays a valid blueprint for the *autocorrect algorithm* (ggml/GGUF subword
+transformer) but supplies **no** iOS chrome/background code to copy. Any note
+that called FUTO an iOS-keyboard blueprint should be corrected.
+
+## Per-codebase findings (VERIFIED = read the source)
+
+### KeyboardKit (tag 7.9.8 — last fully-open version)
+- Host mounted **fully transparent**: `KeyboardHostingController.add(to:)` sets
+  `view.backgroundColor = .clear` before pinning edges.
+- Default whole-keyboard background is **nil/transparent**
+  (`KeyboardStyle.Background.standard` = all layers nil).
+- **Only key caps are painted**, with hardcoded asset colors (NOT semantic):
+  - letter/number caps: `#FFFFFF` light / `#6B6B6B` dark
+  - system keys (shift/backspace): `#ABB1BA` light / `#474747` dark
+  - `standardKeyboardBackground` (used only behind the emoji bar): `#D5D6DD`
+    light / `#2C2C2C` dark
+  - light caps drawn at ~0.95 opacity so the system material blends through.
+- Inter-key gaps/margins are `.clear` — the gray between keys **is** the system
+  surface, not a painted rectangle.
+- Ships parallel `…ForColorSchemeBug` color sets + switches on
+  `keyboardContext.hasDarkColorScheme` because iOS reports the wrong
+  `colorScheme` to extensions in some configs — the concrete tax of hardcoding.
+- iOS 26 design update (9.9, 2025-07): "system and input keys now have the same
+  color" — achieved by changing *key* styling, not by adding a background.
+
+### magnuskahr "Creating a custom input in Swift" (VERIFIED)
+- `class BinaryKeyboard: UIInputView { super.init(frame:…, inputViewStyle:
+  .keyboard) }`. Note: "By setting `inputViewStyle` to `.keyboard`, iOS will
+  provide a background that looks like the real keyboard."
+
+### Apple docs / API contract (VERIFIED for the contract)
+- `UIInputView.Style.keyboard` "applies both blur and tinting effects to the
+  view to mimic the keyboard background" — Apple's sanctioned way to get the
+  system-matching material. Assign your `UIInputView` to
+  `UIInputViewController.inputView`, `translatesAutoresizingMaskIntoConstraints
+  = true` so the system sizes it.
+
+### Tasty Imitation Keyboard (archagon, iOS 8) — the cautionary one (VERIFIED)
+- Paints an **opaque hardcoded gray**: `view.backgroundColor = UIColor(hue:
+  216/360, saturation: 0.05, brightness: 0.86, alpha: 1)` and hand-rolls dark
+  mode off `textDocumentProxy.keyboardAppearance`. Fixed color that will NOT
+  track system material / Increase Contrast / Liquid Glass. **This is Aura's
+  current model.**
+
+## The three architectures
+
+| | Base backing from | Validated by | Tradeoffs |
+|---|---|---|---|
+| **A. Transparent overlay** — whole tree `.clear`, paint only caps | system input surface | KeyboardKit; Aura's own transparent test view | auto-matches light/dark/contrast/glass for free; **one opaque intermediate view breaks it** |
+| **B. `UIInputView(inputViewStyle:.keyboard)` container** | the UIInputView's own blur+tint | magnuskahr, Apple docs | same benefit, anchored to *your* view → more robust than A (doesn't depend on the host handing you a backed view) |
+| **C. Opaque hardcoded gray** | you paint it | Tasty; KeyboardKit *caps only* | full control but drifts from neighbouring chrome, manual dark mode, ignores Reduce/Increase-Transparency + glass = **the reported bug** |
+
+## Diagnosis of Aura's symptom (INFERRED, tightly constrained)
+Aura's key-grid/suggestion-bar are `.clear` (via `resolvedChromeBackground`),
+yet the grid reads a different color than the rounded-top bar above and the
+globe/mic bar below — while a *fully transparent test view matched perfectly*.
+That combination means **something between the clear key-grid and the system
+input surface is not actually transparent**, OR **the root view is not backed by
+the system keyboard material at all** (Aura defines `AuraInputView: UIInputView`
+but never installs it; the plain `UIView` root has no keyboard material, so
+"clear" may reveal a non-keyboard backdrop rather than the system gray). The
+standard iOS look paints **no** app-side backing gray.
+
+## Recommendation for Aura
+Adopt **B for the container, A inside it, C for caps only**:
+1. Make the root a `UIInputView(inputViewStyle: .keyboard)` (or install the
+   existing `AuraInputView`) assigned to `self.inputView` — one system-matched
+   material surface, correct in light/dark/contrast/glass automatically.
+2. Everything above the base `.clear`: suggestion bar, key-grid container,
+   globe/mic bar. This single change makes the three regions share one material.
+3. Paint **only** key caps. For iOS 26 give input + system keys the *same* cap
+   color (KeyboardKit 9.9). Use adaptive colors, not fixed RGB. KeyboardKit's
+   values are a good reference for the pre-26 look.
+4. Do **not** hardcode the backing gray (Tasty's model = today's mismatch).
+
+**Do not go see-through to the HOST APP.** No shipped keyboard does this. Let the
+*system keyboard material* show, not the host's content — a see-through-to-app
+background breaks legibility over arbitrary colors, fights Reduce Transparency,
+and mismatches light/dark. "Matching iOS 26" means using the system material
+that is *designed* to sit between host and keys, which is what
+`inputViewStyle: .keyboard` gives you.
+
+## MECHANISM CONFIRMED (2026-08-12, Apple Developer Forums, iOS 26)
+
+The founder's "rounded-top bar + globe/mic bar in a color that never matches the
+keys" is now explained by a **VERIFIED** primary source — Apple's own forums,
+iOS 26 thread 793686 ("Custom keyboard always displays a gray bar above it"):
+
+- **siburb2:** *"This is not a gray bar at the top of the keyboard, it is the
+  entire rounded background view of the keyboard and your content is inset
+  vertically inside it."*
+- Recommended fix: *"The idea is that your keyboard (or custom UIInputView) has a
+  clear background, and therefore seamlessly shows the system's rounded
+  background view. If you remove the white background of that top section in your
+  keyboard, then it will look correct."*
+- **Tiank:** *"in apps that support liquid glass, when the keyboard is opened,
+  Apple forces a bottom view with a liquid glass effect to wrap around it. You
+  need to remove the background color for it to look right. However, in apps that
+  do not support liquid glass, everything appears normal."*
+- Confirmed **working as intended**, not a bug (persisted beta3–beta7).
+
+Second thread (800838): the extra grey strip around the keyboard in **native
+Apple apps** (Messages/Notes/Safari) but NOT third-party apps (Instagram) — it is
+**system-drawn and cannot be painted over by the extension's own views**. This is
+why behaviour differs per host app: it tracks whether the *host* adopts Liquid
+Glass, which the extension cannot detect or change.
+
+### What this means for Aura — the diagnosis is now complete
+- The bars ARE the system's rounded Liquid-Glass keyboard background. They are
+  **not paintable** by us; trying to match their color with an opaque fill is the
+  wrong goal and can never track them (they are host-and-appearance dependent).
+- The ONLY correct answer is Apple's: **every layer clear, paint only key caps**,
+  and let the system surface show through — exactly what the founder's transparent
+  "test keyboard" proved.
+- Aura is *already* mostly there (`view`, `keyboardView`, `suggestionBar` all
+  `.clear` via `resolvedChromeBackground`) — so the residual mismatch the founder
+  still sees must be one of:
+  1. **The opaque key CAPS** are a shade that reads wrong against the system
+     glass (a cap-color problem, not a background problem). Likely the main
+     remaining issue → adopt iOS-26 same-color adaptive caps.
+  2. **Reduce Transparency** on the test device → `resolvedChromeBackground`
+     falls back to the opaque `theme.keyboardBackground`, reintroducing the
+     mismatch. Check the device setting.
+  3. A residual opaque layer somewhere (e.g. the ReflectCard, or a cap's shadow
+     backing) painting into the inset area.
+- Installing a real `UIInputView(inputViewStyle:.keyboard)` (option B) is the
+  belt-and-braces upgrade: it guarantees a system-matched material anchored to
+  our own view even if a host hands us an unbacked view. Worth doing regardless.
+
+### Verdict on the founder's two options
+- "Get rid of the bars": **NOT possible** — they are system-drawn and unpaintable
+  (thread 800838, working-as-intended).
+- "Be transparent like the test keyboard": **This is the correct and only durable
+  answer**, and it is Apple's official guidance. Adopt it fully.
+
+Sources: developer.apple.com/forums/thread/793686,
+developer.apple.com/forums/thread/800838,
+developer.apple.com/documentation/uikit/uiinputview/style/keyboard.
