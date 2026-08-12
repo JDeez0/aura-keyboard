@@ -7,6 +7,16 @@ blueprint), the academic-frontier findings (decoding/eval/spatial 2023–2026), 
 production/iOS-extension-limits + lexicon-sources findings. Tags: VERIFIED / REPORTED /
 INFERENCE as in the source reports.
 
+> **BUILD PAUSED (2026-08-11, founder):** before building the engine ourselves, an explicit
+> build-vs-buy evaluation is underway (KeyboardKit Pro / Fleksy / Typewise / SymSpell /
+> Hunspell / Apple APIs — capabilities, on-device/privacy fit, license, cost, integration).
+> Autocorrect is "almost certainly not something we build." The pure-Swift pieces already
+> built (SpatialWordScorer, ContextLanguageModel, WordCorrectionDecider, TapAwareCorrector)
+> are the reusable Aura-specific POLICY/interface layer (privacy gating, the "correct typos,
+> don't grammar-police valid words" rule) — kept regardless of what engine powers it. Do NOT
+> resume sourcing the lexicon / n-gram data / neural model until the evaluation picks the
+> engine. See [[feedback-aura-build-vs-buy]].
+
 ## The one-paragraph answer
 
 The best on-device autocorrect is a **noisy-channel decoder that scores *where you
