@@ -140,6 +140,35 @@ the Gemini keyboard + know if Gemini is light or dark — do not guess-and-ship.
 #203) will NOT fix Gemini** (host-gated), but is required anyway and gives correct trait/
 rounding participation — validate on-device after.
 
+## 2026-08-11 pixel analysis of the iMessage dark-mode mismatch (IMG_0343)
+
+Founder-supplied screenshot of Aura in iMessage, dark mode. Decoded and pixel-sampled
+(16-bit PNG, manual unfilter — the venv PIL wouldn't open it):
+- Aura letter keys **#6b6b6b (107)**, special keys (shift/123/return) **#424242 (66)**,
+  space **#6b6b6b** — these are Aura's exact theme values and the *classic, opaque,
+  pre-iOS-26* dark keyboard colors.
+- Backdrop showing through Aura's clear background: **#2b2b2b (43)** — the system's dark
+  keyboard backdrop. So the #207 clear-background fix IS revealing the system surface (this
+  is a glass host, and it works here — the mismatch is NOT the background).
+- Pure black (#000000) gap above the floating keyboard; iMessage bar #141414.
+
+**Leading hypothesis for the perceived mismatch (measured, not guessed): opaque vs
+translucent keys.** iOS 26's dark keyboard keys are **translucent Liquid Glass** (research:
+`keyboardButtonBackgroundLiquid` = the key color at ~0.55 opacity, so the backdrop shows
+through and the key integrates into the dark environment). Aura's keys are **flat opaque
+#6b6b6b/#424242**, so against Apple's very dark UI they read slightly brighter/flatter than
+the system's translucent keys. This is the classic-vs-Liquid-Glass key treatment, the same
+theme the shadowless-key change (#208) already started.
+
+**Do NOT guess the exact target — confirm first (rigor).** The definitive check is a
+side-by-side: screenshot the *system* keyboard in the same dark iMessage and sample its
+letter/special key colors. If the system keys sample darker/translucent than Aura's
+#6b6b6b, adopt the iOS-26 translucent-key treatment (key color at reduced alpha over the
+now-clear background), device-verified behind a toggle, and re-compare. Candidate: letter
+key = primary color at ~0.5–0.6 alpha; special = secondary at similar; tune to the sampled
+system values. Interacts with the iOS-26-SDK rebuild (#203), which may itself shift the
+system key rendering. Tracked as part of #207.
+
 ## Open / unverified
 - Safari's exact `keyboardAppearance` on iOS 26 (not needed — refuted as the cause).
 - iOS 26.1 "Tinted/Clear" Liquid Glass toggle API surface — handled automatically by the
