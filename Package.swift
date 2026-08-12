@@ -90,6 +90,7 @@ let package = Package(
             sources: [
                 "AuraClassifier.swift",
                 "Autocorrect.swift",
+                "ContextLanguageModel.swift",
                 "FullAccessGate.swift",
                 // The App-Group container lookup is behind `#if canImport(Darwin)`, the
                 // same guard `Core/Persistence/FileStore.swift` uses. The decode and
