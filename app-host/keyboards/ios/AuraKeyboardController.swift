@@ -80,6 +80,26 @@ final class AuraKeyboardController: UIInputViewController {
     private var classifier: EscalationDetecting = StubClassifier()
     private var signalSink: SignalSink = NullSignalSink()
     private var suggestionEngine: LexiconSuggestionEngine?
+
+    /// 2026-08-11: the context-aware, all-length corrector (spatial taps +
+    /// n-gram context + two-regime literal guard; `TapAwareCorrector`) replacing
+    /// the legacy length-floored `LexiconSuggestionEngine.autocorrection`.
+    /// Shipped `false` until on-device verified — the legacy path stays the
+    /// default so nothing here changes shipped behavior until the toggle flips.
+    /// Everything gated by this is inert when false (no tap buffering, no LM
+    /// load), so it cannot affect typing until enabled. See
+    /// docs/research/autocorrect-context-policy.md.
+    private static let useContextCorrector = false
+
+    /// Raw tap points for the word currently being typed, in the keyboard's
+    /// coordinate space. Fed to the spatial model at word commit. Only populated
+    /// when `useContextCorrector` is on.
+    private var tapBuffer: [TouchDecoder.Point] = []
+
+    /// The bundled n-gram context model, loaded once. Degrades to spatial-only
+    /// if the data is missing (never breaks typing).
+    private lazy var contextLanguageModel: ContextLanguageModel =
+        LanguageModelLoader.load(in: Bundle(for: AuraKeyboardController.self))
     private var feedback: KeyFeedback?
 
     private var capabilities = KeyboardCapabilities(hasFullAccess: false)
@@ -2022,6 +2042,7 @@ final class AuraKeyboardController: UIInputViewController {
         nudge.reset()
         hasNonEmptySelection = false
         pendingRevertibleCorrection = nil
+        tapBuffer.removeAll(keepingCapacity: true)
         suggestionEngine?.clearFieldSessionState()
         suggestionBar?.clearSuggestions()
         hideReflectCard(animated: false)
@@ -2821,9 +2842,17 @@ final class AuraKeyboardController: UIInputViewController {
 
 extension AuraKeyboardController: KeyboardViewDelegate {
 
-    func keyboardView(_ keyboard: KeyboardView, didTouchDown spec: KeySpec) {
+    func keyboardView(_ keyboard: KeyboardView, didTouchDown spec: KeySpec, at point: CGPoint) {
         switch spec.action {
-        case .insert, .space:
+        case .insert:
+            feedback?.characterKey()
+            // Buffer where the finger landed for this character, so the corrector
+            // can score the word spatially at commit. Inert unless enabled.
+            if Self.useContextCorrector {
+                if tapBuffer.count >= 64 { tapBuffer.removeAll(keepingCapacity: true) }
+                tapBuffer.append((x: Double(point.x), y: Double(point.y)))
+            }
+        case .space:
             feedback?.characterKey()
         case .backspace:
             feedback?.deleteKey(isRepeat: false)
@@ -2886,8 +2915,11 @@ extension AuraKeyboardController: KeyboardViewDelegate {
                     hasNonEmptySelection = false
                     suggestionEngine?.clearFieldSessionState()
                     suggestionBar?.clearSuggestions()
+                    if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
                 } else {
                     authorship.recordDeletion()
+                    // Keep the tap buffer aligned with the shrinking word.
+                    if Self.useContextCorrector, !tapBuffer.isEmpty { tapBuffer.removeLast() }
                 }
                 if isRepeat { feedback?.deleteKey(isRepeat: true) }
                 rebuildLayout()
@@ -2897,6 +2929,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
             modeMachine.handle(.characterInserted("\n"))
             textDocumentProxy.insertText("\n")
             authorship.recordInsertion("\n")
+            if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
             rebuildLayout()
 
         case .shift:
@@ -2944,6 +2977,46 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         rebuildLayout()
     }
 
+    /// The context-aware, all-length correction path (`TapAwareCorrector`).
+    /// Spatial taps are used only when the buffer aligns 1:1 with the word (a
+    /// clean straight-typed word); any complication (backspace, punctuation)
+    /// falls back to the edit-distance proxy, which still corrects — just
+    /// without the spatial signal. Only high-confidence `.autocorrect` decisions
+    /// replace text; `.suggest`/`.leaveLiteral` never silently rewrite. Nothing
+    /// here can flip a validly-typed word (the two-regime literal guard).
+    private func applyContextCorrection(for word: String,
+                                        before: String,
+                                        engine: LexiconSuggestionEngine) {
+        let alignedTaps = (tapBuffer.count == word.count) ? tapBuffer : nil
+        let geometry = alignedTaps == nil
+            ? nil
+            : SpatialWordScorer.Keyboard(keyFrames: keyboardView?.currentKeyGeometry() ?? [:])
+
+        let decision = TapAwareCorrector.decide(
+            literal: word,
+            taps: alignedTaps,
+            keyboard: geometry,
+            previousWord: previousWord(in: before, currentWord: word),
+            lexicon: engine.lexicon,
+            languageModel: contextLanguageModel)
+
+        if case let .autocorrect(corrected) = decision {
+            let cased = LexiconSuggestionEngine.matchCase(of: word, to: corrected)
+            if replaceCurrentWord(with: cased) {
+                pendingRevertibleCorrection = (literal: word, corrected: cased)
+            }
+        }
+    }
+
+    /// The word before `currentWord` in `text`, for the language model's left
+    /// context. A simple letter/apostrophe tokenisation — good enough for an LM
+    /// prior, and robust to punctuation.
+    private func previousWord(in text: String, currentWord: String) -> String? {
+        let tokens = text.split { !$0.isLetter && $0 != "'" }
+        guard tokens.count >= 2 else { return nil }
+        return String(tokens[tokens.count - 2])
+    }
+
     private func insertSpace() {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
 
@@ -2982,15 +3055,20 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         // `pendingRevertibleCorrection`.
         if mayAssist, let engine = suggestionEngine {
             let word = TextEditing.currentWord(before: before)
-            if !word.isEmpty,
-               let correction = engine.autocorrection(for: word),
-               correction.isDefault {
-                let corrected = LexiconSuggestionEngine.matchCase(of: word, to: correction.text)
-                if replaceCurrentWord(with: corrected) {
-                    pendingRevertibleCorrection = (literal: word, corrected: corrected)
+            if !word.isEmpty {
+                if Self.useContextCorrector {
+                    applyContextCorrection(for: word, before: before, engine: engine)
+                } else if let correction = engine.autocorrection(for: word),
+                          correction.isDefault {
+                    let corrected = LexiconSuggestionEngine.matchCase(of: word, to: correction.text)
+                    if replaceCurrentWord(with: corrected) {
+                        pendingRevertibleCorrection = (literal: word, corrected: corrected)
+                    }
                 }
             }
         }
+        // The word is committed; its taps no longer describe the next word.
+        if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
 
         modeMachine.handle(.spaceInserted)
         lastSpaceInsertedAt = Date()

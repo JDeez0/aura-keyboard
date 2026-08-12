@@ -21,7 +21,7 @@
 import UIKit
 
 protocol KeyboardViewDelegate: AnyObject {
-    func keyboardView(_ view: KeyboardView, didTouchDown spec: KeySpec)
+    func keyboardView(_ view: KeyboardView, didTouchDown spec: KeySpec, at point: CGPoint)
     func keyboardView(_ view: KeyboardView, didActivate spec: KeySpec, isRepeat: Bool)
     /// The globe key needs the *control* so the controller can attach
     /// `handleInputModeList(from:with:)`, which is the only way to get
@@ -366,8 +366,26 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
 
     // MARK: KeyViewDelegate
 
-    func keyView(_ keyView: KeyView, didTouchDown spec: KeySpec) {
-        delegate?.keyboardView(self, didTouchDown: spec)
+    func keyView(_ keyView: KeyView, didTouchDown spec: KeySpec, at point: CGPoint) {
+        delegate?.keyboardView(self, didTouchDown: spec, at: point)
+    }
+
+    /// The touch frame of each single-character key in the current layout, in
+    /// this view's coordinate space (the same space `didTouchDown` reports taps
+    /// in). Feeds the autocorrect spatial model. Empty until the first layout.
+    func currentKeyGeometry() -> [Character: LayoutRect] {
+        var frames: [Character: LayoutRect] = [:]
+        for row in keyViews {
+            for view in row {
+                guard case let .text(text) = view.spec.label,
+                      text.count == 1, let ch = text.lowercased().first, ch.isLetter
+                else { continue }
+                let f = view.frame
+                frames[ch] = LayoutRect(x: Double(f.minX), y: Double(f.minY),
+                                        width: Double(f.width), height: Double(f.height))
+            }
+        }
+        return frames
     }
 
     func keyView(_ keyView: KeyView, didActivate spec: KeySpec, isRepeat: Bool) {

@@ -40,8 +40,11 @@ import UIKit
 
 protocol KeyViewDelegate: AnyObject {
     /// Finger went down. Use for feedback; do not mutate the document here
-    /// unless `spec.action.firesOnTouchDown`.
-    func keyView(_ keyView: KeyView, didTouchDown spec: KeySpec)
+    /// unless `spec.action.firesOnTouchDown`. `point` is the raw touch location
+    /// in the KeyboardView's coordinate space (the same space the layout solves
+    /// key frames in), so the autocorrect spatial model can score where the
+    /// finger actually landed.
+    func keyView(_ keyView: KeyView, didTouchDown spec: KeySpec, at point: CGPoint)
     /// The key's action should be performed.
     func keyView(_ keyView: KeyView, didActivate spec: KeySpec, isRepeat: Bool)
 }
@@ -309,7 +312,11 @@ final class KeyView: UIControl {
         arbitratedTouch = KeyboardView.useBayesianHitTesting
         isHighlighted = true
         didFireOnTouchDown = false
-        delegate?.keyView(self, didTouchDown: spec)
+        // Report the touch in the KeyboardView's coordinate space (this key's
+        // superview) so the autocorrect spatial model and the key frames share
+        // one space.
+        let tapPoint = superview.map { touch.location(in: $0) } ?? touch.location(in: self)
+        delegate?.keyView(self, didTouchDown: spec, at: tapPoint)
 
         if spec.action.firesOnTouchDown {
             didFireOnTouchDown = true

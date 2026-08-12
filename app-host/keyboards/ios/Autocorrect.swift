@@ -281,7 +281,10 @@ public final class LexiconSuggestionEngine: SuggestionProviding {
     /// Prevents swapping a real (if rare) word for a common one.
     public static let rankAdvantageRequired: Int32 = 200
 
-    private let lexicon: Lexicon
+    /// The word list. Public so the context-aware corrector
+    /// (`TapAwareCorrector`) can generate candidates + test "is this a real
+    /// word" against the same lexicon this engine loaded, without a second copy.
+    public let lexicon: Lexicon
     /// Words the user typed and kept (by dismissing an autocorrect). Bounded.
     /// In-memory only, cleared on dismissal — this is user text and must never
     /// be persisted (pre-flight/03 §1).
