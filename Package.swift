@@ -106,6 +106,7 @@ let package = Package(
                 "SuppressionGates.swift",
                 "TextRingBuffer.swift",
                 "TouchDecoder.swift",
+                "WordCorrectionDecider.swift",
             ],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
