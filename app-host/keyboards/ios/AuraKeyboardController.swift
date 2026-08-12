@@ -2192,8 +2192,18 @@ final class AuraKeyboardController: UIInputViewController {
                 if lexicon.isEmpty {
                     self.log.notice("lexicon empty — suggestions degraded, typing unaffected")
                 }
+                if SuggestionBarView.diagnosticTint {
+                    if assets.predictor != nil {
+                        self.log.notice("[bar] assets loaded, predictor present")
+                    } else {
+                        self.log.notice("[bar] assets loaded, predictor MISSING")
+                    }
+                }
                 // The system lexicon absorb was deferred behind the engine.
                 self.requestLexiconFromSystem()
+                // The bar may have been cleared for the whole pre-load window —
+                // repopulate from the current document state now.
+                self.scheduleDocumentSync()
             }
         }
     }
@@ -2583,12 +2593,30 @@ final class AuraKeyboardController: UIInputViewController {
         // flight, whether or not a new one is scheduled below.
         suggestionGeneration &+= 1
 
+        // Fields where the system keyboard shows no QuickType strip (URL /
+        // search / password) get the SHORTER keyboard, not a dead band: the
+        // bar collapses to zero height and the height chain follows on the
+        // next layout pass. (Founder's Safari-search report, 2026-08-12.)
+        let collapsed = !fieldTraits.permitsTextAssistance
+        if suggestionBar.isCollapsed != collapsed {
+            suggestionBar.isCollapsed = collapsed
+            view.setNeedsLayout()
+            if !Self.useContentDrivenHeightChain { installOrRefreshHeightConstraint() }
+        }
+
         // The field gate comes first. A password field used to get a suggestion
         // bar showing the literal partial password on screen, and a URL field
         // got offered lexicon completions of a half-typed address.
         guard fieldTraits.permitsTextAssistance, let engine = suggestionEngine else {
             cachedCorrection = nil
             suggestionBar.clearSuggestions()
+            if SuggestionBarView.diagnosticTint {
+                if !fieldTraits.permitsTextAssistance {
+                    log.notice("[bar] cleared: assistance off for this field")
+                } else {
+                    log.notice("[bar] cleared: engine not loaded yet")
+                }
+            }
             return
         }
         let word = TextEditing.currentWord(before: precedingText)

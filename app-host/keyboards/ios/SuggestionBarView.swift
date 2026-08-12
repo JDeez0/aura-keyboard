@@ -13,6 +13,7 @@
 
 #if canImport(UIKit)
 import UIKit
+import os
 
 protocol SuggestionBarViewDelegate: AnyObject {
     func suggestionBar(_ bar: SuggestionBarView, didSelect suggestion: Suggestion)
@@ -24,7 +25,26 @@ final class SuggestionBarView: UIView {
 
     static let slotCount = 3
 
+    /// TEMPORARY DIAGNOSTIC (2026-08-12, founder report "bar never visible in
+    /// any app"): tints the bar red and its slot buttons blue so one glance at
+    /// the device answers whether the STRIP renders, whether the BUTTONS have
+    /// frames, or whether content never arrives. Remove after that test.
+    static let diagnosticTint = true
+
     weak var delegate: SuggestionBarViewDelegate?
+
+    /// When true the bar wants zero height: fields where the system keyboard
+    /// shows no QuickType strip (URL/search/password — anywhere
+    /// `permitsTextAssistance` is false) get the shorter keyboard the user
+    /// expects, instead of a dead 45 pt band. The founder's Safari-search-bar
+    /// report, 2026-08-12.
+    var isCollapsed = false {
+        didSet {
+            guard isCollapsed != oldValue else { return }
+            if isCollapsed { clearSuggestions() }
+            isHidden = isCollapsed
+        }
+    }
 
     private var theme: KeyboardTheme
     private var suggestions: [Suggestion] = []
@@ -78,6 +98,15 @@ final class SuggestionBarView: UIView {
         refreshFonts()
         applyTheme(theme)
         updateVisibility()
+
+        if Self.diagnosticTint {
+            backgroundColor = UIColor.systemRed.withAlphaComponent(0.25)
+            for button in buttons {
+                button.layer.borderWidth = 1
+                button.layer.borderColor = UIColor.systemBlue.cgColor
+                button.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.15)
+            }
+        }
     }
 
     @available(*, unavailable)
@@ -85,7 +114,15 @@ final class SuggestionBarView: UIView {
 
     // MARK: Content
 
+    /// TEMPORARY DIAGNOSTIC logger for the invisible-bar report. Only counts
+    /// and geometry — NEVER suggestion text (that is user-adjacent content).
+    private static let diagLog = Logger(subsystem: "app.aura.keyboard", category: "suggestion-bar")
+
     func setSuggestions(_ suggestions: [Suggestion]) {
+        if Self.diagnosticTint {
+            // Geometry and counts only — never suggestion text.
+            Self.diagLog.notice("setSuggestions count=\(suggestions.count, privacy: .public) bounds=\(String(describing: self.bounds), privacy: .public) hidden=\(self.isHidden, privacy: .public) collapsed=\(self.isCollapsed, privacy: .public) inWindow=\(self.window != nil, privacy: .public) alpha=\(self.alpha, privacy: .public)")
+        }
         self.suggestions = Array(suggestions.prefix(Self.slotCount))
         for (index, button) in buttons.enumerated() {
             if index < self.suggestions.count {
@@ -135,7 +172,10 @@ final class SuggestionBarView: UIView {
 
     func applyTheme(_ theme: KeyboardTheme) {
         self.theme = theme
-        backgroundColor = KeyboardView.resolvedChromeBackground(theme)
+        // Keep the diagnostic tint visible through per-appearance re-theming.
+        if !Self.diagnosticTint {
+            backgroundColor = KeyboardView.resolvedChromeBackground(theme)
+        }
         for button in buttons {
             button.setTitleColor(theme.suggestionForeground, for: .normal)
         }
@@ -194,8 +234,10 @@ final class SuggestionBarView: UIView {
     /// Height the bar wants for the current content size category. 45 pt is
     /// the measured iOS 26 system suggestion-bar height (docs/research/
     /// top-bar-visual-spec.md) — matching it keeps Aura's top edge where the
-    /// user's muscle memory expects the system keyboard's to be.
+    /// user's muscle memory expects the system keyboard's to be. Zero when
+    /// collapsed (see `isCollapsed`).
     func preferredHeight() -> CGFloat {
+        guard !isCollapsed else { return 0 }
         let lineHeight = font(bold: false).lineHeight
         return min(max(lineHeight + 12, 45), 68)
     }
