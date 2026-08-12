@@ -153,15 +153,55 @@ valid word).
 9. *(Future/premium)* FoundationModels "proofread message" button on iOS 26 + A17 Pro+.
    *(Future)* neural swipe on the same transformer.
 
-## Decisions for the founder (plain language)
-1. **How far now vs later:** recommend building the classical world-class decoder
-   (steps 0–6) first — it clears every constraint, works on every iPhone, and delivers
-   most of the gain — then the neural rescorer (step 7) as a later leap. (vs. investing in
-   the neural transformer sooner.)
-2. **Lexicon licensing:** permissive-only (SCOWL/Google Ngram/AOSP) vs. allowing
-   share-alike CC-BY-SA data (Wiktextract/wordfreq) for a richer word list.
-3. **Ambition dial:** ship-good-fast vs. research-grade-best (affects how much of steps
-   3/7/8 we take on).
+## Founder decisions (2026-08-11)
+
+1. **Invest in the neural path sooner** (not classical-only-first). The roadmap is
+   re-sequenced below accordingly: still build the prerequisites the neural rescorer
+   *requires* (they are unavoidable and fast), but prioritize the FUTO-style transformer
+   rescorer earlier than the incremental classical polish. Honest constraint: the neural
+   rescorer *rescopes classical candidates* and *cannot be tuned without the eval
+   harness*, so steps 0 (harness) and 1 (touch-fusion candidate generation) remain
+   prerequisites even on the neural-first path — they are what the transformer sits on and
+   is measured against. "Neural sooner" moves the transformer ahead of steps 3–6, not
+   ahead of 0–1.
+2. **Lexicon licensing: research the exact obligations first.** Dispatched — determine per
+   source what shipping the data in a commercial closed-source App Store app requires
+   (esp. the CC-BY-SA-4.0 ShareAlike scope and the CC-BY-SA-vs-App-Store-DRM question),
+   then recommend the richest SAFE word list. Word-list selection (step 6) is gated on
+   that result.
+
+## Re-sequenced build order (neural-sooner)
+
+Prerequisites (fast, unavoidable, serve the neural path directly):
+- **0. Eval harness** — offline; the tuning + regression guard for everything, neural
+  included. Pure Swift, Linux-testable. **Starting first.**
+- **1. Touch-model fusion / candidate generation** — buffer per-tap coords; produce a
+  scored n-best per word from ΣBayesianTouchDistance + edit penalties + freq. This n-best
+  is exactly what the neural rescorer consumes, and alone it targets the ~4× CER gap.
+
+Then the neural leap, brought forward:
+- **2. Neural rescorer at word-commit** (FUTO-style ~<20MB int4 subword transformer; ggml/
+  GGUF portable-iOS-17 or Core ML/ANE). Rescopes the step-1 n-best; KV-cache incremental
+  context; real-time timeout safety valve → classical fallback. Needs: source/adapt a
+  small model, integrate a runtime into the extension (the big new infra), gate behind the
+  harness proving no false-correction regression. Prototype the model+runtime in the
+  container app first, then move into the extension under the memory cap.
+- **3. Word context signal for the rescorer** — bigram LM or the transformer's own
+  next-word distribution; homophones (their/there).
+
+Then the classical polish that still matters (parallelizable, lower risk):
+- **4. Edge-aware/heavy-tail spatial model + online per-user spatial personalization.**
+- **5. Policy unification** (margin θ + literalGuard; drop the brittle length/rank
+  constants) and **local personalization** (personal lexicon + promote-on-revert +
+  UILexicon).
+- **6. Bigger/better lexicon** — gated on the license research.
+- **7. Bounded previous-word correction** (gate hard, ship last).
+- *(Future/premium)* FoundationModels "proofread message" button (iOS 26 + A17 Pro+);
+  neural swipe on the same transformer.
+
+**Ambition:** the founder wants research-grade-best (neural sooner) — so steps 2/4/7 are
+in scope, sequenced behind the harness+fusion foundation and validated at each step by the
+harness's false-correction metric.
 
 ## Honest caveats
 WebSearch was exhausted across the research session; much market/frontier detail is
