@@ -156,3 +156,57 @@ Glass, which the extension cannot detect or change.
 Sources: developer.apple.com/forums/thread/793686,
 developer.apple.com/forums/thread/800838,
 developer.apple.com/documentation/uikit/uiinputview/style/keyboard.
+
+## Reduce Transparency — the decisive variable (2026-08-12)
+
+The founder's device has **Reduce Transparency ON**. That changes everything:
+`resolvedChromeBackground` returns `.clear` only when transparency is allowed;
+with Reduce Transparency on it returns the **opaque** `theme.keyboardBackground`.
+So on this device Aura has NEVER used the transparent path — it has been painting
+a hardcoded gray between the system's opaque chrome bars the whole time. Matching
+that gray to the system is the actual task for reduce-transparency users; the
+`.clear`/glass path already handles everyone else.
+
+### Pixel measurements (device screenshots, Reduce Transparency ON)
+Decoded the PNGs with a pure-Python 16-bit PNG reader (no PIL on this box) and
+sampled regions. Ground truth on the founder's exact device/iOS:
+
+| Region | iMessage dark | Gemini dark | Gemini light |
+|---|---|---|---|
+| System chrome (top bar + globe/mic bar) | **(43,43,43)** neutral | ~(45,47,65)* | ~(203,212,224)* |
+| Aura key-grid backing (what we paint) | (33,33,33) = white 0.13 | (33,33,33) | (209,211,216) |
+| Aura key caps | (107,107,107) = white 0.42 | (107,107,107) | white ~230–238 |
+
+*Gemini's values carry a blue tint — the host bleeds into the system bars even
+under Reduce Transparency (or shows at the rounded-corner gaps). iMessage on a
+black background is the clean neutral reference.
+
+Confirmed against code: dark `keyboardBackground` = `white 0.13` = (33,33,33)
+EXACTLY; `primaryKeyBackground` = `white 0.42` = (107,107,107) EXACTLY. So the
+measured backing IS Aura's paint, and the caps are already the correct iOS gray.
+
+### The defect, quantified
+Aura's dark backing (#212121) is ~10 levels **darker** than the system chrome
+(#2B2B2B) it sits between → the visible "key area is a different color than the
+bars." Light was already close (#D1D4D9 vs neutral ~#D1D1D6).
+
+### Fix shipped (2026-08-12) — the value calibration
+- dark `keyboardBackground`: `white 0.13` → **`white 0.17`** (= (43,43,43) =
+  system chrome).
+- light `keyboardBackground`: (0.82,0.83,0.85) → **(0.82,0.82,0.84)** (neutral
+  systemGray4 #D1D1D6).
+- Caps unchanged (already correct). Touches ONLY the Reduce-Transparency path;
+  the glass/`.clear` path is unaffected.
+
+### The residual + the durable upgrade
+A fixed value matches a **neutral** host perfectly (iMessage) but cannot track a
+host that tints its glass (Gemini blue). Perfect tracking in BOTH transparency
+modes AND all hosts requires letting the system supply the surface via
+**`UIInputView(inputViewStyle:.keyboard)`**. VERIFIED constraint (Apple forum
+thread 778827): a `UIInputView` must be assigned to
+`UIInputViewController.inputView`, NOT used as a subview (subviews leak
+`_inputViewContent` and don't render the material). That assignment is in the
+KNOWN-12-sensitive area (self.inputView / self-sizing regressed twice before), so
+it must be a single-variable, revertible, device-tested change behind a toggle —
+proposed, not yet done. Sources: developer.apple.com/forums/thread/778827,
+developer.apple.com/forums/thread/801060.

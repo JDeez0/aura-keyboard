@@ -86,9 +86,23 @@ public struct KeyboardTheme {
     /// Values approximate the system keyboard. They are constants rather than
     /// semantic system colours because `UIColor.systemGray*` does not follow a
     /// forced `.dark` keyboardAppearance inside a light app.
+    ///
+    /// `keyboardBackground` is only ever painted when Reduce Transparency is ON
+    /// (see `KeyboardView.resolvedChromeBackground`); with it off the grid is
+    /// `.clear` and the system's own surface shows through. So these two values
+    /// are the *opaque* fallback and must equal the system keyboard's opaque
+    /// reduce-transparency backing — which is the same gray as the rounded top
+    /// bar and the globe/mic bottom bar the system draws around the extension.
+    /// Calibrated 2026-08-12 from device screenshots with Reduce Transparency on:
+    /// dark system chrome measured (43,43,43) ≈ white 0.17 (Aura was 0.13/#212121,
+    /// visibly darker than the bars); light ≈ neutral #D1D1D6 (systemGray4). A
+    /// fixed value can only match a *neutral* host — a host that tints its glass
+    /// (e.g. Gemini's blue) tints the system bars too, which only a real
+    /// `UIInputView(inputViewStyle:.keyboard)` can track. See
+    /// docs/research/keyboard-background-architecture.md.
     public static let light = KeyboardTheme(
         style: .light,
-        keyboardBackground:     UIColor(red: 0.82, green: 0.83, blue: 0.85, alpha: 1.00),
+        keyboardBackground:     UIColor(red: 0.82, green: 0.82, blue: 0.84, alpha: 1.00),
         primaryKeyBackground:   UIColor(red: 1.00, green: 1.00, blue: 1.00, alpha: 1.00),
         primaryKeyHighlight:    UIColor(red: 0.72, green: 0.73, blue: 0.76, alpha: 1.00),
         secondaryKeyBackground: UIColor(red: 0.67, green: 0.69, blue: 0.73, alpha: 1.00),
@@ -113,7 +127,7 @@ public struct KeyboardTheme {
 
     public static let dark = KeyboardTheme(
         style: .dark,
-        keyboardBackground:     UIColor(white: 0.13, alpha: 1.00),
+        keyboardBackground:     UIColor(white: 0.17, alpha: 1.00),
         primaryKeyBackground:   UIColor(white: 0.42, alpha: 1.00),
         primaryKeyHighlight:    UIColor(white: 0.28, alpha: 1.00),
         secondaryKeyBackground: UIColor(white: 0.26, alpha: 1.00),
