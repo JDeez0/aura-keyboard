@@ -83,34 +83,52 @@ final class KeyFeedback {
         return capabilities.canUseHaptics || Self.attemptHapticsWithoutFullAccess
     }
 
-    /// Warm the Taptic Engine just before a burst of typing.
+    /// Warm the Taptic Engine just before a burst of typing. BOTH generators:
+    /// the selection generator (shift/123/globe) used to never be prepared, so
+    /// every shift press paid the full Taptic spin-up — 20–70 ms of exactly the
+    /// "haptics feel delayed" the founder reported (latency audit finding #6).
     func prepare() {
         guard hapticsAvailable else { return }
         if impactGenerator == nil {
             impactGenerator = UIImpactFeedbackGenerator(style: .light)
         }
+        if selectionGenerator == nil {
+            selectionGenerator = UISelectionFeedbackGenerator()
+        }
         impactGenerator?.prepare()
+        selectionGenerator?.prepare()
     }
+
+    // In every method below the HAPTIC fires before the sound: the finger
+    // feels a key before it hears it, and `AudioServicesPlaySystemSound`'s
+    // first-call latency (mediaserverd connection) must never sit between the
+    // touch and the tap sensation (latency audit finding #13). Each fire is
+    // followed by `prepare()` — Apple documents prepared state as lasting only
+    // seconds, so re-preparing after every use is what keeps the engine hot
+    // through a typing burst.
 
     /// A character key was pressed.
     func characterKey() {
-        play(.character)
-        guard hapticsAvailable else { return }
-        if impactGenerator == nil {
-            impactGenerator = UIImpactFeedbackGenerator(style: .light)
+        if hapticsAvailable {
+            if impactGenerator == nil {
+                impactGenerator = UIImpactFeedbackGenerator(style: .light)
+            }
+            impactGenerator?.impactOccurred()
+            impactGenerator?.prepare()
         }
-        impactGenerator?.impactOccurred()
-        impactGenerator?.prepare()
+        play(.character)
     }
 
     /// A mode key (shift, page switch, globe) was pressed.
     func modeKey() {
-        play(.modifier)
-        guard hapticsAvailable else { return }
-        if selectionGenerator == nil {
-            selectionGenerator = UISelectionFeedbackGenerator()
+        if hapticsAvailable {
+            if selectionGenerator == nil {
+                selectionGenerator = UISelectionFeedbackGenerator()
+            }
+            selectionGenerator?.selectionChanged()
+            selectionGenerator?.prepare()
         }
-        selectionGenerator?.selectionChanged()
+        play(.modifier)
     }
 
     /// Backspace. The sound fires on every delete event (including auto-repeat,
@@ -118,13 +136,14 @@ final class KeyFeedback {
     /// press — a haptic on every repeat at 10–20 Hz is unpleasant and burns
     /// battery.
     func deleteKey(isRepeat: Bool) {
-        play(.delete)
-        guard !isRepeat else { return }
-        guard hapticsAvailable else { return }
-        if impactGenerator == nil {
-            impactGenerator = UIImpactFeedbackGenerator(style: .light)
+        if !isRepeat, hapticsAvailable {
+            if impactGenerator == nil {
+                impactGenerator = UIImpactFeedbackGenerator(style: .light)
+            }
+            impactGenerator?.impactOccurred(intensity: 0.7)
+            impactGenerator?.prepare()
         }
-        impactGenerator?.impactOccurred(intensity: 0.7)
+        play(.delete)
     }
 
     /// Release the generators. Call on keyboard dismissal.

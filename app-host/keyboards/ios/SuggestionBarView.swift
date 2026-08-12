@@ -90,11 +90,23 @@ final class SuggestionBarView: UIView {
         for (index, button) in buttons.enumerated() {
             if index < self.suggestions.count {
                 let suggestion = self.suggestions[index]
-                let display = suggestion.kind == .literal ? "\u{201C}\(suggestion.text)\u{201D}" : suggestion.text
+                let quoted = suggestion.kind == .literal || suggestion.kind == .revertCorrection
+                let display = quoted ? "\u{201C}\(suggestion.text)\u{201D}" : suggestion.text
                 button.setTitle(display, for: .normal)
-                button.accessibilityLabel = suggestion.kind == .literal
-                    ? "Keep \(suggestion.text)"
-                    : "Insert \(suggestion.text)"
+                switch suggestion.kind {
+                case .literal:
+                    button.accessibilityLabel = "Keep \(suggestion.text)"
+                case .revertCorrection:
+                    button.accessibilityLabel = "Undo correction, restore \(suggestion.text)"
+                default:
+                    button.accessibilityLabel = "Insert \(suggestion.text)"
+                }
+                // The revert chip is quieter than live suggestions — it is a
+                // signal that a correction happened, not a call to action.
+                button.setTitleColor(suggestion.kind == .revertCorrection
+                                        ? theme.subduedForeground
+                                        : theme.suggestionForeground,
+                                     for: .normal)
                 button.isHidden = false
                 button.isEnabled = true
                 button.titleLabel?.font = font(bold: suggestion.isDefault)
@@ -179,10 +191,13 @@ final class SuggestionBarView: UIView {
         }
     }
 
-    /// Height the bar wants for the current content size category.
+    /// Height the bar wants for the current content size category. 45 pt is
+    /// the measured iOS 26 system suggestion-bar height (docs/research/
+    /// top-bar-visual-spec.md) — matching it keeps Aura's top edge where the
+    /// user's muscle memory expects the system keyboard's to be.
     func preferredHeight() -> CGFloat {
         let lineHeight = font(bold: false).lineHeight
-        return min(max(lineHeight + 12, 38), 68)
+        return min(max(lineHeight + 12, 45), 68)
     }
 
     // MARK: Actions

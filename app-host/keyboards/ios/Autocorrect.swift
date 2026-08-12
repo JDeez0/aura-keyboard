@@ -42,6 +42,12 @@ public struct Suggestion: Equatable, Sendable {
         case completion
         /// A spelling correction.
         case correction
+        /// A next-word prediction offered at a word boundary.
+        case prediction
+        /// The word the user originally typed, offered right after an automatic
+        /// correction replaced it — tapping restores it. This chip is also the
+        /// subtle visual signal that a correction just happened.
+        case revertCorrection
     }
 
     public let text: String
@@ -365,6 +371,13 @@ public final class LexiconSuggestionEngine: SuggestionProviding {
     }
 
     // MARK: Session state
+
+    /// Whether the user already told us this word is fine (kept it against a
+    /// correction this session). The context-corrector path consults this so a
+    /// rejected correction is not re-applied at the next space.
+    public func hasUserKept(_ word: String) -> Bool {
+        sessionWords.contains(word.lowercased())
+    }
 
     /// Record that the user rejected a correction for this word, so we stop
     /// offering it for the rest of the session.

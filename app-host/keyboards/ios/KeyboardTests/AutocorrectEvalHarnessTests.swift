@@ -137,6 +137,11 @@ final class AutocorrectEvalHarnessTests: XCTestCase {
         let (keyboard, frames) = qwerty()
         var report = Report()
 
+        // Scored on `barCommitTarget`, not the raw decision — since the
+        // wider-net policy shipped, what SPACE ACTUALLY COMMITS is the decision
+        // plus the suggest-band-within-cap rule, and breakage must be measured
+        // against that (a valid word landing in the suggest band would be real
+        // on-device breakage a decision-only score can't see).
         report.total = misspellings.count
         for (typed, intended) in misspellings {
             let taps = centerTaps(for: typed, frames: frames)
@@ -144,13 +149,13 @@ final class AutocorrectEvalHarnessTests: XCTestCase {
                 literal: typed, taps: taps, keyboard: taps == nil ? nil : keyboard,
                 previousWord: nil, lexicon: lexicon, languageModel: lm,
                 parameters: parameters, penalties: penalties)
-            switch decision {
-            case .autocorrect(let w) where w.lowercased() == intended:
+            switch TapAwareCorrector.barCommitTarget(literal: typed, decision: decision) {
+            case .some(let w) where w.lowercased() == intended:
                 report.correctedRight += 1
-            case .autocorrect(let w):
+            case .some(let w):
                 report.correctedWrong += 1
                 report.wrongExamples.append("\(typed)->\(w) (want \(intended))")
-            case .suggest, .leaveLiteral:
+            case .none:
                 report.notCorrected += 1
                 report.missedExamples.append("\(typed) (want \(intended))")
             }
@@ -163,11 +168,23 @@ final class AutocorrectEvalHarnessTests: XCTestCase {
                 literal: word, taps: taps, keyboard: taps == nil ? nil : keyboard,
                 previousWord: nil, lexicon: lexicon, languageModel: lm,
                 parameters: parameters, penalties: penalties)
-            if case .autocorrect(let w) = decision, w.lowercased() != word {
+            if let w = TapAwareCorrector.barCommitTarget(literal: word, decision: decision),
+               w.lowercased() != word {
                 report.broken.append("\(word)->\(w)")
             }
         }
         return report
+    }
+
+    /// HARD GATE for the wider-net space-commit policy at shipped parameters:
+    /// suggest-band commits must not break a single validly-typed word.
+    func testWiderNetCommitPolicy_zeroValidWordBreakage() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["AURA_EVAL"] == "1",
+                          "heavy eval harness; run with AURA_EVAL=1")
+        let report = try evaluate(parameters: .default)
+        emit("\n[wider-net commit policy, shipped params]\n\(report)\n")
+        XCTAssertEqual(report.broken.count, 0,
+                       "suggest-band commit broke valid words: \(report.broken)")
     }
 
     // MARK: Tests

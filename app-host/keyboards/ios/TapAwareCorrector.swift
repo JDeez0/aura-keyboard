@@ -45,6 +45,35 @@ public enum TapAwareCorrector {
         return realWordGuardWeight * log(Double(lexicon.count) / Double(Int(rank) + 1))
     }
 
+    /// How far (Damerau-Levenshtein) a suggest-band candidate may be from the
+    /// literal and still be committed by space. The bar casts a wider net than
+    /// silent autocorrect — that is its purpose — but a candidate this garbled
+    /// is a guess, not a correction, and a guess must wait for a tap.
+    public static let maxBarCommitEditDistance = 2
+
+    /// What pressing space should actually replace the literal with, or nil to
+    /// leave it. This is the founder's wider-net policy: `.autocorrect` commits
+    /// unconditionally (the high-confidence band); `.suggest` — a candidate the
+    /// bar displayed but that silent autocorrect alone wouldn't apply — ALSO
+    /// commits, because the user watched it sit highlighted in the bar and typed
+    /// space anyway, but only within `maxBarCommitEditDistance` of what they
+    /// typed. The controller shows a revert chip in the bar whenever this fires.
+    public static func barCommitTarget(literal: String,
+                                       decision: CorrectionDecision) -> String? {
+        switch decision {
+        case .leaveLiteral:
+            return nil
+        case .autocorrect(let word):
+            return word
+        case .suggest(let word):
+            let cap = maxBarCommitEditDistance
+            let distance = EditDistance.damerauLevenshtein(Array(literal.lowercased()),
+                                                           Array(word.lowercased()),
+                                                           cutoff: cap)
+            return distance <= cap ? word : nil
+        }
+    }
+
     /// Decide what the just-finished word should become.
     ///
     /// - Parameters:
@@ -64,9 +93,28 @@ public enum TapAwareCorrector {
                               parameters: WordCorrectionDecider.Parameters = .default,
                               penalties: SpatialWordScorer.Penalties = .default,
                               maxCandidates: Int = 6) -> CorrectionDecision {
+        rankedDecide(literal: literal, taps: taps, keyboard: keyboard,
+                     previousWord: previousWord, lexicon: lexicon,
+                     languageModel: languageModel, parameters: parameters,
+                     penalties: penalties, maxCandidates: maxCandidates).decision
+    }
+
+    /// `decide` plus the full cheapest-first candidate ordering — the suggestion
+    /// bar's CORRECTION mode is rendered from this, so what the bar highlights
+    /// and what space commits are one computation, never two opinions.
+    public static func rankedDecide(literal: String,
+                                    taps: [TouchDecoder.Point]?,
+                                    keyboard: SpatialWordScorer.Keyboard?,
+                                    previousWord: String?,
+                                    lexicon: Lexicon,
+                                    languageModel: ContextLanguageModel,
+                                    parameters: WordCorrectionDecider.Parameters = .default,
+                                    penalties: SpatialWordScorer.Penalties = .default,
+                                    maxCandidates: Int = 6)
+        -> (decision: CorrectionDecision, ranked: [WordCorrectionDecider.RankedCandidate]) {
         let lowered = literal.lowercased()
         guard !lowered.isEmpty, lowered.allSatisfy({ $0.isLetter }) else {
-            return .leaveLiteral   // URLs, @handles, digits, punctuation — not ours to touch
+            return (.leaveLiteral, [])   // URLs, @handles, digits, punctuation — not ours to touch
         }
 
         // Candidate generation: the literal plus its lexicon neighbours. No
@@ -93,9 +141,9 @@ public enum TapAwareCorrector {
                                                              taps: taps, keyboard: keyboard, penalties: penalties)))
         }
 
-        guard candidates.count > 1 else { return .leaveLiteral }
+        guard candidates.count > 1 else { return (.leaveLiteral, []) }
 
-        return WordCorrectionDecider.decide(
+        return WordCorrectionDecider.rank(
             literal: literal,
             literalGuard: literalGuard(for: lowered, lexicon: lexicon),
             candidates: candidates,

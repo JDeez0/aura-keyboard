@@ -566,7 +566,11 @@ public struct KeyboardMetrics: Equatable, Sendable {
 
         switch (resolvedIdiom, resolvedLandscape) {
         case (.phone, false):
-            baseRowHeight = 46; baseRowSpacing = 11; baseKeySpacing = 6; baseHorizontalInset = 3
+            // 44/9 puts the 4-row grid at ~214 pt vs the system keyboard's
+            // ~216 — the founder measured Aura visibly taller (the old 46/11
+            // grid was 228: "the bottom row starts higher, keys more
+            // vertically spaced"). Same-or-less tall than iOS is the spec.
+            baseRowHeight = 44; baseRowSpacing = 9; baseKeySpacing = 6; baseHorizontalInset = 3
         case (.phone, true):
             baseRowHeight = 34; baseRowSpacing = 6;  baseKeySpacing = 5; baseHorizontalInset = 3
         case (.pad, false):

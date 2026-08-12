@@ -25,12 +25,11 @@ import Foundation
 
 public enum LanguageModelLoader {
 
-    /// Parse the unigram + bigram text into a `BigramLanguageModel`. Lines
+    /// Parse the unigram + bigram text into their probability tables. Lines
     /// starting with `#` and malformed lines are skipped.
-    public static func parse(unigram: String,
-                             bigram: String,
-                             backoffPenalty: Double = 2.0,
-                             oovLogProbability: Double = -20.0) -> BigramLanguageModel {
+    public static func parseTables(unigram: String,
+                                   bigram: String) -> (unigram: [String: Double],
+                                                       bigram: [String: Double]) {
         var unigrams: [String: Double] = [:]
         unigrams.reserveCapacity(12_000)
         unigram.enumerateLines { line, _ in
@@ -50,8 +49,17 @@ public enum LanguageModelLoader {
                                             String(parts[1]).lowercased())] = lp
         }
 
-        return BigramLanguageModel(unigramLogProbabilities: unigrams,
-                                   bigramLogProbabilities: bigrams,
+        return (unigram: unigrams, bigram: bigrams)
+    }
+
+    /// Parse the unigram + bigram text into a `BigramLanguageModel`.
+    public static func parse(unigram: String,
+                             bigram: String,
+                             backoffPenalty: Double = 2.0,
+                             oovLogProbability: Double = -20.0) -> BigramLanguageModel {
+        let tables = parseTables(unigram: unigram, bigram: bigram)
+        return BigramLanguageModel(unigramLogProbabilities: tables.unigram,
+                                   bigramLogProbabilities: tables.bigram,
                                    backoffPenalty: backoffPenalty,
                                    oovLogProbability: oovLogProbability)
     }
@@ -63,13 +71,31 @@ public enum LanguageModelLoader {
                             bigramNamed bigramName: String = "bigram-en",
                             extension ext: String = "txt",
                             in bundle: Bundle) -> ContextLanguageModel {
+        loadWithPredictor(unigramNamed: unigramName, bigramNamed: bigramName,
+                          extension: ext, in: bundle).model
+    }
+
+    /// `load(in:)` plus the `NextWordPredictor` built from the SAME single
+    /// parse — the suggestion bar's prediction mode and the correction LM must
+    /// come from one set of tables, and the 800 KB text should be read once.
+    /// Predictor is nil exactly when the model degraded to uniform.
+    public static func loadWithPredictor(unigramNamed unigramName: String = "unigram-en",
+                                         bigramNamed bigramName: String = "bigram-en",
+                                         extension ext: String = "txt",
+                                         in bundle: Bundle) -> (model: ContextLanguageModel,
+                                                                predictor: NextWordPredictor?) {
         guard let uURL = bundle.url(forResource: unigramName, withExtension: ext),
               let bURL = bundle.url(forResource: bigramName, withExtension: ext),
               let uText = try? String(contentsOf: uURL, encoding: .utf8),
               let bText = try? String(contentsOf: bURL, encoding: .utf8)
         else {
-            return UniformLanguageModel()
+            return (UniformLanguageModel(), nil)
         }
-        return parse(unigram: uText, bigram: bText)
+        let tables = parseTables(unigram: uText, bigram: bText)
+        let model = BigramLanguageModel(unigramLogProbabilities: tables.unigram,
+                                        bigramLogProbabilities: tables.bigram)
+        let predictor = NextWordPredictor(unigramLogProbabilities: tables.unigram,
+                                          bigramLogProbabilities: tables.bigram)
+        return (model, predictor)
     }
 }

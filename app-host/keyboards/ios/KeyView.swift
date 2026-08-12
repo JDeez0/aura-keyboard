@@ -259,19 +259,17 @@ final class KeyView: UIControl {
                 refreshColors()
                 CATransaction.commit()
             } else {
-                // Touch-UP has no latency cost — the tap already registered —
-                // so this is design-system.md §9.2's `motion.micro` token
-                // (120 ms, easeOut) applied for real: a settle back to rest
-                // instead of an instant snap. `easeOut`, no spring, matches
-                // §9.1's "no bounce, no overshoot" rule.
-                let highlightedColor = capLayer.backgroundColor
+                // Touch-UP is instant too. This used to run a 120 ms easeOut
+                // fade (design-system.md §9.2 `motion.micro`), but at real
+                // typing speed keys arrive ~125 ms apart — the previous key
+                // was still fading while the next went down, and two or three
+                // keys mid-fade at once is exactly the "smeared/muddy"
+                // signature the founder reported (latency audit finding #4).
+                // The system keyboard snaps its character keys back; so do we.
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
                 refreshColors()
-                let fade = CABasicAnimation(keyPath: "backgroundColor")
-                fade.fromValue = highlightedColor
-                fade.toValue = capLayer.backgroundColor
-                fade.duration = 0.12
-                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                capLayer.add(fade, forKey: "releaseFade")
+                CATransaction.commit()
             }
         }
     }

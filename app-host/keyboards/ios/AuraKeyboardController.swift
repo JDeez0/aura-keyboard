@@ -81,13 +81,11 @@ final class AuraKeyboardController: UIInputViewController {
     private var signalSink: SignalSink = NullSignalSink()
     private var suggestionEngine: LexiconSuggestionEngine?
 
-    /// 2026-08-11: the context-aware, all-length corrector (spatial taps +
-    /// n-gram context + two-regime literal guard; `TapAwareCorrector`) replacing
-    /// the legacy length-floored `LexiconSuggestionEngine.autocorrection`.
-    /// Shipped `false` until on-device verified — the legacy path stays the
-    /// default so nothing here changes shipped behavior until the toggle flips.
-    /// Everything gated by this is inert when false (no tap buffering, no LM
-    /// load), so it cannot affect typing until enabled. See
+    /// The context-aware, all-length corrector (spatial taps + n-gram context +
+    /// frequency-scaled literal guard; `TapAwareCorrector`) replacing the legacy
+    /// length-floored `LexiconSuggestionEngine.autocorrection`. Shipped ON since
+    /// 2026-08-12 (device-verified, then eval-harness tuned — commit 0062de4);
+    /// `false` restores the legacy path as the revert lever. See
     /// docs/research/autocorrect-context-policy.md.
     private static let useContextCorrector = true
 
@@ -96,10 +94,16 @@ final class AuraKeyboardController: UIInputViewController {
     /// when `useContextCorrector` is on.
     private var tapBuffer: [TouchDecoder.Point] = []
 
-    /// The bundled n-gram context model, loaded once. Degrades to spatial-only
-    /// if the data is missing (never breaks typing).
-    private lazy var contextLanguageModel: ContextLanguageModel =
-        LanguageModelLoader.load(in: Bundle(for: AuraKeyboardController.self))
+    /// The bundled n-gram context model. Starts uniform (spatial-only) and is
+    /// swapped in by `preloadLanguageAssets` from a background queue — it used
+    /// to be a `lazy var` whose 1.3 MB parse ran INSIDE the first space-bar
+    /// touch handler of every session, a hard visible stall (latency audit
+    /// finding #2, docs/research/keyboard-input-latency.md).
+    private var contextLanguageModel: ContextLanguageModel = UniformLanguageModel()
+    /// Next-word prediction index for the suggestion bar's PREDICTION mode.
+    /// Built from the same parse as `contextLanguageModel`.
+    private var nextWordPredictor: NextWordPredictor?
+    private var languageAssetsLoadStarted = false
     private var feedback: KeyFeedback?
 
     private var capabilities = KeyboardCapabilities(hasFullAccess: false)
@@ -489,6 +493,37 @@ final class AuraKeyboardController: UIInputViewController {
     /// recoverable failure mode (an extra backspace fixes it), which is a
     /// better trade than guessing at unverified callback ordering.
     private var pendingRevertibleCorrection: (literal: String, corrected: String)?
+
+    /// The pre-correction literal offered as a bar chip right after an
+    /// automatic correction — the subtle "a correction just happened" signal,
+    /// and the tap-to-undo. Unlike `pendingRevertibleCorrection` (consumed by
+    /// the very next key event for the backspace-revert), this survives until
+    /// the user types the next character or interacts with the bar.
+    private var barRevertOffer: (literal: String, corrected: String)?
+
+    /// Generation stamp for background suggestion computes; a result whose
+    /// stamp is stale by the time it reaches the main queue is dropped.
+    private var suggestionGeneration: UInt64 = 0
+
+    /// The last CORRECTION decision the background pass computed for the bar,
+    /// keyed by (word, previous). The space press commits from this cache —
+    /// the ~25k-word candidate scan must never run under the finger (latency
+    /// audit finding #1); the bar computation already did it between
+    /// keystrokes. On a miss (space outran the background pass) the commit
+    /// path falls back to computing synchronously, which is exactly the
+    /// pre-pipeline behaviour.
+    private var cachedCorrection: (word: String, previous: String?, decision: CorrectionDecision)?
+
+    /// Serial background queue for suggestion/correction scoring.
+    private let suggestionQueue = DispatchQueue(label: "keyboard.suggestions", qos: .userInteractive)
+
+    /// Collapses the textDidChange/selectionDidChange double-fire into ONE
+    /// document sync per runloop turn. Most hosts fire both callbacks for a
+    /// single `insertText`, which used to run the whole sync — buffer rewrite,
+    /// mode event, relayout, suggestion pass — twice per keystroke (latency
+    /// audit findings #1/#7/#8). Pure control flow: no value is ever derived
+    /// from the text to compare (PG007).
+    private var documentSyncScheduled = false
 
     // MARK: - Views
 
@@ -1998,6 +2033,8 @@ final class AuraKeyboardController: UIInputViewController {
         nudge.reset()
         suggestionBar?.clearSuggestions()
         pendingRevertibleCorrection = nil
+        barRevertOffer = nil
+        cachedCorrection = nil
 
         // 2026-08-07 (KNOWN-12): on-device evidence shows this extension's
         // controller instance is frequently *reused* across separate
@@ -2042,6 +2079,8 @@ final class AuraKeyboardController: UIInputViewController {
         nudge.reset()
         hasNonEmptySelection = false
         pendingRevertibleCorrection = nil
+        barRevertOffer = nil
+        cachedCorrection = nil
         tapBuffer.removeAll(keepingCapacity: true)
         suggestionEngine?.clearFieldSessionState()
         suggestionBar?.clearSuggestions()
@@ -2131,12 +2170,31 @@ final class AuraKeyboardController: UIInputViewController {
         (try? SignalSourceTag(validating: classifier.ruleID)) ?? .unknown
     }
 
+    /// Load the 82k lexicon AND the 1.3 MB n-gram tables on a background queue.
+    /// Both used to parse on the main thread — the lexicon in `viewDidLoad`
+    /// (~300–800 ms, felt as "the keyboard takes a beat to come up") and the LM
+    /// lazily inside the first space-bar press (latency audit findings #2/#3).
+    /// Until the load lands, typing works with suggestions/corrections off; the
+    /// first keystrokes must never wait on a parse. Sequential on one utility
+    /// hop so launch isn't fighting itself for CPU.
     private func loadSuggestionEngine() {
+        guard !languageAssetsLoadStarted else { return }
+        languageAssetsLoadStarted = true
         let bundle = Bundle(for: AuraKeyboardController.self)
-        let lexicon = LexiconLoader.load(in: bundle)
-        suggestionEngine = LexiconSuggestionEngine(lexicon: lexicon)
-        if lexicon.isEmpty {
-            log.notice("lexicon empty — suggestions degraded, typing unaffected")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let lexicon = LexiconLoader.load(in: bundle)
+            let assets = LanguageModelLoader.loadWithPredictor(in: bundle)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.suggestionEngine = LexiconSuggestionEngine(lexicon: lexicon)
+                self.contextLanguageModel = assets.model
+                self.nextWordPredictor = assets.predictor
+                if lexicon.isEmpty {
+                    self.log.notice("lexicon empty — suggestions degraded, typing unaffected")
+                }
+                // The system lexicon absorb was deferred behind the engine.
+                self.requestLexiconFromSystem()
+            }
         }
     }
 
@@ -2451,14 +2509,29 @@ final class AuraKeyboardController: UIInputViewController {
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
-        syncFromDocument()
+        scheduleDocumentSync()
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
         // The old implementation had no hook here at all, so moving the cursor
         // left the buffer describing a document that no longer existed.
-        syncFromDocument()
+        scheduleDocumentSync()
+    }
+
+    /// One sync per runloop turn, however many delegate callbacks a single edit
+    /// produces (see `documentSyncScheduled`). The async hop also moves the
+    /// sync off the tail of the `insertText` call stack, so the touch event
+    /// finishes — and the key highlight commits — before the buffer/suggestion
+    /// work runs.
+    private func scheduleDocumentSync() {
+        guard !documentSyncScheduled else { return }
+        documentSyncScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.documentSyncScheduled = false
+            self.syncFromDocument()
+        }
     }
 
     /// Detect that focus moved to a different host field and treat it as one.
@@ -2506,21 +2579,92 @@ final class AuraKeyboardController: UIInputViewController {
     // MARK: - Suggestions
 
     private func updateSuggestions(precedingText: String) {
+        // Any new document state invalidates whatever background pass is in
+        // flight, whether or not a new one is scheduled below.
+        suggestionGeneration &+= 1
+
         // The field gate comes first. A password field used to get a suggestion
         // bar showing the literal partial password on screen, and a URL field
         // got offered lexicon completions of a half-typed address.
         guard fieldTraits.permitsTextAssistance, let engine = suggestionEngine else {
+            cachedCorrection = nil
             suggestionBar.clearSuggestions()
             return
         }
         let word = TextEditing.currentWord(before: precedingText)
-        guard !word.isEmpty else {
+        if word.isEmpty {
+            cachedCorrection = nil
+            showPredictions(precedingText: precedingText)
+        } else {
+            scheduleCorrectionBar(word: word, precedingText: precedingText, engine: engine)
+        }
+    }
+
+    /// PREDICTION mode: the cursor is at a word boundary, so the bar offers
+    /// next words — plus the revert chip right after an automatic correction.
+    /// Synchronous: the predictor is a dictionary lookup, not a scan.
+    private func showPredictions(precedingText: String) {
+        let revertLiteral = barRevertOffer?.literal
+        guard let predictor = nextWordPredictor else {
             suggestionBar.clearSuggestions()
             return
         }
-        suggestionBar.setSuggestions(engine.suggestions(forPartialWord: word,
-                                                        precedingText: precedingText,
-                                                        limit: SuggestionBarView.slotCount))
+        let context = SuggestionComposer.PredictionContext.derive(from: precedingText)
+        let predictions = predictor.predictions(after: context.previousWord,
+                                                limit: SuggestionBarView.slotCount)
+        let bar = SuggestionComposer.predictionBar(predictions: predictions,
+                                                   revertLiteral: revertLiteral,
+                                                   capitalized: context.capitalized,
+                                                   limit: SuggestionBarView.slotCount)
+        if bar.isEmpty {
+            suggestionBar.clearSuggestions()
+        } else {
+            suggestionBar.setSuggestions(bar)
+        }
+    }
+
+    /// CORRECTION mode: score the in-progress word on the background queue and
+    /// publish (a) the 3-slot bar with the center slot previewing what space
+    /// will do, and (b) the cached decision the space press will commit from.
+    /// The heavy candidate scan used to run synchronously per keystroke on the
+    /// main thread — twice (latency audit finding #1).
+    private func scheduleCorrectionBar(word: String,
+                                       precedingText: String,
+                                       engine: LexiconSuggestionEngine) {
+        let generation = suggestionGeneration
+        // Everything captured is an immutable value type — safe off-main.
+        let lexicon = engine.lexicon
+        let languageModel = contextLanguageModel
+        let taps = (Self.useContextCorrector && tapBuffer.count == word.count) ? tapBuffer : nil
+        let geometry = taps == nil
+            ? nil
+            : SpatialWordScorer.Keyboard(keyFrames: keyboardView?.currentKeyGeometry() ?? [:])
+        let previous = previousWord(in: precedingText, currentWord: word)
+        // "The user kept this word once already" suppresses re-correcting it —
+        // read on main, applied in the result.
+        let userKeptWord = engine.hasUserKept(word)
+
+        suggestionQueue.async { [weak self] in
+            let (rawDecision, ranked) = TapAwareCorrector.rankedDecide(
+                literal: word, taps: taps, keyboard: geometry,
+                previousWord: previous, lexicon: lexicon,
+                languageModel: languageModel)
+            let decision = userKeptWord ? .leaveLiteral : rawDecision
+            let commitTarget = TapAwareCorrector.barCommitTarget(literal: word,
+                                                                 decision: decision)
+            let completions = lexicon.completions(prefix: word.lowercased(),
+                                                  limit: SuggestionBarView.slotCount)
+            let bar = SuggestionComposer.correctionBar(literal: word,
+                                                       commitTarget: commitTarget,
+                                                       ranked: ranked,
+                                                       completions: completions,
+                                                       limit: SuggestionBarView.slotCount)
+            DispatchQueue.main.async {
+                guard let self, self.suggestionGeneration == generation else { return }
+                self.cachedCorrection = (word: word, previous: previous, decision: decision)
+                self.suggestionBar.setSuggestions(bar)
+            }
+        }
     }
 
     /// Replace the word before the cursor. Returns false when there was nothing
@@ -2896,6 +3040,10 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         // what key this is — see the property's own comment for why.
         let revertibleCorrection = pendingRevertibleCorrection
         pendingRevertibleCorrection = nil
+        // The bar's revert chip lives exactly one word boundary: any key event
+        // ends it (a space that performs a new correction re-arms it inside
+        // `insertSpace`, after this line).
+        barRevertOffer = nil
 
         switch spec.action {
 
@@ -3001,30 +3149,47 @@ extension AuraKeyboardController: KeyboardViewDelegate {
     /// Spatial taps are used only when the buffer aligns 1:1 with the word (a
     /// clean straight-typed word); any complication (backspace, punctuation)
     /// falls back to the edit-distance proxy, which still corrects — just
-    /// without the spatial signal. Only high-confidence `.autocorrect` decisions
-    /// replace text; `.suggest`/`.leaveLiteral` never silently rewrite. Nothing
-    /// here can flip a validly-typed word (the two-regime literal guard).
+    /// without the spatial signal.
+    ///
+    /// What commits is `barCommitTarget`: `.autocorrect` always, and `.suggest`
+    /// within the edit-distance cap — the candidate the bar has been previewing
+    /// bold in its center slot, which the user watched and typed space anyway
+    /// (the founder's wider-net policy). Every commit arms the bar's revert
+    /// chip. Nothing here can flip a validly-typed word the guard protects.
+    ///
+    /// The decision normally comes from `cachedCorrection` — computed between
+    /// keystrokes by `scheduleCorrectionBar` — so the space press does no
+    /// candidate scan. The synchronous fallback covers the race where space
+    /// lands before the background pass does.
     private func applyContextCorrection(for word: String,
                                         before: String,
                                         engine: LexiconSuggestionEngine) {
-        let alignedTaps = (tapBuffer.count == word.count) ? tapBuffer : nil
-        let geometry = alignedTaps == nil
-            ? nil
-            : SpatialWordScorer.Keyboard(keyFrames: keyboardView?.currentKeyGeometry() ?? [:])
+        guard !engine.hasUserKept(word) else { return }
 
-        let decision = TapAwareCorrector.decide(
-            literal: word,
-            taps: alignedTaps,
-            keyboard: geometry,
-            previousWord: previousWord(in: before, currentWord: word),
-            lexicon: engine.lexicon,
-            languageModel: contextLanguageModel)
+        let previous = previousWord(in: before, currentWord: word)
+        let decision: CorrectionDecision
+        if let cached = cachedCorrection, cached.word == word, cached.previous == previous {
+            decision = cached.decision
+        } else {
+            let alignedTaps = (tapBuffer.count == word.count) ? tapBuffer : nil
+            let geometry = alignedTaps == nil
+                ? nil
+                : SpatialWordScorer.Keyboard(keyFrames: keyboardView?.currentKeyGeometry() ?? [:])
+            decision = TapAwareCorrector.decide(
+                literal: word,
+                taps: alignedTaps,
+                keyboard: geometry,
+                previousWord: previous,
+                lexicon: engine.lexicon,
+                languageModel: contextLanguageModel)
+        }
 
-        if case let .autocorrect(corrected) = decision {
-            let cased = LexiconSuggestionEngine.matchCase(of: word, to: corrected)
-            if replaceCurrentWord(with: cased) {
-                pendingRevertibleCorrection = (literal: word, corrected: cased)
-            }
+        guard let target = TapAwareCorrector.barCommitTarget(literal: word,
+                                                             decision: decision) else { return }
+        let cased = LexiconSuggestionEngine.matchCase(of: word, to: target)
+        if replaceCurrentWord(with: cased) {
+            pendingRevertibleCorrection = (literal: word, corrected: cased)
+            barRevertOffer = (literal: word, corrected: cased)
         }
     }
 
@@ -3104,7 +3269,10 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
 
     func suggestionBar(_ bar: SuggestionBarView, didSelect suggestion: Suggestion) {
         // Whatever the bar just did supersedes any pending backspace-revert
-        // from an earlier autocorrection.
+        // from an earlier autocorrection. The revert chip's own state is
+        // captured first — this tap may BE the revert.
+        let revertOffer = barRevertOffer
+        barRevertOffer = nil
         pendingRevertibleCorrection = nil
 
         // The bar is emptied by `updateSuggestions` in a field that permits no
@@ -3118,6 +3286,27 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let word = TextEditing.currentWord(before: before)
 
+        if suggestion.kind == .revertCorrection {
+            // Undo the auto-commit that just happened: "corrected " becomes
+            // "literal " again. Only when the document still ends with exactly
+            // what we wrote — anything else means the host moved underneath us.
+            guard let offer = revertOffer, before.hasSuffix(offer.corrected + " ") else {
+                bar.clearSuggestions()
+                return
+            }
+            let deleteCount = offer.corrected.count + 1
+            for _ in 0..<deleteCount { textDocumentProxy.deleteBackward() }
+            authorship.recordDeletion(characterCount: deleteCount)
+            let restored = offer.literal + " "
+            textDocumentProxy.insertText(restored)
+            authorship.recordInsertion(restored)
+            // Same signal as rejecting the correction any other way: stop
+            // changing this word for the rest of the session.
+            suggestionEngine?.rememberUserChoice(offer.literal)
+            rebuildLayout()
+            return
+        }
+
         if suggestion.kind == .literal {
             // The user is telling us the word is fine. Stop offering to change
             // it for the rest of the session.
@@ -3128,6 +3317,8 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
 
         modeMachine.handle(.spaceInserted)
         lastSpaceInsertedAt = Date()
+        // For a PREDICTION tap the current word is empty, so the "replacement"
+        // is a plain insert; for a correction/completion it swaps the word.
         replaceCurrentWord(with: suggestion.text)
 
         // NOT `insertSpace()`. That is the deliberate structural reason this
@@ -3141,6 +3332,8 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
         // pins this one so a "tidy-up" that reroutes it fails loudly.)
         textDocumentProxy.insertText(" ")
         authorship.recordInsertion(" ")
+        // The committed word's taps no longer describe what comes next.
+        if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
         rebuildLayout()
         bar.clearSuggestions()
     }

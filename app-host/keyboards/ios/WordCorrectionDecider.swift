@@ -87,6 +87,17 @@ public enum WordCorrectionDecider {
         }
     }
 
+    /// A candidate with its fused total cost, for callers that need the whole
+    /// ordering (the suggestion bar shows the runners-up, not just the winner).
+    public struct RankedCandidate: Equatable, Sendable {
+        public let word: String
+        public let cost: Double
+        public init(word: String, cost: Double) {
+            self.word = word
+            self.cost = cost
+        }
+    }
+
     /// Decide what to do with `literal`, given the spatially-scored candidates,
     /// the left context, and the additive `literalGuard` — the cost of correcting
     /// away from the literal, which the caller has already sized by how common the
@@ -97,7 +108,23 @@ public enum WordCorrectionDecider {
                               previousWord: String?,
                               languageModel: ContextLanguageModel,
                               parameters: Parameters = .default) -> CorrectionDecision {
-        guard !candidates.isEmpty else { return .leaveLiteral }
+        rank(literal: literal, literalGuard: literalGuard, candidates: candidates,
+             previousWord: previousWord, languageModel: languageModel,
+             parameters: parameters).decision
+    }
+
+    /// `decide` plus the full cheapest-first ordering it was derived from. The
+    /// decision and the bar MUST come from the same computation — the bar is a
+    /// preview of what space will do, and two separately-tuned rankings would
+    /// let them disagree.
+    public static func rank(literal: String,
+                            literalGuard: Double,
+                            candidates: [Candidate],
+                            previousWord: String?,
+                            languageModel: ContextLanguageModel,
+                            parameters: Parameters = .default)
+        -> (decision: CorrectionDecision, ranked: [RankedCandidate]) {
+        guard !candidates.isEmpty else { return (.leaveLiteral, []) }
 
         func cost(of candidate: Candidate) -> Double {
             let lm = -languageModel.logProbability(of: candidate.word, given: previousWord)
@@ -111,18 +138,16 @@ public enum WordCorrectionDecider {
             // caller should include it, but be safe.
             ?? (parameters.lmWeight * -languageModel.logProbability(of: literal, given: previousWord))
 
-        var best = candidates[0]
-        var bestCost = cost(of: best)
-        for candidate in candidates.dropFirst() {
-            let c = cost(of: candidate)
-            if c < bestCost { bestCost = c; best = candidate }
-        }
+        let ranked = candidates
+            .map { RankedCandidate(word: $0.word, cost: cost(of: $0)) }
+            .sorted { $0.cost < $1.cost }
+        let best = ranked[0]
 
-        if best.word == literal { return .leaveLiteral }
+        if best.word == literal { return (.leaveLiteral, ranked) }
 
-        let delta = literalCost - bestCost
-        if delta > parameters.autocorrectMargin { return .autocorrect(best.word) }
-        if delta > parameters.suggestMargin { return .suggest(best.word) }
-        return .leaveLiteral
+        let delta = literalCost - best.cost
+        if delta > parameters.autocorrectMargin { return (.autocorrect(best.word), ranked) }
+        if delta > parameters.suggestMargin { return (.suggest(best.word), ranked) }
+        return (.leaveLiteral, ranked)
     }
 }
