@@ -101,6 +101,7 @@ let package = Package(
                 "SignalEmitter.swift",
                 "SpaceCursorDrag.swift",
                 "SpatialWordScorer.swift",
+                "TapAwareCorrector.swift",
                 // Pure Foundation. `CrisisLexicon` now lives in Shared/AuraSafetyKit,
                 // which this target links, so gate S1 resolves.
                 "SuppressionGates.swift",

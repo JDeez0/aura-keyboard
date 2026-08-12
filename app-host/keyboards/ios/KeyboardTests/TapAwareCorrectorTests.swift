@@ -1,0 +1,86 @@
+//
+//  TapAwareCorrectorTests.swift
+//  AuraKeyboardTests
+//
+//  End-to-end (still pure) autocorrect decisions through the whole pipeline:
+//  candidate generation → spatial/edit scoring → two-regime context decider.
+//
+
+import XCTest
+@testable import AuraKeyboard
+
+final class TapAwareCorrectorTests: XCTestCase {
+
+    private func lexicon() -> Lexicon {
+        // Frequency-sorted (rank = line index): common words first.
+        let words = ["the", "you", "how", "are", "doing", "today", "his", "and",
+                     "your", "this", "that", "with", "what", "for", "not"]
+        let text = words.enumerated().map { "\($0.element)\t\($0.offset)" }.joined(separator: "\n")
+        return LexiconLoader.parse(text)
+    }
+
+    private func lm(_ pairs: [(String, String, Double)] = [], unigram: [String: Double] = [:]) -> BigramLanguageModel {
+        var bg: [String: Double] = [:]
+        for (a, b, p) in pairs { bg[BigramLanguageModel.key(a, b)] = p }
+        return BigramLanguageModel(unigramLogProbabilities: unigram, bigramLogProbabilities: bg,
+                                   backoffPenalty: 0, oovLogProbability: -20.0)
+    }
+
+    func testShortNonWordTypoCorrectedTaplessViaContext() {
+        // "teh" is not a word; "the" is one transposition away and very common.
+        // No taps → edit-distance proxy; the LM (the >> OOV) drives the fix.
+        let decision = TapAwareCorrector.decide(
+            literal: "teh", taps: nil, keyboard: nil, previousWord: nil,
+            lexicon: lexicon(),
+            languageModel: lm(unigram: ["the": -1.0]))
+        XCTAssertEqual(decision, .autocorrect("the"))
+    }
+
+    func testValidRealWordSurvivesOddContext_foundersRule() {
+        // "his" IS a word. Even if "how" is far more likely in context, a
+        // validly-typed word is not flipped. ("his are" stays "his are".)
+        let decision = TapAwareCorrector.decide(
+            literal: "his", taps: nil, keyboard: nil, previousWord: nil,
+            lexicon: lexicon(),
+            languageModel: lm(unigram: ["how": -0.1, "his": -5.0]))
+        XCTAssertEqual(decision, .leaveLiteral)
+    }
+
+    func testNonLetterInputIsLeftAlone() {
+        XCTAssertEqual(
+            TapAwareCorrector.decide(literal: "v1.2", taps: nil, keyboard: nil, previousWord: nil,
+                                     lexicon: lexicon(), languageModel: lm()),
+            .leaveLiteral)
+        XCTAssertEqual(
+            TapAwareCorrector.decide(literal: "@user", taps: nil, keyboard: nil, previousWord: nil,
+                                     lexicon: lexicon(), languageModel: lm()),
+            .leaveLiteral)
+    }
+
+    func testCorrectlyTypedCommonWordUntouched() {
+        let decision = TapAwareCorrector.decide(
+            literal: "today", taps: nil, keyboard: nil, previousWord: "doing",
+            lexicon: lexicon(), languageModel: lm(unigram: ["today": -3.0]))
+        XCTAssertEqual(decision, .leaveLiteral)
+    }
+
+    func testTapsDriveSpatialScoring() {
+        // A one-row strip so we can synthesize real taps: t y u i o p a s d f
+        var frames: [Character: LayoutRect] = [:]
+        for (i, ch) in Array("tyuiopasdf").enumerated() {
+            frames[ch] = LayoutRect(x: Double(i) * 20, y: 0, width: 20, height: 30)
+        }
+        let kb = SpatialWordScorer.Keyboard(keyFrames: frames)
+        func center(_ c: Character) -> TouchDecoder.Point {
+            let f = frames[c]!; return (x: f.x + f.width / 2, y: f.y + f.height / 2)
+        }
+        // Lexicon where "sad" and "sap" both exist; taps land on s-a-d.
+        let lex = LexiconLoader.parse("sad\t0\nsap\t1\ndad\t2")
+        let taps = [center("s"), center("a"), center("d")]
+        let decision = TapAwareCorrector.decide(
+            literal: "sad", taps: taps, keyboard: kb, previousWord: nil,
+            lexicon: lex, languageModel: UniformLanguageModel())
+        // Taps match "sad" exactly and it's a valid word → keep it.
+        XCTAssertEqual(decision, .leaveLiteral)
+    }
+}
