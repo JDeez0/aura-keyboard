@@ -109,6 +109,24 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     /// opaque theme colour only under Reduce Transparency, where the system
     /// draws no glass and a solid fallback is correct.
     static func resolvedChromeBackground(_ theme: KeyboardTheme) -> UIColor {
+        // iOS 26: the system draws the ENTIRE rounded keyboard surface behind the
+        // extension's inset content — including an opaque neutral surface under
+        // Reduce Transparency, and the host's Liquid-Glass tint (e.g. Gemini's
+        // blue). There is no API to read or reproduce that surface, so the only
+        // way to match every host app AND every setting (transparency on/off,
+        // light/dark, tinted host) is to paint NOTHING and let it show through —
+        // clear even under Reduce Transparency. Painting our own gray both can't
+        // track the host tint and leaves a square-corner seam inside the system's
+        // rounded container (founder-observed at the curved screen edge). Verified
+        // via Apple Developer Forums 793686 / 800971; full analysis in
+        // docs/research/keyboard-background-architecture.md.
+        let isOS26OrLater = ProcessInfo.processInfo.isOperatingSystemAtLeast(
+            OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0))
+        if isOS26OrLater { return .clear }
+
+        // Pre-26: the system draws no surface behind the extension, so we must —
+        // clear when transparency is allowed, opaque calibrated gray under Reduce
+        // Transparency (see KeyboardTheme.keyboardBackground for the calibration).
         guard useSystemChromeBackground, !UIAccessibility.isReduceTransparencyEnabled else {
             return theme.keyboardBackground
         }

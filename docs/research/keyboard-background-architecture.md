@@ -1,5 +1,52 @@
 # Keyboard background architecture — how real iOS keyboards match the system chrome
 
+## ⭐ FINAL DECISION (2026-08-12, supersedes the UIInputView lean below)
+
+Dedicated deep research (Apple Developer Forums 793686/800971/801060/778827/
+813579/808167 + KeyboardKit source) resolved the architecture definitively:
+
+**On iOS 26, paint NO background — make the keyboard fully `.clear` in EVERY case
+(Reduce Transparency ON and OFF, light/dark, tinted host). The system draws the
+entire rounded keyboard surface BEHIND the extension's inset content, including
+the opaque neutral surface under Reduce Transparency and the host Liquid-Glass
+tint. There is no API to read or reproduce that surface, so transparency is the
+only thing that matches every app + every setting in one code path.**
+
+- The "opaque calibrated gray under Reduce Transparency" fix shipped earlier
+  (commit 5bbfba2) is, on iOS 26, THE BUG: it can't track host tint AND it leaves
+  a square-corner seam inside the system's rounded container (the founder's
+  "curved edge isn't smooth" observation). SHIPPED FIX: `resolvedChromeBackground`
+  returns `.clear` on iOS 26 regardless of Reduce Transparency (runtime
+  `isOperatingSystemAtLeast(26)` check); the pre-26 opaque path is kept only in
+  the `else`, because pre-26 the system draws no surface.
+- **Do NOT reassign `self.inputView` / change constraints / adopt
+  `UIInputView(inputViewStyle:.keyboard)` for this.** VERIFIED that would (a) not
+  even solve iOS 26 host-tint (the tint is a system glass wrapper OUTSIDE the
+  extension; UIInputView paints the keyboard's own neutral material, no channel to
+  host tint), and (b) re-enter the KNOWN-12 regression surface. The KNOWN-12 class
+  has two real mechanisms: **memory jetsam** (>~60MB → iOS silently switches back
+  to the previous keyboard, no crash log) and **setup-time exception / bad height
+  constraint** (required-priority height constraint fighting UIKit, or a wrongly
+  sized inputView → blank/fallback). The pure color change touches neither.
+- The edge-seam fix is the same fix: with a clear background there is no
+  Aura-drawn rectangle to misalign with the system's curve. Keep content inside
+  `safeAreaLayoutGuide` / `directionalLayoutMargins` so nothing intrudes on the
+  corners. `keyboardLayoutGuide` is for HOST apps avoiding the keyboard, not for
+  content layout inside an extension.
+- KeyboardKit's shipping renderer is now a precompiled `binaryTarget` (NOT open
+  source); its public stance is likewise "clear background, let the system draw,"
+  and it still doesn't achieve pixel-parity — confirming this is the ceiling.
+- RESIDUAL / test: this relies on the system filling BEHIND the inset region under
+  Reduce Transparency (siburb: "the ENTIRE rounded background view … your content
+  is inset inside it" — high confidence but the reduce-transparency-fills-behind
+  claim is INFERRED; verify on device). If a non-Liquid-Glass host on iOS 26 ever
+  shows host content through a clear keyboard, revisit. Single-variable device
+  test matrix: {Notes, Gemini(tinted)} × {RT off, RT on} × {light, dark} + Increase
+  Contrast; watch for silent switch-back (=jetsam, not this change).
+
+---
+
+
 Source-level teardown (2026-08-12) of how shipped iOS custom keyboard extensions
 handle their background so it matches the surrounding iOS keyboard chrome and
 adapts to light/dark + iOS 26 Liquid Glass. Companion to
