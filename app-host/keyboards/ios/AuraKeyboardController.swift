@@ -3152,6 +3152,19 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         case .dismissKeyboard:
             dismissKeyboard()
         }
+
+        // Self-driven document sync. iOS hosts are unreliable about calling
+        // textDidChange/selectionDidChange for the keyboard's OWN edits —
+        // device evidence 2026-08-12: the bar filled at keyboard-open (focus
+        // callbacks fire) and then never updated across a whole typed sentence
+        // (per-keystroke callbacks never came). We know exactly when we changed
+        // the document — every key action lands here — so we schedule the sync
+        // ourselves and treat host callbacks as a backstop. One runloop-turn
+        // deferral (scheduleDocumentSync) also gives the proxy's context cache
+        // time to reflect the edit; when it is still stale, the NEXT event's
+        // sync catches up. Likely also the mechanism behind #209 (classifier
+        // buffer fed from the same host-callback path).
+        scheduleDocumentSync()
     }
 
     // MARK: Text entry
@@ -3340,6 +3353,7 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
             // changing this word for the rest of the session.
             suggestionEngine?.rememberUserChoice(offer.literal)
             rebuildLayout()
+            scheduleDocumentSync()
             return
         }
 
@@ -3372,6 +3386,7 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
         if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
         rebuildLayout()
         bar.clearSuggestions()
+        scheduleDocumentSync()
     }
 
     func suggestionBarDidTapFullAccessUpsell(_ bar: SuggestionBarView) {

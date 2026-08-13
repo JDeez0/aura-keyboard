@@ -74,6 +74,12 @@ final class SuggestionBarView: UIView {
             button.titleLabel?.lineBreakMode = .byTruncatingTail
             button.tag = index
             button.addTarget(self, action: #selector(suggestionTapped(_:)), for: .touchUpInside)
+            if Self.diagnosticTint {
+                // A fast tap aimed at the top key row that lands on a bar
+                // button and flicks out is swallowed silently — this marker
+                // makes that visible during the dropped-press investigation.
+                button.addTarget(self, action: #selector(diagnosticButtonTouchDown), for: .touchDown)
+            }
             button.isAccessibilityElement = true
             button.accessibilityTraits = [.button]
             addSubview(button)
@@ -264,6 +270,10 @@ final class SuggestionBarView: UIView {
 
     @objc private func upsellTapped() {
         delegate?.suggestionBarDidTapFullAccessUpsell(self)
+    }
+
+    @objc private func diagnosticButtonTouchDown() {
+        Self.diagLog.notice("[touch] bar button touch began")
     }
 }
 #endif

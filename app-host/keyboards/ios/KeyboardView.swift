@@ -454,6 +454,13 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
                 continue
             }
             touchAssignments[touch] = key
+            if SuggestionBarView.diagnosticTint {
+                // Positive per-touch marker: a missing letter WITHOUT a
+                // matching line means the touch never reached this view at
+                // all (delivery-level loss); WITH a line, the loss is
+                // downstream and the other markers localize it.
+                Self.touchDiagLog.notice("[touch] press began")
+            }
             key.containerPressBegan(touch)
         }
     }
