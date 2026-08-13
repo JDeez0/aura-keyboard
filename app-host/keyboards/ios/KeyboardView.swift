@@ -61,6 +61,38 @@ final class AuraInputView: UIInputView, UIInputViewAudioFeedback {
 /// window and our view (a system recognizer on the iOS 26 glass wrapper) is
 /// stealing them. Window count ALSO short → the loss is upstream of the
 /// process entirely. Remove with `SuggestionBarView.diagnosticTint`.
+/// TEMPORARY DIAGNOSTIC (final delivery instrument): a class-level hook on
+/// `UIWindow.sendEvent` — the earliest point ANY input is visible to the
+/// process, before hit-testing, before recognizers (technique shipped by
+/// Sentry's iOS SDK). A press that fails to appear even here is PROVEN to
+/// never enter the process. Constant strings only. Installed once, gated on
+/// `SuggestionBarView.diagnosticTint`.
+enum SendEventTap {
+    private static let log = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
+    static let install: Void = {
+        guard let original = class_getInstanceMethod(UIWindow.self,
+                                                     #selector(UIWindow.sendEvent(_:))),
+              let hooked = class_getInstanceMethod(UIWindow.self,
+                                                   #selector(UIWindow.aura_sendEvent(_:)))
+        else { return }
+        method_exchangeImplementations(original, hooked)
+    }()
+    static func note(_ event: UIEvent) {
+        guard event.type == .touches,
+              let touches = event.allTouches,
+              touches.contains(where: { $0.phase == .began }) else { return }
+        log.notice("[touch] sendEvent saw touch begin")
+    }
+}
+
+extension UIWindow {
+    @objc func aura_sendEvent(_ event: UIEvent) {
+        SendEventTap.note(event)
+        // Swizzled: this call invokes the ORIGINAL sendEvent implementation.
+        aura_sendEvent(event)
+    }
+}
+
 final class TouchProbeRecognizer: UIGestureRecognizer {
     private static let probeLog = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {

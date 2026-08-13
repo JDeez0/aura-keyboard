@@ -1727,6 +1727,7 @@ final class AuraKeyboardController: UIInputViewController {
         neutralizeForeignRecognizerDelays()
         if SuggestionBarView.diagnosticTint {
             installTouchDeliveryProbe()
+            _ = SendEventTap.install
         }
     }
 
