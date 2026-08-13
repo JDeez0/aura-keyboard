@@ -566,11 +566,14 @@ public struct KeyboardMetrics: Equatable, Sendable {
 
         switch (resolvedIdiom, resolvedLandscape) {
         case (.phone, false):
-            // 44/9 puts the 4-row grid at ~214 pt vs the system keyboard's
-            // ~216 — the founder measured Aura visibly taller (the old 46/11
-            // grid was 228: "the bottom row starts higher, keys more
-            // vertically spaced"). Same-or-less tall than iOS is the spec.
-            baseRowHeight = 44; baseRowSpacing = 9; baseKeySpacing = 6; baseHorizontalInset = 3
+            // MEASURED from the founder's stock-keyboard screenshot (iOS 26,
+            // 393 pt iPhone, 2026-08-13): cap height 43.2, row gap 10.8 (row
+            // pitch 54.0), key pitch 38.66 (cap ~31, gap ~7.4), first cap edge
+            // 7.5 from the screen edge. Matching stock's frames EXACTLY is a
+            // TOUCH-DELIVERY requirement, not aesthetics: the hosting layer's
+            // forwarding map is stock-shaped, and our previous grid sat ~20 pt
+            // low with different pitches — every row boundary misaligned.
+            baseRowHeight = 43.2; baseRowSpacing = 10.8; baseKeySpacing = 7.4; baseHorizontalInset = 4.0
         case (.phone, true):
             baseRowHeight = 34; baseRowSpacing = 6;  baseKeySpacing = 5; baseHorizontalInset = 3
         case (.pad, false):
@@ -583,10 +586,26 @@ public struct KeyboardMetrics: Equatable, Sendable {
         // dramatically taller keys, but a 320 pt SE does want shorter ones.
         let heightScale = min(max(0.5 + 0.5 * scale, 0.86), 1.20)
 
+        // Phone-portrait insets are MEASURED, not derived: stock's top row of
+        // caps sits 10.8 below its container top, and its bottom row ends
+        // 24.5 ABOVE the container bottom — that strip belongs to the system
+        // globe/mic dock, and a grid anchored below it (as ours was) puts the
+        // whole keyboard ~20 pt below the hosting layer's stock-shaped
+        // forwarding map. Grid total: 10.8 + 4×43.2 + 3×10.8 + 24.5 = 240.5,
+        // stock's exact container height.
+        let topInset: Double
+        let bottomInset: Double
+        if resolvedIdiom == .phone && !resolvedLandscape {
+            topInset = 10.8 * scale
+            bottomInset = 24.5 * scale
+        } else {
+            topInset = baseRowSpacing * 0.5 * scale
+            bottomInset = baseRowSpacing * 0.5 * scale
+        }
         return KeyboardMetrics(
             horizontalInset: max(baseHorizontalInset * scale, safeArea.horizontal),
-            topInset: baseRowSpacing * 0.5 * scale,
-            bottomInset: baseRowSpacing * 0.5 * scale,
+            topInset: topInset,
+            bottomInset: bottomInset,
             rowSpacing: baseRowSpacing * scale,
             keySpacing: baseKeySpacing * scale,
             rowHeight: baseRowHeight * heightScale
