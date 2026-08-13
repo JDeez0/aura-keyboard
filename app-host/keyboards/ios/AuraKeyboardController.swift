@@ -1471,6 +1471,19 @@ final class AuraKeyboardController: UIInputViewController {
         let width = superviewWidth > 0 ? superviewWidth : UIScreen.main.bounds.width
         let sideInset = max(view.safeAreaInsets.left, view.safeAreaInsets.right)
 
+        // ARM B+ (the Clip technique, applied in chain mode): the system keeps
+        // re-adding its own .required vertical constraints to `view` (the
+        // geometry probe shows the granted window at 444-606pt over ~266 of
+        // content even with our required height installed — B17 moved it
+        // 486→444 but iOS would not settle further). Demote every vertical
+        // constraint on `view` that is not ours so our height is the ONLY
+        // .required voice. Ours are identifiable by the "aura." prefix.
+        for constraint in view.constraintsAffectingLayout(for: .vertical)
+        where constraint.priority == .required
+            && (constraint.identifier?.hasPrefix("aura.") != true) {
+            constraint.priority = .defaultHigh
+        }
+
         var wroteAnyConstant = false
         let keyboardTarget = keyboardView.preferredHeight(forWidth: width)
         wroteAnyConstant = setChainConstant(contentDrivenKeyboardHeightConstraint, to: keyboardTarget) || wroteAnyConstant
@@ -1786,7 +1799,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// suggestion bar, with a build tag — so "did that press register" and
     /// "which build am I on" are answerable at a glance, no logs, no memory.
     var diagnosticPressCount = 0
-    static let diagnosticBuildTag = "B18"
+    static let diagnosticBuildTag = "B19"
 
     private func installTouchDeliveryProbe() {
         guard let window = view.window else { return }
