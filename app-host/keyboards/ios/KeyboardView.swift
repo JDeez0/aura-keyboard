@@ -430,6 +430,14 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if SuggestionBarView.diagnosticTint {
+            // Stage log for the dead-spot hunt: proves whether a gap tap even
+            // REACHES our hit-testing (vs being consumed before the window).
+            // COARSE 3x3 zone only — never raw coordinates (typing privacy).
+            let col = point.x < bounds.width / 3 ? "L" : (point.x < bounds.width * 2 / 3 ? "C" : "R")
+            let row = point.y < bounds.height / 3 ? "1" : (point.y < bounds.height * 2 / 3 ? "2" : "3")
+            Self.touchDiagLog.notice("[touch] hitTest zone=\(col + row, privacy: .public) inside=\(self.point(inside: point, with: event), privacy: .public)")
+        }
         guard Self.useBayesianHitTesting,
               isUserInteractionEnabled, !isHidden, alpha > 0.01,
               self.point(inside: point, with: event),
