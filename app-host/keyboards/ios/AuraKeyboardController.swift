@@ -2257,15 +2257,39 @@ final class AuraKeyboardController: UIInputViewController {
     /// Until the load lands, typing works with suggestions/corrections off; the
     /// first keystrokes must never wait on a parse. Sequential on one utility
     /// hop so launch isn't fighting itself for CPU.
+    /// Process-wide cache of the parsed language assets. The extension process
+    /// is frequently REUSED across keyboard appearances but with a fresh
+    /// controller each time — reparsing ~2 MB per appearance meant ~0.8 s of
+    /// degraded corrections after every focus change (the founder's "missing a
+    /// beat and losing words" report). Parse once per process lifetime.
+    private static var cachedAssets: (lexicon: Lexicon,
+                                      model: ContextLanguageModel,
+                                      predictor: NextWordPredictor?)?
+
     private func loadSuggestionEngine() {
         guard !languageAssetsLoadStarted else { return }
         languageAssetsLoadStarted = true
+
+        if let cached = Self.cachedAssets {
+            suggestionEngine = LexiconSuggestionEngine(lexicon: cached.lexicon)
+            contextLanguageModel = cached.model
+            nextWordPredictor = cached.predictor
+            requestLexiconFromSystem()
+            scheduleDocumentSync()
+            if SuggestionBarView.diagnosticTint {
+                log.notice("[bar] assets from process cache — instant")
+            }
+            return
+        }
+
         let bundle = Bundle(for: AuraKeyboardController.self)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let lexicon = LexiconLoader.load(in: bundle)
             let assets = LanguageModelLoader.loadWithPredictor(in: bundle)
             DispatchQueue.main.async {
                 guard let self else { return }
+                Self.cachedAssets = (lexicon: lexicon, model: assets.model,
+                                     predictor: assets.predictor)
                 self.suggestionEngine = LexiconSuggestionEngine(lexicon: lexicon)
                 self.contextLanguageModel = assets.model
                 self.nextWordPredictor = assets.predictor

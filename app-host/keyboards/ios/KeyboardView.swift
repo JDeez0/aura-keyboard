@@ -183,9 +183,10 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         // this process (5/5 slow taps left of Q on the opaque cap delivered;
         // 4/5 in the transparent G–H gap and 5/5 on the space bar's transparent
         // bottom inset were swallowed — measured at one tap per second, so no
-        // speed effect). 2% alpha is visually imperceptible over the system
-        // glass but makes every pixel of the keyboard surface touch-carrying.
-        return UIColor(white: 0.5, alpha: 0.02)
+        // speed effect). Near-zero alpha is visually imperceptible over the
+        // system glass but makes the surface touch-carrying. 0.02 improved but
+        // did not eliminate the G–H dead spot (founder retest) → 0.05.
+        return UIColor(white: 0.5, alpha: 0.05)
     }
 
     // MARK: Init
