@@ -104,6 +104,10 @@ final class AutocorrectEvalHarnessTests: XCTestCase {
         "went", "receive", "believe", "their", "weird", "government", "until", "which",
         "about", "there", "would", "people", "because", "through", "really", "little",
         "cat", "dog", "run", "top", "read", "well", "form", "part", "fact", "case",
+        // Founder-reported real-word flips (2026-08-12): rarer valid words one
+        // neighbour-key edit from very common ones. The absolute rule: a real
+        // word is never auto-corrected.
+        "witty", "fable", "mire", "wit", "thy", "ode", "lore",
     ]
 
     // MARK: Evaluation

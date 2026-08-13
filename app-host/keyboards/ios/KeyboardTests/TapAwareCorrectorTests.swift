@@ -103,4 +103,25 @@ final class TapAwareCorrectorTests: XCTestCase {
                                      lexicon: lex2, languageModel: lm2),
             .leaveLiteral)
     }
+
+    /// The ABSOLUTE rule (founder, after "Fable"→"table"): a real word is never
+    /// auto-corrected, no matter how much more common a neighbour is. The
+    /// neighbour may be OFFERED (suggest band / bar), never committed — and the
+    /// wider-net space commit refuses valid literals too.
+    func testRealWordIsNeverAutocorrected_fableStaysFable() {
+        // "table" vastly more common than "fable", one adjacent-key edit away —
+        // the exact founder report.
+        let lm = LanguageModelLoader.parse(unigram: "table\t-3.0\nfable\t-12.0", bigram: "")
+        let lex = LexiconLoader.parse("table\t0\nfable\t30000")
+        let (decision, _) = TapAwareCorrector.rankedDecide(
+            literal: "fable", taps: nil, keyboard: nil, previousWord: nil,
+            lexicon: lex, languageModel: lm)
+        if case .autocorrect = decision {
+            XCTFail("a valid word must never be auto-corrected; got \(decision)")
+        }
+        XCTAssertNil(TapAwareCorrector.barCommitTarget(literal: "fable",
+                                                       decision: decision,
+                                                       literalIsKnownWord: true),
+                     "space must never overrule a valid word")
+    }
 }

@@ -159,13 +159,24 @@ public enum TapAwareCorrector {
 
         guard candidates.count > 1 else { return (.leaveLiteral, []) }
 
-        return WordCorrectionDecider.rank(
+        let (decision, ranked) = WordCorrectionDecider.rank(
             literal: literal,
             literalGuard: literalGuard(for: lowered, lexicon: lexicon),
             candidates: candidates,
             previousWord: previousWord,
             languageModel: languageModel,
             parameters: parameters)
+
+        // ABSOLUTE RULE (founder, 2026-08-12, after "Fable"→"table"): a real
+        // word is NEVER auto-corrected to another word. Not by frequency, not
+        // by context, not by a neighbouring key. Alternatives may sit in the
+        // bar as tappable suggestions — space never overrules a valid word.
+        // (This supersedes the earlier fat-finger exception that let
+        // "mire"→"more" auto-commit; "mire" now stays and "more" is offered.)
+        if literalIsKnownWord, case let .autocorrect(word) = decision {
+            return (.suggest(word), ranked)
+        }
+        return (decision, ranked)
     }
 
     /// Spatial cost of a candidate: the real Bayesian-touch score when taps and
