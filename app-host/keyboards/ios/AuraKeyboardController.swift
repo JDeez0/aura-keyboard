@@ -1707,19 +1707,19 @@ final class AuraKeyboardController: UIInputViewController {
         guard Self.useSystemHeightOffsetTrick, isActiveController else { return }
 
         guard let constraint = heightConstraint ?? contentDrivenViewHeightConstraint else {
-            log.debug("[height] offsetTrick: no height constraint to adjust")
+            log.notice("[height] offsetTrick: no height constraint to adjust")
             return
         }
         // Read the system's transient constraint BEFORE any install/
         // refresh of our own — `installOrRefreshHeightConstraint` strips
         // every height-attribute constraint on `view`, including this one.
         guard let systemOffset = readSystemHeightConstraintConstant() else {
-            log.debug("[height] offsetTrick: system constraint not found before install")
+            log.notice("[height] offsetTrick: system constraint not found before install")
             return
         }
         constraint.constant -= systemOffset
         offsetTrickPending = true
-        log.debug("[height] offsetTrick: preset to target minus system offset")
+        log.notice("[height] offsetTrick: preset to target minus system offset")
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -1735,7 +1735,7 @@ final class AuraKeyboardController: UIInputViewController {
            let constraint = heightConstraint ?? contentDrivenViewHeightConstraint {
             constraint.constant = lastRequestedHeight
             offsetTrickPending = false
-            log.debug("[height] offsetTrick: corrected to true target")
+            log.notice("[height] offsetTrick: corrected to true target")
         }
 
         // 2026-08-09 (KNOWN-12): `useUnconditionalReassertOnAppear` — see
@@ -1807,7 +1807,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// suggestion bar, with a build tag — so "did that press register" and
     /// "which build am I on" are answerable at a glance, no logs, no memory.
     var diagnosticPressCount = 0
-    static let diagnosticBuildTag = "B23"
+    static let diagnosticBuildTag = "B24"
 
     private func installTouchDeliveryProbe() {
         guard let window = view.window else { return }
