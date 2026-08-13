@@ -227,12 +227,16 @@ final class SuggestionBarView: UIView {
             return
         }
 
+        // Measured against the stock keyboard (two-shot comparison,
+        // 2026-08-13): iOS renders its suggestion text ~8 pt lower in the band
+        // than our centered layout did. Founder-tunable single number.
+        let textDropOffset: CGFloat = 8
         let slotWidth = bounds.width / CGFloat(Self.slotCount)
         for (index, button) in buttons.enumerated() {
             button.frame = CGRect(x: CGFloat(index) * slotWidth,
-                                  y: 0,
+                                  y: textDropOffset,
                                   width: slotWidth,
-                                  height: bounds.height)
+                                  height: bounds.height - textDropOffset)
         }
         let separatorHeight = bounds.height * 0.42
         for (index, separator) in separators.enumerated() {
