@@ -32,9 +32,15 @@ public enum SuggestionComposer {
                                      commitTarget: String?,
                                      ranked: [WordCorrectionDecider.RankedCandidate],
                                      completions: [String],
+                                     literalIsKnownWord: Bool = false,
                                      limit: Int = 3) -> [Suggestion] {
         guard !literal.isEmpty, limit > 0 else { return [] }
-        var result: [Suggestion] = [Suggestion(text: literal, kind: .literal)]
+        // A REAL word the user typed leads the bar as itself, plain — quotes
+        // are the "unknown word, tap to keep" affordance and would wrongly
+        // mark a valid word as suspect (founder rule, 2026-08-13). Similar
+        // words may follow; they never come first.
+        let literalKind: Suggestion.Kind = literalIsKnownWord ? .prediction : .literal
+        var result: [Suggestion] = [Suggestion(text: literal, kind: literalKind)]
         var used: Set<String> = [literal.lowercased()]
 
         func append(_ text: String, kind: Suggestion.Kind, isDefault: Bool = false) {

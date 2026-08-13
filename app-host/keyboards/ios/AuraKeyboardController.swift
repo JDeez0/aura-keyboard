@@ -1767,7 +1767,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// suggestion bar, with a build tag — so "did that press register" and
     /// "which build am I on" are answerable at a glance, no logs, no memory.
     var diagnosticPressCount = 0
-    static let diagnosticBuildTag = "B11"
+    static let diagnosticBuildTag = "B12"
 
     private func installTouchDeliveryProbe() {
         guard let window = view.window else { return }
@@ -2713,10 +2713,13 @@ final class AuraKeyboardController: UIInputViewController {
 
     // MARK: - Suggestions
 
+    /// Counter mode served its purpose (build identity + per-press delivery
+    /// verification); it froze the bar's real suggestions, which the founder
+    /// needs back. Flip on only for delivery test sessions.
+    static let diagnosticCounterMode = false
+
     private func updateSuggestions(precedingText: String) {
-        // Test mode: the bar is the press counter — keep it stable instead of
-        // repopulating with suggestions after every keystroke.
-        if SuggestionBarView.diagnosticTint, diagnosticPressCount > 0 { return }
+        if Self.diagnosticCounterMode, diagnosticPressCount > 0 { return }
 
         // Any new document state invalidates whatever background pass is in
         // flight, whether or not a new one is scheduled below.
@@ -2818,6 +2821,7 @@ final class AuraKeyboardController: UIInputViewController {
                                                        commitTarget: commitTarget,
                                                        ranked: ranked,
                                                        completions: completions,
+                                                       literalIsKnownWord: lexicon.rank(of: word.lowercased()) != nil,
                                                        limit: SuggestionBarView.slotCount)
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -3154,7 +3158,7 @@ final class AuraKeyboardController: UIInputViewController {
 extension AuraKeyboardController: KeyboardViewDelegate {
 
     func keyboardView(_ keyboard: KeyboardView, didTouchDown spec: KeySpec, at point: CGPoint) {
-        if SuggestionBarView.diagnosticTint {
+        if Self.diagnosticCounterMode {
             diagnosticPressCount += 1
             suggestionBar?.setSuggestions([
                 Suggestion(text: "\(Self.diagnosticBuildTag) · presses \(self.diagnosticPressCount)",
