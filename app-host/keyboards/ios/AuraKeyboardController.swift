@@ -1172,7 +1172,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// introduced and has since been fixed. Void result, not a negative
     /// one: this technique cannot be cleanly tested in this codebase
     /// without undoing a different, already-proven-necessary fix.
-    private static let useSystemHeightOffsetTrick = false
+    private static let useSystemHeightOffsetTrick = true
 
     /// 2026-08-09 (KNOWN-12): sixth experiment lever, prepared alongside the
     /// offset trick but NOT run at the same time — this file's established
@@ -1448,6 +1448,20 @@ final class AuraKeyboardController: UIInputViewController {
 
     private var contentDrivenViewHeightConstraint: NSLayoutConstraint?
 
+    /// The iOS 26 height-settle protocol ("offset trick", Apple Dev Forums
+    /// 799003, DTS-confirmed): the system pins the extension root view with a
+    /// hidden `UIView-Encapsulated-Layout-Height` constraint and only accepts
+    /// a height change AFTER first draw. Protocol: in `viewIsAppearing` read
+    /// the system constraint's constant and set our height to
+    /// `target − systemDefault` (the shim); in `viewDidAppear` set it to the
+    /// real target — the registered change makes the window settle to content,
+    /// the invariant every working keyboard satisfies. The reasoned delivery
+    /// mechanism: an unsettled window leaves the window-server-side hit-test
+    /// region misaligned with key geometry, culling boundary touches upstream
+    /// (docs/research/gboard-extension-internals.md).
+    private var offsetTrickPending = false
+
+
     /// 2026-08-11 (KNOWN-12, arm B): the chain's ONLY mutation path — every
     /// constant recomputed from content (`preferredHeight` /
     /// `sizeThatFits`-derived) and environment (safe-area *side* insets),
@@ -1471,26 +1485,17 @@ final class AuraKeyboardController: UIInputViewController {
         let width = superviewWidth > 0 ? superviewWidth : UIScreen.main.bounds.width
         let sideInset = max(view.safeAreaInsets.left, view.safeAreaInsets.right)
 
-        // ARM B+ (the Clip technique, applied in chain mode): the system keeps
-        // re-adding its own .required vertical constraints to `view` (the
-        // geometry probe shows the granted window at 444-606pt over ~266 of
-        // content even with our required height installed — B17 moved it
-        // 486→444 but iOS would not settle further). Demote every vertical
-        // constraint on `view` that is not ours so our height is the ONLY
-        // .required voice. Ours are identifiable by the "aura." prefix.
-        for constraint in view.constraintsAffectingLayout(for: .vertical)
-        where constraint.priority == .required
-            && (constraint.identifier?.hasPrefix("aura.") != true) {
-            constraint.priority = .defaultHigh
-        }
-
         var wroteAnyConstant = false
         let keyboardTarget = keyboardView.preferredHeight(forWidth: width)
         wroteAnyConstant = setChainConstant(contentDrivenKeyboardHeightConstraint, to: keyboardTarget) || wroteAnyConstant
         let barTarget = suggestionBar.preferredHeight()
         wroteAnyConstant = setChainConstant(contentDrivenBarHeightConstraint, to: barTarget) || wroteAnyConstant
-        wroteAnyConstant = setChainConstant(contentDrivenViewHeightConstraint,
-                                            to: barTarget + keyboardTarget) || wroteAnyConstant
+        // While the iOS 26 offset trick holds its pre-first-draw shim, the
+        // per-pass refresh must not clobber it (see `offsetTrickPending`).
+        if !offsetTrickPending {
+            wroteAnyConstant = setChainConstant(contentDrivenViewHeightConstraint,
+                                                to: barTarget + keyboardTarget) || wroteAnyConstant
+        }
         wroteAnyConstant = setChainConstant(contentDrivenBarLeadingConstraint, to: sideInset) || wroteAnyConstant
         wroteAnyConstant = setChainConstant(contentDrivenBarTrailingConstraint, to: -sideInset) || wroteAnyConstant
 
@@ -1701,7 +1706,7 @@ final class AuraKeyboardController: UIInputViewController {
         log.debug("[height] lifecycle: viewIsAppearing")
         guard Self.useSystemHeightOffsetTrick, isActiveController else { return }
 
-        guard let constraint = heightConstraint else {
+        guard let constraint = heightConstraint ?? contentDrivenViewHeightConstraint else {
             log.debug("[height] offsetTrick: no height constraint to adjust")
             return
         }
@@ -1713,6 +1718,7 @@ final class AuraKeyboardController: UIInputViewController {
             return
         }
         constraint.constant -= systemOffset
+        offsetTrickPending = true
         log.debug("[height] offsetTrick: preset to target minus system offset")
     }
 
@@ -1725,8 +1731,10 @@ final class AuraKeyboardController: UIInputViewController {
         // true target here, once the presentation transition has completed
         // and the pre-compensation from `viewIsAppearing` has done whatever
         // it was going to do to the first-drawn frame.
-        if Self.useSystemHeightOffsetTrick, isActiveController, let constraint = heightConstraint {
+        if Self.useSystemHeightOffsetTrick, isActiveController,
+           let constraint = heightConstraint ?? contentDrivenViewHeightConstraint {
             constraint.constant = lastRequestedHeight
+            offsetTrickPending = false
             log.debug("[height] offsetTrick: corrected to true target")
         }
 
@@ -1799,7 +1807,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// suggestion bar, with a build tag — so "did that press register" and
     /// "which build am I on" are answerable at a glance, no logs, no memory.
     var diagnosticPressCount = 0
-    static let diagnosticBuildTag = "B21"
+    static let diagnosticBuildTag = "B22"
 
     private func installTouchDeliveryProbe() {
         guard let window = view.window else { return }
