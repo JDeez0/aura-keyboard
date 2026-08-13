@@ -1762,6 +1762,13 @@ final class AuraKeyboardController: UIInputViewController {
     private var touchProbe: TouchProbeRecognizer?
     private static let diagLog = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
 
+    /// TEMPORARY DIAGNOSTIC (founder-visible test mode): every press the
+    /// keyboard actually receives increments a counter shown live in the
+    /// suggestion bar, with a build tag — so "did that press register" and
+    /// "which build am I on" are answerable at a glance, no logs, no memory.
+    var diagnosticPressCount = 0
+    static let diagnosticBuildTag = "B9"
+
     private func installTouchDeliveryProbe() {
         guard let window = view.window else { return }
         if let probe = touchProbe, probe.view !== window {
@@ -3145,13 +3152,6 @@ final class AuraKeyboardController: UIInputViewController {
 // MARK: - KeyboardViewDelegate
 
 extension AuraKeyboardController: KeyboardViewDelegate {
-
-    /// TEMPORARY DIAGNOSTIC (founder-visible test mode): every press the
-    /// keyboard actually receives increments a counter shown live in the
-    /// suggestion bar, with a build tag — so "did that press register" and
-    /// "which build am I on" are answerable at a glance, no logs, no memory.
-    private var diagnosticPressCount = 0
-    private static let diagnosticBuildTag = "B9"
 
     func keyboardView(_ keyboard: KeyboardView, didTouchDown spec: KeySpec, at point: CGPoint) {
         if SuggestionBarView.diagnosticTint {
