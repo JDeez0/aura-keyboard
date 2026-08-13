@@ -58,13 +58,14 @@ public enum WordCorrectionDecider {
         /// suggestion without replacing the literal.
         public var suggestMargin: Double
 
-        // lmWeight 2.5 + realWordGuardWeight 6.0 chosen on the eval harness
-        // (AutocorrectEvalHarnessTests): 77% of hard misspellings fixed in context
-        // (up from ~13% at lmWeight 1.0) with ZERO valid-word breakage. The LM
-        // weight brings dictionary/frequency knowledge to bear on knowledge errors
-        // ("recieve"→"receive"); the raised guard keeps that from flipping valid
-        // words ("weird" stays). See docs/research/autocorrect-sota-2026.md §4.
-        public init(lmWeight: Double = 2.5,
+        // lmWeight 3.0 + realWordGuardWeight 6.0 + zero-calibrated spatial +
+        // initialCharMismatchPenalty 12, chosen on the eval harness
+        // (AutocorrectEvalHarnessTests): best in-context fixed rate with the
+        // fewest wrong corrections. Raising λ became risk-free once the
+        // absolute never-flip-valid-words rule (TapAwareCorrector clamp) made
+        // valid-word breakage structurally impossible.
+        // See docs/research/autocorrect-sota-2026.md §4.
+        public init(lmWeight: Double = 3.0,
                     autocorrectMargin: Double = 4.0,
                     suggestMargin: Double = 1.0) {
             self.lmWeight = lmWeight

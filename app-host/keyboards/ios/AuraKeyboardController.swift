@@ -2611,8 +2611,9 @@ final class AuraKeyboardController: UIInputViewController {
     /// pipe, rapid touches could be dropped upstream. If fast-typing delivery
     /// hits ~100% in this mode, the residual ~12% loss is OUR load and the work
     /// moves off the critical window; if not, the loss is conclusively
-    /// external. Revert to false after ONE device test.
-    static let diagnosticQuietMode = true
+    /// external. Test result 2026-08-12: quiet mode delivered 125/~176 — the
+    /// same loss with the process near-idle. Our load is NOT the cause.
+    static let diagnosticQuietMode = false
 
     private func scheduleDocumentSync() {
         guard !Self.diagnosticQuietMode else { return }

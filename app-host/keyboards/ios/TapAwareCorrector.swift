@@ -179,20 +179,35 @@ public enum TapAwareCorrector {
         return (decision, ranked)
     }
 
+    /// Extra cost for a candidate whose FIRST letter differs from what was
+    /// typed. Word-initial characters are typed deliberately and almost never
+    /// in error (spelling-correction literature; production noisy-channel
+    /// models weight initial edits far above interior ones) — without this,
+    /// "awsome" lost its typed "aw" to the far-more-frequent "some" instead of
+    /// gaining an "e" for "awesome" (founder report 2026-08-12). Tunable on the
+    /// eval harness.
+    static var initialCharMismatchPenalty: Double = 12.0
+
     /// Spatial cost of a candidate: the real Bayesian-touch score when taps and
     /// geometry are present, otherwise an edit-distance proxy against the literal
-    /// (the literal scores 0 — it is what was typed).
+    /// (the literal scores 0 — it is what was typed). Both paths add the
+    /// word-initial mismatch penalty.
     private static func spatialCost(of candidate: String,
                                     literal: String,
                                     taps: [TouchDecoder.Point]?,
                                     keyboard: SpatialWordScorer.Keyboard?,
                                     penalties: SpatialWordScorer.Penalties = .default) -> Double {
+        var initialPenalty = 0.0
+        if let c = candidate.lowercased().first, let l = literal.lowercased().first, c != l {
+            initialPenalty = initialCharMismatchPenalty
+        }
         if let taps, let keyboard, !taps.isEmpty {
-            return SpatialWordScorer.spatialCost(of: candidate, taps: taps, keyboard: keyboard, penalties: penalties)
+            return SpatialWordScorer.spatialCost(of: candidate, taps: taps, keyboard: keyboard,
+                                                 penalties: penalties) + initialPenalty
         }
         let distance = EditDistance.damerauLevenshtein(Array(literal.lowercased()),
                                                        Array(candidate.lowercased()),
                                                        cutoff: literal.count + candidate.count)
-        return Double(distance) * proxyCostPerEdit
+        return Double(distance) * proxyCostPerEdit + initialPenalty
     }
 }

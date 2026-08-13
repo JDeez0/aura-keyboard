@@ -85,6 +85,7 @@ final class AutocorrectEvalHarnessTests: XCTestCase {
     /// the canonical hard misspellings (transposition, doubled letters, vowel
     /// swaps, phonetic). These are spelling errors, NOT fat-finger errors.
     private let misspellings: [(typed: String, intended: String)] = [
+        ("awsome", "awesome"),
         ("wirb", "with"), ("wnet", "went"), ("existance", "existence"),
         ("accomodate", "accommodate"), ("recieve", "receive"), ("seperate", "separate"),
         ("definately", "definitely"), ("occured", "occurred"), ("tommorow", "tomorrow"),
@@ -184,6 +185,21 @@ final class AutocorrectEvalHarnessTests: XCTestCase {
         return report
     }
 
+    /// Sweep the word-initial mismatch penalty: it must fix the "awsome"→"some"
+    /// class (a short common word stealing a typo whose typed prefix pointed
+    /// elsewhere) without costing fixes elsewhere or breaking valid words.
+    func testSweepInitialCharMismatchPenalty() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["AURA_EVAL"] == "1",
+                          "heavy eval harness; run with AURA_EVAL=1")
+        let original = TapAwareCorrector.initialCharMismatchPenalty
+        defer { TapAwareCorrector.initialCharMismatchPenalty = original }
+        for penalty in [0.0, 6.0, 9.0, 12.0, 15.0, 20.0] {
+            TapAwareCorrector.initialCharMismatchPenalty = penalty
+            let report = try evaluate(parameters: .default)
+            emit("initialPenalty=\(penalty)  fixed=\(report.correctedRight)/\(report.total) wrong=\(report.correctedWrong) missed=\(report.notCorrected) BROKEN=\(report.broken.count) \(report.wrongExamples.prefix(4).joined(separator: ", "))")
+        }
+    }
+
     /// HARD GATE for the wider-net space-commit policy at shipped parameters:
     /// suggest-band commits must not break a single validly-typed word.
     func testWiderNetCommitPolicy_zeroValidWordBreakage() throws {
@@ -211,6 +227,7 @@ final class AutocorrectEvalHarnessTests: XCTestCase {
     /// bigram context is exercised (as it is on-device). Tests whether context
     /// resolves the "wrong" corrections a context-free decode makes.
     private let misspellingsInContext: [(prev: String, typed: String, intended: String)] = [
+        ("so", "awsome", "awesome"),
         ("go", "wirb", "with"), ("i", "wnet", "went"), ("its", "existance", "existence"),
         ("can", "accomodate", "accommodate"), ("please", "recieve", "receive"),
         ("keep", "seperate", "separate"), ("its", "definately", "definitely"),

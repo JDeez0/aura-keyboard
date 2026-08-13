@@ -525,6 +525,18 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard Self.useUnifiedTouchDispatch else { return super.touchesMoved(touches, with: event) }
         for touch in touches {
+            if SuggestionBarView.diagnosticTint {
+                // Merged-track detector: a finger cannot travel more than a
+                // key or two between consecutive samples. A large jump inside
+                // ONE touch means the digitizer merged a second press into
+                // this track — a lost letter that never got a touch-down.
+                let previous = touch.previousLocation(in: self)
+                let current = touch.location(in: self)
+                let dx = current.x - previous.x, dy = current.y - previous.y
+                if dx * dx + dy * dy > 44 * 44 {
+                    Self.touchDiagLog.notice("[touch] large jump within one touch — merged track suspect")
+                }
+            }
             touchAssignments[touch]?.containerPressMoved(touch)
         }
     }

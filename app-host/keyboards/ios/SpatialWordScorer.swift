@@ -113,8 +113,23 @@ public enum SpatialWordScorer {
         if n == 0 { return Double(m) * penalties.deletion }
         if m == 0 { return Double(n) * penalties.insertion }
 
-        // Precompute each letter's key frame (or nil → missingKey on match).
+        // Precompute each letter's key frame (or nil → missingKey on match),
+        // and each frame's BASELINE cost — what `TouchDecoder.distance` returns
+        // for a tap dead-center on that key. The raw distance carries a
+        // per-tap normalization constant, so without subtracting it every
+        // matched tap taxes the candidate just for existing: a longer word
+        // with six perfect matches scored WORSE than a shorter word that
+        // ignored two of the user's taps ("awsome"→"some" beat "awesome";
+        // same mechanism behind thier→the, occured→occur, liason→lion). With
+        // the baseline removed, a perfect tap costs 0 and the cost measures
+        // deviation — length stops being a penalty.
         let frames: [LayoutRect?] = letters.map { keyboard.frame(for: $0) }
+        let baselines: [Double] = frames.map { frame in
+            guard let frame else { return 0 }
+            return TouchDecoder.distance(from: (x: frame.x + frame.width / 2,
+                                                y: frame.y + frame.height / 2),
+                                         to: frame, constants: constants)
+        }
 
         // Needleman-Wunsch alignment of taps (rows) to letters (columns).
         // dp[i][j] = min cost to align the first i taps with the first j letters.
@@ -130,10 +145,11 @@ public enum SpatialWordScorer {
                 let matchCost: Double
                 if let frame = frames[j - 1] {
                     // Cap the per-tap mismatch so a few far taps (a spelling error's
-                    // transposition) can't veto an otherwise-better word. See
-                    // Penalties.substitutionCap.
-                    matchCost = Swift.min(TouchDecoder.distance(from: tap, to: frame, constants: constants),
-                                          penalties.substitutionCap)
+                    // transposition) can't veto an otherwise-better word, and
+                    // subtract the key's baseline so a dead-center tap costs 0
+                    // (see `baselines`).
+                    let raw = TouchDecoder.distance(from: tap, to: frame, constants: constants)
+                    matchCost = Swift.max(0, Swift.min(raw, penalties.substitutionCap) - baselines[j - 1])
                 } else {
                     matchCost = penalties.missingKey
                 }
