@@ -1815,7 +1815,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// suggestion bar, with a build tag — so "did that press register" and
     /// "which build am I on" are answerable at a glance, no logs, no memory.
     var diagnosticPressCount = 0
-    static let diagnosticBuildTag = "B25"
+    static let diagnosticBuildTag = "B26"
 
     private func installTouchDeliveryProbe() {
         guard let window = view.window else { return }

@@ -256,9 +256,12 @@ final class SuggestionBarView: UIView {
     /// user's muscle memory expects the system keyboard's to be. Zero when
     /// collapsed (see `isCollapsed`).
     func preferredHeight() -> CGFloat {
-        guard !isCollapsed else { return 12.2 }
-        let lineHeight = font(bold: false).lineHeight
-        return min(max(lineHeight + 4, 21.7), 68)
+        // HARD values (founder's max()-bug catch, 2026-08-13: lineHeight+4 ≈
+        // 24.3 silently overrode the measured 21.7). The band height is the
+        // measurement; text centers within it and never dictates it.
+        // Collapsed = 0: best fit under the window-ratchet drift (the
+        // remaining variance tracks the unsettled window, the FB item).
+        return isCollapsed ? 0 : 21.7
     }
 
     // MARK: Touch passthrough
