@@ -245,7 +245,7 @@ final class SuggestionBarView: UIView {
     func preferredHeight() -> CGFloat {
         guard !isCollapsed else { return 0 }
         let lineHeight = font(bold: false).lineHeight
-        return min(max(lineHeight + 12, 55.8), 68)
+        return min(max(lineHeight + 12, 45), 68)
     }
 
     // MARK: Touch passthrough

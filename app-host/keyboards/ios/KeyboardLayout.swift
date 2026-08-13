@@ -596,7 +596,7 @@ public struct KeyboardMetrics: Equatable, Sendable {
         let topInset: Double
         let bottomInset: Double
         if resolvedIdiom == .phone && !resolvedLandscape {
-            topInset = 0
+            topInset = 10.8 * scale
             bottomInset = 3.7 * scale
         } else {
             topInset = baseRowSpacing * 0.5 * scale
