@@ -292,8 +292,8 @@ targets:
         # gates iOS 26 hosting behaviors on SDK linkage, and this key is the
         # documented compatibility opt-out — if legacy-path keyboards get raw
         # touch forwarding, this one line is the fix. Single-variable test.
-        UIDesignRequiresCompatibility: true
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).AuraKeyboardController
+        UIDesignRequiresCompatibility: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura.keyboard
