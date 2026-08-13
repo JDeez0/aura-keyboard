@@ -1547,9 +1547,18 @@ final class AuraKeyboardController: UIInputViewController {
         demoteThenInstallHeightConstraintIfNeeded()
     }
 
+    /// Fast-tap delivery fix, part three: formally ask the system to defer its
+    /// bottom-edge gestures over the keyboard so the gesture gate has less
+    /// claim on key-area touches (community keyboard-extension recipe — see
+    /// `neutralizeForeignRecognizerDelays`). The home indicator stays usable:
+    /// deferral means the first swipe shows the indicator, a second activates.
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .bottom }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         log.debug("[height] lifecycle: viewWillAppear")
+        setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+        neutralizeForeignRecognizerDelays()
         logSuperviewTiming(at: "viewWillAppear")
         logHostedWindowClassName()
         logHostedWindowIdentityAcrossAppearances()
@@ -1715,8 +1724,32 @@ final class AuraKeyboardController: UIInputViewController {
         requestLexiconFromSystem()
         feedback?.prepare()
         startSampling()
+        neutralizeForeignRecognizerDelays()
         if SuggestionBarView.diagnosticTint {
             installTouchDeliveryProbe()
+        }
+    }
+
+    /// Part two of the fast-tap delivery fix (part one: `KeyboardView.
+    /// gestureRecognizerShouldBegin` veto). The system's host window carries
+    /// recognizers with `delaysTouchesBegan = true` — the withholding that
+    /// swallowed fast taps outright (docs/research/touch-delivery-loss.md; the
+    /// community keyboard-extension recipe, Apple forums 128501/654645, ships
+    /// exactly this). Turning the delay/cancel flags off on FOREIGN recognizers
+    /// means touches deliver to the keys immediately instead of after the
+    /// gate's deliberation — removing both the loss path and the latency it
+    /// added. Public properties, re-applied each appearance in case the system
+    /// rebuilds its wrapper. Our own passive probe is left untouched.
+    private func neutralizeForeignRecognizerDelays() {
+        var node: UIView? = view
+        while let current = node {
+            for recognizer in current.gestureRecognizers ?? []
+            where !(recognizer is TouchProbeRecognizer) {
+                if recognizer.delaysTouchesBegan { recognizer.delaysTouchesBegan = false }
+                if recognizer.delaysTouchesEnded { recognizer.delaysTouchesEnded = false }
+                if recognizer.cancelsTouchesInView { recognizer.cancelsTouchesInView = false }
+            }
+            node = current.superview
         }
     }
 
