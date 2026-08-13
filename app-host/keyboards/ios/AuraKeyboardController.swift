@@ -1715,6 +1715,42 @@ final class AuraKeyboardController: UIInputViewController {
         requestLexiconFromSystem()
         feedback?.prepare()
         startSampling()
+        if SuggestionBarView.diagnosticTint {
+            installTouchDeliveryProbe()
+        }
+    }
+
+    /// TEMPORARY DIAGNOSTIC (delivery-loss investigation): window-level touch
+    /// counter + inventory of every gesture recognizer the SYSTEM has installed
+    /// above our view (the iOS 26 glass wrapper adds system-owned superviews —
+    /// if one of them carries a recognizer that delays or steals touches, this
+    /// names it). Class names are UIKit internals, not user data.
+    private var touchProbe: TouchProbeRecognizer?
+    private static let diagLog = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
+
+    private func installTouchDeliveryProbe() {
+        guard let window = view.window else { return }
+        if let probe = touchProbe, probe.view !== window {
+            probe.view?.removeGestureRecognizer(probe)
+            touchProbe = nil
+        }
+        if touchProbe == nil {
+            let probe = TouchProbeRecognizer()
+            probe.cancelsTouchesInView = false
+            probe.delaysTouchesBegan = false
+            probe.delaysTouchesEnded = false
+            window.addGestureRecognizer(probe)
+            touchProbe = probe
+            Self.diagLog.notice("[touch] window probe installed")
+        }
+
+        var node: UIView? = keyboardView
+        while let current = node {
+            for recognizer in current.gestureRecognizers ?? [] where recognizer !== touchProbe {
+                Self.diagLog.notice("[touch] recognizer \(String(describing: type(of: recognizer)), privacy: .public) on \(String(describing: type(of: current)), privacy: .public) delaysBegan=\(recognizer.delaysTouchesBegan, privacy: .public) cancels=\(recognizer.cancelsTouchesInView, privacy: .public) enabled=\(recognizer.isEnabled, privacy: .public)")
+            }
+            node = current.superview
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {

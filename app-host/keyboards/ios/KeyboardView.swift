@@ -51,6 +51,25 @@ final class AuraInputView: UIInputView, UIInputViewAudioFeedback {
     var enableInputClicksWhenVisible: Bool { true }
 }
 
+/// TEMPORARY DIAGNOSTIC (delivery-loss investigation, 2026-08-12): a passive
+/// window-level touch counter. Device evidence shows only ~40% of physical
+/// presses reach the keyboard's view at speed, with zero losses inside our
+/// handling — so the split that matters is "did the WINDOW ever see the touch".
+/// This recognizer never leaves `.possible`, never cancels or delays anything
+/// (all delay/cancel flags off at install); it only counts `.began` touches.
+/// Window count ≈ presses while view count is short → something between the
+/// window and our view (a system recognizer on the iOS 26 glass wrapper) is
+/// stealing them. Window count ALSO short → the loss is upstream of the
+/// process entirely. Remove with `SuggestionBarView.diagnosticTint`.
+final class TouchProbeRecognizer: UIGestureRecognizer {
+    private static let probeLog = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        for _ in touches {
+            Self.probeLog.notice("[touch] window saw touch begin")
+        }
+    }
+}
+
 final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     /// Matches `lime-ime/limeime`'s real, shipped pattern exactly (its own
     /// `KeyboardView`, also a plain `UIView` subview, adopts this the same
@@ -446,6 +465,14 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard Self.useUnifiedTouchDispatch else { return super.touchesBegan(touches, with: event) }
+        if SuggestionBarView.diagnosticTint, let event {
+            // A began-phase touch in the event that is NOT in our delivered set
+            // went to some other view — the delivery-split detector.
+            let beganElsewhere = (event.allTouches ?? []).filter { $0.phase == .began }.count - touches.count
+            if beganElsewhere > 0 {
+                Self.touchDiagLog.notice("[touch] began delivered elsewhere")
+            }
+        }
         for touch in touches {
             guard let key = arbitratedKey(at: touch.location(in: self)) else {
                 if SuggestionBarView.diagnosticTint {
