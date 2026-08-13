@@ -2603,7 +2603,19 @@ final class AuraKeyboardController: UIInputViewController {
     /// sync off the tail of the `insertText` call stack, so the touch event
     /// finishes — and the key highlight commits — before the buffer/suggestion
     /// work runs.
+    /// TEMPORARY DIAGNOSTIC (delivery backpressure test): true = the keyboard
+    /// does NOTHING per keystroke except insert the character and fire feedback
+    /// — no document sync, no suggestion bar, no classifier sampling. Apple's
+    /// keyboard runs in-process with the host; ours crosses a process boundary,
+    /// and if our per-keystroke work back-pressures the hosted-window event
+    /// pipe, rapid touches could be dropped upstream. If fast-typing delivery
+    /// hits ~100% in this mode, the residual ~12% loss is OUR load and the work
+    /// moves off the critical window; if not, the loss is conclusively
+    /// external. Revert to false after ONE device test.
+    static let diagnosticQuietMode = true
+
     private func scheduleDocumentSync() {
+        guard !Self.diagnosticQuietMode else { return }
         guard !documentSyncScheduled else { return }
         documentSyncScheduled = true
         DispatchQueue.main.async { [weak self] in
@@ -2818,6 +2830,7 @@ final class AuraKeyboardController: UIInputViewController {
 
     private func startSampling() {
         stopSampling()
+        guard !Self.diagnosticQuietMode else { return }
         guard capabilities.performsContentAnalysis else { return }
         // Block form + [weak self]: the run loop retains the timer, the timer
         // retains the block, the block holds self weakly. No cycle. The
