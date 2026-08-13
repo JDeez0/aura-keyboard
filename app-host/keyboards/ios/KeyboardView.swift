@@ -463,6 +463,36 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     /// healthy fast-typing session streams almost nothing.
     private static let touchDiagLog = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
 
+    /// 2026-08-12 (delivery-loss root cause): the system window hosting the
+    /// extension (`_UIHostedWindow`, iOS 26) carries a gesture gate with
+    /// `delaysTouchesBegan = true` and a window-level tap recognizer with
+    /// `cancelsTouchesInView = true` (recognizer census, touch-diag stream).
+    /// The kill chain: the gate BUFFERS touch-downs while the recognizers
+    /// deliberate; if one recognizes during the delay, the buffered touches
+    /// are discarded WITHOUT DELIVERY — no `touchesCancelled`, no trace. A
+    /// fast typing tap lives entirely inside the delay window and vanishes
+    /// (measured: only ~73 of ~176 presses reached `touchesBegan` at speed);
+    /// slow presses outlive the window and always arrive.
+    ///
+    /// Countermeasure, same public API `UIScrollView` uses to suppress
+    /// ancestor gestures: the hit-tested view vetoes a foreign recognizer's
+    /// transition out of `.possible`. A recognizer that can never begin can
+    /// never consume the held touches, so they are always released to us.
+    /// Touches that start OUTSIDE our subtree (the home-indicator strip below
+    /// the keyboard) never consult this view, so system navigation keeps
+    /// working.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard Self.useUnifiedTouchDispatch else {
+            return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        }
+        // Our own passive probe stays permitted (it never recognizes anyway).
+        if gestureRecognizer is TouchProbeRecognizer { return true }
+        if SuggestionBarView.diagnosticTint {
+            Self.touchDiagLog.notice("[touch] foreign recognizer vetoed")
+        }
+        return false
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard Self.useUnifiedTouchDispatch else { return super.touchesBegan(touches, with: event) }
         if SuggestionBarView.diagnosticTint, let event {
