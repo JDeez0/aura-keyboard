@@ -912,7 +912,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// outside `view` entirely (the expected, still-acceptable outcome if the
     /// window itself is still oversized: a gap belonging to the host's own
     /// `_UISizeTrackingView`, not to anything in this view hierarchy).
-    private static let useRootViewPositionFix = true
+    private static let useRootViewPositionFix = false
 
     /// 2026-08-09 (KNOWN-12): seventh experiment lever, and the first
     /// genuinely *structural* one — every prior lever changed how Aura
@@ -1767,7 +1767,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// suggestion bar, with a build tag — so "did that press register" and
     /// "which build am I on" are answerable at a glance, no logs, no memory.
     var diagnosticPressCount = 0
-    static let diagnosticBuildTag = "B14"
+    static let diagnosticBuildTag = "B15"
 
     private func installTouchDeliveryProbe() {
         guard let window = view.window else { return }
