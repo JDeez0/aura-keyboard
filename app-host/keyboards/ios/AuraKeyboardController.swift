@@ -1784,6 +1784,17 @@ final class AuraKeyboardController: UIInputViewController {
             }
             node = current.superview
         }
+
+        // GEOMETRY PROBE (dead-edge hypothesis + chrome-C H1 detection): if the
+        // iOS 26 glass wrapper insets our hosted window relative to the visual
+        // keyboard, taps near the edges land in HOST territory and are consumed
+        // before ever reaching this process — speed-independent edge misses.
+        // Pure geometry, no user data.
+        let screen = UIScreen.main.bounds
+        let winFrame = window.frame
+        let keyboardFrame = keyboardView.convert(keyboardView.bounds, to: nil)
+        let safeArea = self.view.safeAreaInsets
+        Self.diagLog.notice("[touch] geometry screen=\(String(describing: screen), privacy: .public) window=\(String(describing: winFrame), privacy: .public) grid-in-window=\(String(describing: keyboardFrame), privacy: .public) safeArea=\(String(describing: safeArea), privacy: .public)")
     }
 
     override func viewWillDisappear(_ animated: Bool) {
