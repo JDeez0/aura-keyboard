@@ -1768,6 +1768,14 @@ final class AuraKeyboardController: UIInputViewController {
         if SuggestionBarView.diagnosticTint {
             installTouchDeliveryProbe()
             _ = SendEventTap.install
+            _ = SendEventTap.installApp
+        }
+        // The forced-claim window hook is a FIX candidate, not a probe: when
+        // the hosting window's own hitTest returns nil over our keyboard, the
+        // touch is claimed for the keys — "there is no in-between".
+        if let window = view.window {
+            WindowHitTestTap.keyboardView = keyboardView
+            WindowHitTestTap.install(on: window)
         }
     }
 
@@ -1807,7 +1815,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// suggestion bar, with a build tag — so "did that press register" and
     /// "which build am I on" are answerable at a glance, no logs, no memory.
     var diagnosticPressCount = 0
-    static let diagnosticBuildTag = "B24"
+    static let diagnosticBuildTag = "B25"
 
     private func installTouchDeliveryProbe() {
         guard let window = view.window else { return }

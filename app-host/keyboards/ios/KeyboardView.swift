@@ -67,6 +67,77 @@ final class AuraInputView: UIInputView, UIInputViewAudioFeedback {
 /// Sentry's iOS SDK). A press that fails to appear even here is PROVEN to
 /// never enter the process. Constant strings only. Installed once, gated on
 /// `SuggestionBarView.diagnosticTint`.
+/// The deepest in-process lever (2026-08-13 ultrathink audit): the hosting
+/// window SUBCLASS's own `hitTest` runs before our view's — if it returns nil
+/// for inter-key points (host-side stock-frame logic), the touch dies
+/// in-process, upstream of every probe we had (whose base-class hooks a
+/// subclass override silently bypasses — the hole in the earlier
+/// "never enters the process" proof). This hooks hitTest on the keyboard
+/// window's ACTUAL class: when the original returns nil for a point inside
+/// our keyboard's bounds, the touch is FORCE-CLAIMED for the keyboard view —
+/// the founder's "there is no in-between" implemented at the lowest reachable
+/// level. Public API via runtime exchange (Sentry-precedented technique).
+enum WindowHitTestTap {
+    static weak var keyboardView: KeyboardView?
+    private static var hookedClasses: Set<ObjectIdentifier> = []
+    private static let log = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
+
+    /// Hook `windowClass`'s hitTest (once per distinct implementing class).
+    static func install(on window: UIWindow) {
+        let cls: AnyClass = type(of: window)
+        guard !hookedClasses.contains(ObjectIdentifier(cls)) else { return }
+        hookedClasses.insert(ObjectIdentifier(cls))
+        let selector = #selector(UIView.hitTest(_:with:))
+        guard let original = class_getInstanceMethod(cls, selector),
+              let shim = class_getInstanceMethod(UIWindow.self,
+                                                 #selector(UIWindow.aura_windowHitTest(_:with:)))
+        else { return }
+        // Add the shim under a unique selector to THIS class, then exchange —
+        // so subclass overrides are hooked at their own level.
+        let shimSelector = Selector("aura_hooked_hitTest_\(NSStringFromClass(cls))")
+        if class_addMethod(cls, shimSelector,
+                           method_getImplementation(shim),
+                           method_getTypeEncoding(shim)) ,
+           let added = class_getInstanceMethod(cls, shimSelector) {
+            method_exchangeImplementations(original, added)
+            log.notice("[touch] window hitTest hook installed")
+        }
+    }
+
+    static func handleNil(for window: UIWindow, point: CGPoint, event: UIEvent?) -> UIView? {
+        guard let kb = keyboardView, kb.window === window else { return nil }
+        let converted = window.convert(point, to: kb)
+        guard kb.point(inside: converted, with: event) else { return nil }
+        log.notice("[touch] window hitTest was nil over keyboard — forced claim")
+        return kb
+    }
+}
+
+extension UIWindow {
+    @objc func aura_windowHitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // Exchanged: calling the hooked selector's IMP chain invokes the
+        // ORIGINAL hitTest. We cannot name the unique selector statically, so
+        // this method body IS the shim: the exchange placed the original IMP
+        // under our unique selector — recover it dynamically.
+        let cls: AnyClass = type(of: self)
+        let shimSelector = Selector("aura_hooked_hitTest_\(NSStringFromClass(cls))")
+        var result: UIView?
+        if responds(to: shimSelector) {
+            typealias HitTestFn = @convention(c) (AnyObject, Selector, CGPoint, UIEvent?) -> UIView?
+            if let method = class_getInstanceMethod(cls, shimSelector) {
+                let fn = unsafeBitCast(method_getImplementation(method), to: HitTestFn.self)
+                result = fn(self, shimSelector, point, event)
+            }
+        }
+        if result == nil {
+            if let claimed = WindowHitTestTap.handleNil(for: self, point: point, event: event) {
+                return claimed
+            }
+        }
+        return result
+    }
+}
+
 enum SendEventTap {
     private static let log = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
     static let install: Void = {
@@ -82,6 +153,31 @@ enum SendEventTap {
               let touches = event.allTouches,
               touches.contains(where: { $0.phase == .began }) else { return }
         log.notice("[touch] sendEvent saw touch begin")
+    }
+
+    /// The TRUE earliest in-process point: UIApplication's event funnel, ahead
+    /// of all window routing (closes the base-class-hook blind spot found in
+    /// the 2026-08-13 audit).
+    static let installApp: Void = {
+        guard let original = class_getInstanceMethod(UIApplication.self,
+                                                     #selector(UIApplication.sendEvent(_:))),
+              let hooked = class_getInstanceMethod(UIApplication.self,
+                                                   #selector(UIApplication.aura_appSendEvent(_:)))
+        else { return }
+        method_exchangeImplementations(original, hooked)
+    }()
+    static func noteApp(_ event: UIEvent) {
+        guard event.type == .touches,
+              let touches = event.allTouches,
+              touches.contains(where: { $0.phase == .began }) else { return }
+        log.notice("[touch] app sendEvent saw touch begin")
+    }
+}
+
+extension UIApplication {
+    @objc func aura_appSendEvent(_ event: UIEvent) {
+        SendEventTap.noteApp(event)
+        aura_appSendEvent(event)  // swizzled: original
     }
 }
 
