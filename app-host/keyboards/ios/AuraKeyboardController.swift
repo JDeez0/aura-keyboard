@@ -2707,6 +2707,10 @@ final class AuraKeyboardController: UIInputViewController {
     // MARK: - Suggestions
 
     private func updateSuggestions(precedingText: String) {
+        // Test mode: the bar is the press counter — keep it stable instead of
+        // repopulating with suggestions after every keystroke.
+        if SuggestionBarView.diagnosticTint, diagnosticPressCount > 0 { return }
+
         // Any new document state invalidates whatever background pass is in
         // flight, whether or not a new one is scheduled below.
         suggestionGeneration &+= 1
@@ -3142,7 +3146,21 @@ final class AuraKeyboardController: UIInputViewController {
 
 extension AuraKeyboardController: KeyboardViewDelegate {
 
+    /// TEMPORARY DIAGNOSTIC (founder-visible test mode): every press the
+    /// keyboard actually receives increments a counter shown live in the
+    /// suggestion bar, with a build tag — so "did that press register" and
+    /// "which build am I on" are answerable at a glance, no logs, no memory.
+    private var diagnosticPressCount = 0
+    private static let diagnosticBuildTag = "B9"
+
     func keyboardView(_ keyboard: KeyboardView, didTouchDown spec: KeySpec, at point: CGPoint) {
+        if SuggestionBarView.diagnosticTint {
+            diagnosticPressCount += 1
+            suggestionBar?.setSuggestions([
+                Suggestion(text: "\(Self.diagnosticBuildTag) · presses \(self.diagnosticPressCount)",
+                           kind: .prediction)
+            ])
+        }
         switch spec.action {
         case .insert:
             feedback?.characterKey()

@@ -420,7 +420,7 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         // landing on our caps), the system's own layout model is consuming
         // them; if they move with our gaps, the consumer tracks our layout.
         // 0 disables. Remove with diagnosticTint.
-        let gridShiftY: Double = SuggestionBarView.diagnosticTint ? 5 : 0
+        let gridShiftY: Double = 0   // shift experiment concluded (ambiguous)
         var shifted = frames
         if gridShiftY != 0 {
             shifted = frames.map { row in

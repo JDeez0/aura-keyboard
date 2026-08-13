@@ -286,6 +286,13 @@ targets:
             # app-host/keyboards/ios/README.md step 6, app-host/ios/README.md §7.4.
             RequestsOpenAccess: true
           NSExtensionPointIdentifier: com.apple.keyboard-service
+        # 2026-08-13 delivery experiment: Gboard (last built 2022, old SDK) has
+        # ZERO gap dead spots on the founder's iOS 26 device while Aura (iOS 26
+        # SDK) loses gutter touches to the system keyboard-hosting layer. Apple
+        # gates iOS 26 hosting behaviors on SDK linkage, and this key is the
+        # documented compatibility opt-out — if legacy-path keyboards get raw
+        # touch forwarding, this one line is the fix. Single-variable test.
+        UIDesignRequiresCompatibility: true
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).AuraKeyboardController
     settings:
       base:
