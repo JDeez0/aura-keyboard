@@ -25,11 +25,17 @@ final class SuggestionBarView: UIView {
 
     static let slotCount = 3
 
-    /// TEMPORARY DIAGNOSTIC (2026-08-12, founder report "bar never visible in
-    /// any app"): tints the bar red and its slot buttons blue so one glance at
-    /// the device answers whether the STRIP renders, whether the BUTTONS have
-    /// frames, or whether content never arrives. Remove after that test.
+    /// Gates the temporary diagnostic LOGGING (probes, markers, census) added
+    /// during the 2026-08-12/13 delivery investigation. Remove wholesale when
+    /// issue #219 closes.
     static let diagnosticTint = true
+
+    /// The red-bar/blue-slot diagnostic PAINT, now separated from the logging:
+    /// the solid tint visually manufactured a "second bar" stacked under the
+    /// system's rounded glass band (the founder's two-band complaint) — the
+    /// bar is designed to be clear glass with floating text, one band with
+    /// the system's. Off = stock look restored while logging continues.
+    static let diagnosticVisuals = false
 
     weak var delegate: SuggestionBarViewDelegate?
 
@@ -105,7 +111,7 @@ final class SuggestionBarView: UIView {
         applyTheme(theme)
         updateVisibility()
 
-        if Self.diagnosticTint {
+        if Self.diagnosticVisuals {
             backgroundColor = UIColor.systemRed.withAlphaComponent(0.25)
             for button in buttons {
                 button.layer.borderWidth = 1
@@ -179,7 +185,7 @@ final class SuggestionBarView: UIView {
     func applyTheme(_ theme: KeyboardTheme) {
         self.theme = theme
         // Keep the diagnostic tint visible through per-appearance re-theming.
-        if !Self.diagnosticTint {
+        if !Self.diagnosticVisuals {
             backgroundColor = KeyboardView.resolvedChromeBackground(theme)
         }
         for button in buttons {
