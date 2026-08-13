@@ -48,7 +48,10 @@ final class SuggestionBarView: UIView {
         didSet {
             guard isCollapsed != oldValue else { return }
             if isCollapsed { clearSuggestions() }
-            isHidden = isCollapsed
+            // Stays VISIBLE as a thin glass pad: Apple keeps ~12pt of
+            // container above the top key row even in no-suggestion fields
+            // (measured, Safari two-shot 2026-08-13: stock gray begins 12.2
+            // above rows; our full collapse left 1.1).
         }
     }
 
@@ -253,7 +256,7 @@ final class SuggestionBarView: UIView {
     /// user's muscle memory expects the system keyboard's to be. Zero when
     /// collapsed (see `isCollapsed`).
     func preferredHeight() -> CGFloat {
-        guard !isCollapsed else { return 0 }
+        guard !isCollapsed else { return 12.2 }
         let lineHeight = font(bold: false).lineHeight
         return min(max(lineHeight + 4, 21.7), 68)
     }
