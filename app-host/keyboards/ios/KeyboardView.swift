@@ -175,7 +175,17 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         guard useSystemChromeBackground, !UIAccessibility.isReduceTransparencyEnabled else {
             return theme.keyboardBackground
         }
-        return .clear
+        // NEAR-clear, deliberately not .clear — the delivery-loss root cause
+        // (2026-08-12, slow-tap probe): the host-side layer carrying this
+        // hosted keyboard passes touches THROUGH fully-transparent pixels to
+        // the app behind it. With a 0-alpha background, every tap that landed
+        // between key caps or on a cap's inset margin vanished before reaching
+        // this process (5/5 slow taps left of Q on the opaque cap delivered;
+        // 4/5 in the transparent G–H gap and 5/5 on the space bar's transparent
+        // bottom inset were swallowed — measured at one tap per second, so no
+        // speed effect). 2% alpha is visually imperceptible over the system
+        // glass but makes every pixel of the keyboard surface touch-carrying.
+        return UIColor(white: 0.5, alpha: 0.02)
     }
 
     // MARK: Init
