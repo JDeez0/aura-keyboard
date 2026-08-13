@@ -376,6 +376,16 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
             metrics: metrics
         )
 
+        // TILE the slots (2026-08-12, the dead-gap root cause): the solver's
+        // rects are separated by keySpacing/rowSpacing gutters that NO view
+        // covered — and on iOS 26 a tap on view-less pixels of a hosted
+        // keyboard was never delivered to this process at all. Views now tile
+        // the full surface; each key's cap inset grows by exactly the amount
+        // its slot grew, so the VISUAL keyboard is pixel-identical.
+        let tiledFrames = KeyboardLayoutSolver.tile(
+            frames,
+            in: LayoutRect(x: 0, y: 0, width: Double(bounds.width), height: Double(bounds.height)))
+
         let scale = max(traitCollection.displayScale, 1)
         hitTargets.removeAll(keepingCapacity: true)
         for (rowIndex, rowFrames) in frames.enumerated() {
@@ -383,8 +393,14 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
             for (keyIndex, rect) in rowFrames.enumerated() {
                 guard keyIndex < keyViews[rowIndex].count else { break }
                 let view = keyViews[rowIndex][keyIndex]
-                view.applyMetrics(capInset: capInset, cornerRadius: cornerRadius)
-                let frame = Self.pixelAligned(rect, scale: scale)
+                let tiledRect = tiledFrames[rowIndex][keyIndex]
+                let grownInset = UIEdgeInsets(
+                    top: capInset.top + CGFloat(rect.y - tiledRect.y),
+                    left: capInset.left + CGFloat(rect.x - tiledRect.x),
+                    bottom: capInset.bottom + CGFloat(tiledRect.maxY - rect.maxY),
+                    right: capInset.right + CGFloat(tiledRect.maxX - rect.maxX))
+                view.applyMetrics(capInset: grownInset, cornerRadius: cornerRadius)
+                let frame = Self.pixelAligned(tiledRect, scale: scale)
                 view.frame = frame
                 hitTargets.append((view, frame))
             }

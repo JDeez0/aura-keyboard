@@ -641,4 +641,57 @@ public enum KeyboardLayoutSolver {
 
         return result
     }
+
+    /// Expand the solved slot rects so they TILE the container with no
+    /// uncovered gutters: each key's touch rect extends to the midpoint of the
+    /// gap toward its neighbour, and edge keys extend to the container edges.
+    /// The founder's requirement, verbatim: "absolutely no room to ever press
+    /// the keyboard without a key being activated" — and the measured iOS 26
+    /// reality that taps landing on view-less gutter pixels were never even
+    /// delivered to the extension process (2026-08-12; the ~6pt column gutters,
+    /// ~9pt row gutters and edge insets summed to ~25% of the surface). Visual
+    /// gaps stay identical: the caller grows each key's cap inset by exactly
+    /// the amount its slot grew, so gaps become paint inside the key — the
+    /// AOSP model ("hitboxes tile the full key pitch; gaps are paint").
+    public static func tile(_ frames: [[LayoutRect]], in bounds: LayoutRect) -> [[LayoutRect]] {
+        guard !frames.isEmpty else { return frames }
+        var tiled: [[LayoutRect]] = []
+        tiled.reserveCapacity(frames.count)
+
+        for (rowIndex, row) in frames.enumerated() {
+            guard !row.isEmpty else { tiled.append(row); continue }
+
+            let top: Double
+            if rowIndex == 0 {
+                top = bounds.y
+            } else if let previousRow = frames[rowIndex - 1].first {
+                top = (previousRow.maxY + row[0].y) / 2
+            } else {
+                top = row[0].y
+            }
+            let bottom: Double
+            if rowIndex == frames.count - 1 {
+                bottom = bounds.maxY
+            } else if let nextRow = frames[rowIndex + 1].first {
+                bottom = (row[0].maxY + nextRow.y) / 2
+            } else {
+                bottom = row[0].maxY
+            }
+
+            var tiledRow: [LayoutRect] = []
+            tiledRow.reserveCapacity(row.count)
+            for (keyIndex, rect) in row.enumerated() {
+                let left = keyIndex == 0
+                    ? bounds.x
+                    : (row[keyIndex - 1].maxX + rect.x) / 2
+                let right = keyIndex == row.count - 1
+                    ? bounds.maxX
+                    : (rect.maxX + row[keyIndex + 1].x) / 2
+                tiledRow.append(LayoutRect(x: left, y: top,
+                                           width: right - left, height: bottom - top))
+            }
+            tiled.append(tiledRow)
+        }
+        return tiled
+    }
 }

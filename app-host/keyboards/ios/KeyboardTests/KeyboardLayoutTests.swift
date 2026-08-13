@@ -389,4 +389,45 @@ final class KeyboardLayoutTests: XCTestCase {
         // 5 + 4*40 + 3*10 + 5
         XCTAssertEqual(metrics.totalHeight(rowCount: 4), 200, accuracy: 0.001)
     }
+
+    /// The founder's zero-dead-area requirement, as a permanent guarantee:
+    /// tiled slots must cover EVERY point of the container — gutters between
+    /// keys, gutters between rows, pads, and all four edges. A view-less pixel
+    /// on a hosted iOS 26 keyboard is a pixel whose taps can vanish.
+    func testTiledSlotsCoverTheEntireSurfaceWithNoGaps() {
+        let layout = KeyboardLayoutProvider.layout(
+            for: KeyboardMode(), context: KeyboardLayoutProvider.Context())
+        let metrics = KeyboardMetrics.metrics(containerWidth: 393, idiom: .phone,
+                                              isLandscape: false)
+        let bounds = LayoutRect(x: 0, y: 0, width: 393,
+                                height: metrics.totalHeight(rowCount: layout.rows.count))
+        let frames = KeyboardLayoutSolver.solve(layout: layout, in: bounds, metrics: metrics)
+        let tiled = KeyboardLayoutSolver.tile(frames, in: bounds)
+        let all = tiled.flatMap { $0 }
+
+        // Dense sample: every point in the container must be inside some slot.
+        var x = 0.5
+        while x < bounds.width {
+            var y = 0.5
+            while y < bounds.height {
+                let covered = all.contains {
+                    x >= $0.x && x <= $0.maxX && y >= $0.y && y <= $0.maxY
+                }
+                XCTAssertTrue(covered, "uncovered point (\(x), \(y))")
+                if !covered { return }
+                y += 3
+            }
+            x += 3
+        }
+
+        // And the tiles never overlap beyond shared edges (interior-disjoint).
+        for (i, a) in all.enumerated() {
+            for b in all.dropFirst(i + 1) {
+                let overlapW = min(a.maxX, b.maxX) - max(a.x, b.x)
+                let overlapH = min(a.maxY, b.maxY) - max(a.y, b.y)
+                XCTAssertFalse(overlapW > 0.001 && overlapH > 0.001,
+                               "overlapping tiles \(a) \(b)")
+            }
+        }
+    }
 }
