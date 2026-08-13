@@ -1411,7 +1411,21 @@ final class AuraKeyboardController: UIInputViewController {
         let viewTopToBar = suggestionBar.topAnchor.constraint(equalTo: view.topAnchor)
         viewTopToBar.priority = UILayoutPriority(999)
 
+        // ARM B of the delivery fight (working-keyboard invariant: granted
+        // window == visible content). A REQUIRED height on the root view —
+        // the arrangement tasty-imitation-keyboard ships at priority 1000.
+        // The historical reason to stay at 999 (a tie against the system's
+        // UIView-Encapsulated-Layout-Height) is documented-removed for
+        // new-SDK builds (iOS 26 release note 157208725). If the window
+        // settles to this height, the 486/258 anomaly — the last structural
+        // difference from every keyboard that receives every touch — is gone.
+        let viewHeight = view.heightAnchor.constraint(
+            equalToConstant: barHeight.constant + keyboardHeight.constant)
+        viewHeight.identifier = "aura.armB.viewHeight"
+        viewHeight.priority = .required
+
         NSLayoutConstraint.activate([
+            viewHeight,
             keyboardView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             keyboardView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             keyboardView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -1427,9 +1441,12 @@ final class AuraKeyboardController: UIInputViewController {
         contentDrivenBarLeadingConstraint = barLeading
         contentDrivenBarTrailingConstraint = barTrailing
         contentDrivenViewTopToBarConstraint = viewTopToBar
+        contentDrivenViewHeightConstraint = viewHeight
         lastRequestedHeight = barHeight.constant + keyboardHeight.constant
         log.debug("[height] contentDrivenChain: installed")
     }
+
+    private var contentDrivenViewHeightConstraint: NSLayoutConstraint?
 
     /// 2026-08-11 (KNOWN-12, arm B): the chain's ONLY mutation path — every
     /// constant recomputed from content (`preferredHeight` /
@@ -1459,6 +1476,8 @@ final class AuraKeyboardController: UIInputViewController {
         wroteAnyConstant = setChainConstant(contentDrivenKeyboardHeightConstraint, to: keyboardTarget) || wroteAnyConstant
         let barTarget = suggestionBar.preferredHeight()
         wroteAnyConstant = setChainConstant(contentDrivenBarHeightConstraint, to: barTarget) || wroteAnyConstant
+        wroteAnyConstant = setChainConstant(contentDrivenViewHeightConstraint,
+                                            to: barTarget + keyboardTarget) || wroteAnyConstant
         wroteAnyConstant = setChainConstant(contentDrivenBarLeadingConstraint, to: sideInset) || wroteAnyConstant
         wroteAnyConstant = setChainConstant(contentDrivenBarTrailingConstraint, to: -sideInset) || wroteAnyConstant
 
@@ -1767,7 +1786,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// suggestion bar, with a build tag — so "did that press register" and
     /// "which build am I on" are answerable at a glance, no logs, no memory.
     var diagnosticPressCount = 0
-    static let diagnosticBuildTag = "B16"
+    static let diagnosticBuildTag = "B17"
 
     private func installTouchDeliveryProbe() {
         guard let window = view.window else { return }
