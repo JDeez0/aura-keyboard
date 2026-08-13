@@ -391,10 +391,10 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         // are unchanged — they tile the full surface via the layout slots — so
         // only the drawn cap grows; accuracy is unaffected. First pass; magnitude
         // is a taste dial to iterate with the founder.
-        let capInset = UIEdgeInsets(top: CGFloat(metrics.rowSpacing) * 0.12,
-                                    left: CGFloat(metrics.keySpacing) * 0.12,
-                                    bottom: CGFloat(metrics.rowSpacing) * 0.12,
-                                    right: CGFloat(metrics.keySpacing) * 0.12)
+        let capInset = UIEdgeInsets(top: 0,
+                                    left: CGFloat(metrics.keySpacing) * 0.05,
+                                    bottom: 0,
+                                    right: CGFloat(metrics.keySpacing) * 0.05)
         // 9pt on phone matches iOS 26 "Liquid Glass"'s own key corner radius
         // (design-system.md §5.2) — up from 5pt, which was iOS 13-era.
         // The pad value is untouched: no iOS-26 iPad figure exists to
