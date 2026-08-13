@@ -37,6 +37,7 @@
 
 #if canImport(UIKit)
 import UIKit
+import os
 
 protocol KeyViewDelegate: AnyObject {
     /// Finger went down. Use for feedback; do not mutate the document here
@@ -348,6 +349,11 @@ final class KeyView: UIControl {
             // key again for touch-down actions; visual state is already
             // pressed, and the press count keeps the highlight honest.
             if !isCursorDragKey, spec.action.firesOnTouchDown {
+                if SuggestionBarView.diagnosticTint {
+                    // Proves the "ll"/"ss" rollover fix engages in real typing.
+                    Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
+                        .notice("[touch] same-key rollover fired")
+                }
                 delegate?.keyView(self, didTouchDown: spec, at: tapPoint)
                 delegate?.keyView(self, didActivate: spec, isRepeat: false)
             }

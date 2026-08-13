@@ -2622,8 +2622,10 @@ final class AuraKeyboardController: UIInputViewController {
         let word = TextEditing.currentWord(before: precedingText)
         if word.isEmpty {
             cachedCorrection = nil
+            if SuggestionBarView.diagnosticTint { log.notice("[bar] prediction pass") }
             showPredictions(precedingText: precedingText)
         } else {
+            if SuggestionBarView.diagnosticTint { log.notice("[bar] correction pass scheduled") }
             scheduleCorrectionBar(word: word, precedingText: precedingText, engine: engine)
         }
     }
@@ -2688,7 +2690,13 @@ final class AuraKeyboardController: UIInputViewController {
                                                        completions: completions,
                                                        limit: SuggestionBarView.slotCount)
             DispatchQueue.main.async {
-                guard let self, self.suggestionGeneration == generation else { return }
+                guard let self else { return }
+                guard self.suggestionGeneration == generation else {
+                    if SuggestionBarView.diagnosticTint {
+                        self.log.notice("[bar] stale correction result dropped")
+                    }
+                    return
+                }
                 self.cachedCorrection = (word: word, previous: previous, decision: decision)
                 self.suggestionBar.setSuggestions(bar)
             }

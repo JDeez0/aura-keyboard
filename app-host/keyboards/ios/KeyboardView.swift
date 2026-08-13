@@ -19,6 +19,7 @@
 
 #if canImport(UIKit)
 import UIKit
+import os
 
 protocol KeyboardViewDelegate: AnyObject {
     func keyboardView(_ view: KeyboardView, didTouchDown spec: KeySpec, at point: CGPoint)
@@ -438,10 +439,20 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
 
     // MARK: Unified touch dispatch
 
+    /// TEMPORARY DIAGNOSTIC (dropped-presses investigation). Constant strings
+    /// only — no letters, no coordinates. Anomaly-only where possible so a
+    /// healthy fast-typing session streams almost nothing.
+    private static let touchDiagLog = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard Self.useUnifiedTouchDispatch else { return super.touchesBegan(touches, with: event) }
         for touch in touches {
-            guard let key = arbitratedKey(at: touch.location(in: self)) else { continue }
+            guard let key = arbitratedKey(at: touch.location(in: self)) else {
+                if SuggestionBarView.diagnosticTint {
+                    Self.touchDiagLog.notice("[touch] unassigned touch — no key arbitrated")
+                }
+                continue
+            }
             touchAssignments[touch] = key
             key.containerPressBegan(touch)
         }
@@ -464,6 +475,11 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard Self.useUnifiedTouchDispatch else { return super.touchesCancelled(touches, with: event) }
         for touch in touches {
+            // A system gesture (edge swipes, the home-indicator gate) stealing
+            // a touch is a REAL loss mechanism for touch-up keys — worth seeing.
+            if SuggestionBarView.diagnosticTint, touchAssignments[touch] != nil {
+                Self.touchDiagLog.notice("[touch] touch cancelled by system")
+            }
             touchAssignments.removeValue(forKey: touch)?.containerPressCancelled(touch)
         }
     }
