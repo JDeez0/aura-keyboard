@@ -414,13 +414,27 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         // keyboard was never delivered to this process at all. Views now tile
         // the full surface; each key's cap inset grows by exactly the amount
         // its slot grew, so the VISUAL keyboard is pixel-identical.
+        // TEMPORARY DIAGNOSTIC (stock-layout-consumer discriminator): shift the
+        // whole grid down so OUR key-gap rows no longer align with the stock
+        // keyboard's. If the dead stripes stay at fixed SCREEN positions (now
+        // landing on our caps), the system's own layout model is consuming
+        // them; if they move with our gaps, the consumer tracks our layout.
+        // 0 disables. Remove with diagnosticTint.
+        let gridShiftY: Double = SuggestionBarView.diagnosticTint ? 5 : 0
+        var shifted = frames
+        if gridShiftY != 0 {
+            shifted = frames.map { row in
+                row.map { LayoutRect(x: $0.x, y: $0.y + gridShiftY,
+                                     width: $0.width, height: $0.height) }
+            }
+        }
         let tiledFrames = KeyboardLayoutSolver.tile(
-            frames,
+            shifted,
             in: LayoutRect(x: 0, y: 0, width: Double(bounds.width), height: Double(bounds.height)))
 
         let scale = max(traitCollection.displayScale, 1)
         hitTargets.removeAll(keepingCapacity: true)
-        for (rowIndex, rowFrames) in frames.enumerated() {
+        for (rowIndex, rowFrames) in shifted.enumerated() {
             guard rowIndex < keyViews.count else { break }
             for (keyIndex, rect) in rowFrames.enumerated() {
                 guard keyIndex < keyViews[rowIndex].count else { break }
