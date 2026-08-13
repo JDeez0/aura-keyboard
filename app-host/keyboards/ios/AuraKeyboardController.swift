@@ -2749,8 +2749,9 @@ final class AuraKeyboardController: UIInputViewController {
                 previousWord: previous, lexicon: lexicon,
                 languageModel: languageModel)
             let decision = userKeptWord ? .leaveLiteral : rawDecision
-            let commitTarget = TapAwareCorrector.barCommitTarget(literal: word,
-                                                                 decision: decision)
+            let commitTarget = TapAwareCorrector.barCommitTarget(
+                literal: word, decision: decision,
+                literalIsKnownWord: lexicon.rank(of: word.lowercased()) != nil)
             let completions = lexicon.completions(prefix: word.lowercased(),
                                                   limit: SuggestionBarView.slotCount)
             let bar = SuggestionComposer.correctionBar(literal: word,
@@ -3302,8 +3303,10 @@ extension AuraKeyboardController: KeyboardViewDelegate {
                 languageModel: contextLanguageModel)
         }
 
-        guard let target = TapAwareCorrector.barCommitTarget(literal: word,
-                                                             decision: decision) else { return }
+        let literalIsKnownWord = engine.lexicon.rank(of: word.lowercased()) != nil
+        guard let target = TapAwareCorrector.barCommitTarget(
+            literal: word, decision: decision,
+            literalIsKnownWord: literalIsKnownWord) else { return }
         let cased = LexiconSuggestionEngine.matchCase(of: word, to: target)
         if replaceCurrentWord(with: cased) {
             pendingRevertibleCorrection = (literal: word, corrected: cased)

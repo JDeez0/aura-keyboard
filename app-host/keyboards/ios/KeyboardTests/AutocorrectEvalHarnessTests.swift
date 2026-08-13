@@ -149,7 +149,9 @@ final class AutocorrectEvalHarnessTests: XCTestCase {
                 literal: typed, taps: taps, keyboard: taps == nil ? nil : keyboard,
                 previousWord: nil, lexicon: lexicon, languageModel: lm,
                 parameters: parameters, penalties: penalties)
-            switch TapAwareCorrector.barCommitTarget(literal: typed, decision: decision) {
+            switch TapAwareCorrector.barCommitTarget(
+                literal: typed, decision: decision,
+                literalIsKnownWord: lexicon.rank(of: typed.lowercased()) != nil) {
             case .some(let w) where w.lowercased() == intended:
                 report.correctedRight += 1
             case .some(let w):
@@ -168,7 +170,9 @@ final class AutocorrectEvalHarnessTests: XCTestCase {
                 literal: word, taps: taps, keyboard: taps == nil ? nil : keyboard,
                 previousWord: nil, lexicon: lexicon, languageModel: lm,
                 parameters: parameters, penalties: penalties)
-            if let w = TapAwareCorrector.barCommitTarget(literal: word, decision: decision),
+            if let w = TapAwareCorrector.barCommitTarget(
+                    literal: word, decision: decision,
+                    literalIsKnownWord: lexicon.rank(of: word.lowercased()) != nil),
                w.lowercased() != word {
                 report.broken.append("\(word)->\(w)")
             }

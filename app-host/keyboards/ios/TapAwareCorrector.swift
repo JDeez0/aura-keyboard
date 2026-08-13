@@ -57,15 +57,20 @@ public enum TapAwareCorrector {
     /// bar displayed but that silent autocorrect alone wouldn't apply — ALSO
     /// commits, because the user watched it sit highlighted in the bar and typed
     /// space anyway, but only within `maxBarCommitEditDistance` of what they
-    /// typed. The controller shows a revert chip in the bar whenever this fires.
+    /// typed, and ONLY when the literal is not itself a real word — the wider
+    /// net exists to rescue garbled non-words, never to second-guess a word the
+    /// user validly typed ("witty" must survive). The controller shows a revert
+    /// chip in the bar whenever this fires.
     public static func barCommitTarget(literal: String,
-                                       decision: CorrectionDecision) -> String? {
+                                       decision: CorrectionDecision,
+                                       literalIsKnownWord: Bool = false) -> String? {
         switch decision {
         case .leaveLiteral:
             return nil
         case .autocorrect(let word):
             return word
         case .suggest(let word):
+            guard !literalIsKnownWord else { return nil }
             let cap = maxBarCommitEditDistance
             let distance = EditDistance.damerauLevenshtein(Array(literal.lowercased()),
                                                            Array(word.lowercased()),
@@ -126,8 +131,19 @@ public enum TapAwareCorrector {
         // word is still protected no matter how many neighbours exist; only OOV
         // typos are corrected freely. 1-2 letter tokens stay at distance 1 (a
         // 2-edit reach from a 2-letter word is noise, not a typo).
+        let literalIsKnownWord = lexicon.rank(of: lowered) != nil
         let maxDistance = lowered.count <= 2 ? 1 : 2
-        let neighbours = lexicon.neighbours(of: lowered, maxDistance: maxDistance, limit: maxCandidates)
+        var neighbours = lexicon.neighbours(of: lowered, maxDistance: maxDistance, limit: maxCandidates)
+        if literalIsKnownWord {
+            // A validly-typed word may only be flipped by a FAT-FINGER
+            // correction: same length, one edit — the "mire"→"more" class,
+            // where the finger demonstrably brushed a neighbouring key. The
+            // LM-driven knowledge-error machinery (recieve→receive) exists for
+            // NON-words; letting its frequency pull run against valid words is
+            // how "witty" became "with" (founder report, 2026-08-12). Nobody
+            // knowledge-errors INTO a valid word.
+            neighbours = neighbours.filter { $0.distance == 1 && $0.word.count == lowered.count }
+        }
 
         var seen: Set<String> = [lowered]
         var candidates: [WordCorrectionDecider.Candidate] = [
