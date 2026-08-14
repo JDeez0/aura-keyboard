@@ -295,7 +295,18 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         // docs/research/keyboard-background-architecture.md.
         let isOS26OrLater = ProcessInfo.processInfo.isOperatingSystemAtLeast(
             OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0))
-        if isOS26OrLater { return .clear }
+        // NEAR-clear here too, never .clear — 2026-08-14. Returning .clear on
+        // iOS 26 quietly reintroduced the exact delivery-loss root cause the
+        // pre-26 branch below documents: the render server hit-tests the
+        // composited layer tree per-context BEFORE any process is consulted,
+        // and fully-transparent pixels resolve to the context underneath — the
+        // host app. The 2026-08-14 counted test measured the consequence: 22 of
+        // 40 presses delivered to MobileNotes, never to this process. The
+        // 2026-08-12 slow-tap probe device-verified that alpha 0.05 delivers
+        // (5/5) where 0.0 loses. 0.05 over the system's rounded surface is a 5%
+        // gray veil — if a seam or tint mismatch is visible against a
+        // Liquid-Glass host, tune the alpha DOWN toward 0.01, not to zero.
+        if isOS26OrLater { return UIColor(white: 0.5, alpha: 0.05) }
 
         // Pre-26: the system draws no surface behind the extension, so we must —
         // clear when transparency is allowed, opaque calibrated gray under Reduce
