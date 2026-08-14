@@ -19,7 +19,6 @@
 
 #if canImport(UIKit)
 import UIKit
-import os
 
 protocol KeyboardViewDelegate: AnyObject {
     func keyboardView(_ view: KeyboardView, didTouchDown spec: KeySpec, at point: CGPoint)
@@ -51,152 +50,6 @@ final class AuraInputView: UIInputView, UIInputViewAudioFeedback {
     var enableInputClicksWhenVisible: Bool { true }
 }
 
-/// TEMPORARY DIAGNOSTIC (delivery-loss investigation, 2026-08-12): a passive
-/// window-level touch counter. Device evidence shows only ~40% of physical
-/// presses reach the keyboard's view at speed, with zero losses inside our
-/// handling — so the split that matters is "did the WINDOW ever see the touch".
-/// This recognizer never leaves `.possible`, never cancels or delays anything
-/// (all delay/cancel flags off at install); it only counts `.began` touches.
-/// Window count ≈ presses while view count is short → something between the
-/// window and our view (a system recognizer on the iOS 26 glass wrapper) is
-/// stealing them. Window count ALSO short → the loss is upstream of the
-/// process entirely. Remove with `SuggestionBarView.diagnosticTint`.
-/// TEMPORARY DIAGNOSTIC (final delivery instrument): a class-level hook on
-/// `UIWindow.sendEvent` — the earliest point ANY input is visible to the
-/// process, before hit-testing, before recognizers (technique shipped by
-/// Sentry's iOS SDK). A press that fails to appear even here is PROVEN to
-/// never enter the process. Constant strings only. Installed once, gated on
-/// `SuggestionBarView.diagnosticTint`.
-/// The deepest in-process lever (2026-08-13 ultrathink audit): the hosting
-/// window SUBCLASS's own `hitTest` runs before our view's — if it returns nil
-/// for inter-key points (host-side stock-frame logic), the touch dies
-/// in-process, upstream of every probe we had (whose base-class hooks a
-/// subclass override silently bypasses — the hole in the earlier
-/// "never enters the process" proof). This hooks hitTest on the keyboard
-/// window's ACTUAL class: when the original returns nil for a point inside
-/// our keyboard's bounds, the touch is FORCE-CLAIMED for the keyboard view —
-/// the founder's "there is no in-between" implemented at the lowest reachable
-/// level. Public API via runtime exchange (Sentry-precedented technique).
-enum WindowHitTestTap {
-    static weak var keyboardView: KeyboardView?
-    private static var hookedClasses: Set<ObjectIdentifier> = []
-    private static let log = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
-
-    /// Hook `windowClass`'s hitTest (once per distinct implementing class).
-    static func install(on window: UIWindow) {
-        let cls: AnyClass = type(of: window)
-        guard !hookedClasses.contains(ObjectIdentifier(cls)) else { return }
-        hookedClasses.insert(ObjectIdentifier(cls))
-        let selector = #selector(UIView.hitTest(_:with:))
-        guard let original = class_getInstanceMethod(cls, selector),
-              let shim = class_getInstanceMethod(UIWindow.self,
-                                                 #selector(UIWindow.aura_windowHitTest(_:with:)))
-        else { return }
-        // Add the shim under a unique selector to THIS class, then exchange —
-        // so subclass overrides are hooked at their own level.
-        let shimSelector = Selector("aura_hooked_hitTest_\(NSStringFromClass(cls))")
-        if class_addMethod(cls, shimSelector,
-                           method_getImplementation(shim),
-                           method_getTypeEncoding(shim)) ,
-           let added = class_getInstanceMethod(cls, shimSelector) {
-            method_exchangeImplementations(original, added)
-            log.notice("[touch] window hitTest hook installed")
-        }
-    }
-
-    static func handleNil(for window: UIWindow, point: CGPoint, event: UIEvent?) -> UIView? {
-        guard let kb = keyboardView, kb.window === window else { return nil }
-        let converted = window.convert(point, to: kb)
-        guard kb.point(inside: converted, with: event) else { return nil }
-        log.notice("[touch] window hitTest was nil over keyboard — forced claim")
-        return kb
-    }
-}
-
-extension UIWindow {
-    @objc func aura_windowHitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        // Exchanged: calling the hooked selector's IMP chain invokes the
-        // ORIGINAL hitTest. We cannot name the unique selector statically, so
-        // this method body IS the shim: the exchange placed the original IMP
-        // under our unique selector — recover it dynamically.
-        let cls: AnyClass = type(of: self)
-        let shimSelector = Selector("aura_hooked_hitTest_\(NSStringFromClass(cls))")
-        var result: UIView?
-        if responds(to: shimSelector) {
-            typealias HitTestFn = @convention(c) (AnyObject, Selector, CGPoint, UIEvent?) -> UIView?
-            if let method = class_getInstanceMethod(cls, shimSelector) {
-                let fn = unsafeBitCast(method_getImplementation(method), to: HitTestFn.self)
-                result = fn(self, shimSelector, point, event)
-            }
-        }
-        if result == nil {
-            if let claimed = WindowHitTestTap.handleNil(for: self, point: point, event: event) {
-                return claimed
-            }
-        }
-        return result
-    }
-}
-
-enum SendEventTap {
-    private static let log = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
-    static let install: Void = {
-        guard let original = class_getInstanceMethod(UIWindow.self,
-                                                     #selector(UIWindow.sendEvent(_:))),
-              let hooked = class_getInstanceMethod(UIWindow.self,
-                                                   #selector(UIWindow.aura_sendEvent(_:)))
-        else { return }
-        method_exchangeImplementations(original, hooked)
-    }()
-    static func note(_ event: UIEvent) {
-        guard event.type == .touches,
-              let touches = event.allTouches,
-              touches.contains(where: { $0.phase == .began }) else { return }
-        log.notice("[touch] sendEvent saw touch begin")
-    }
-
-    /// The TRUE earliest in-process point: UIApplication's event funnel, ahead
-    /// of all window routing (closes the base-class-hook blind spot found in
-    /// the 2026-08-13 audit).
-    static let installApp: Void = {
-        guard let original = class_getInstanceMethod(UIApplication.self,
-                                                     #selector(UIApplication.sendEvent(_:))),
-              let hooked = class_getInstanceMethod(UIApplication.self,
-                                                   #selector(UIApplication.aura_appSendEvent(_:)))
-        else { return }
-        method_exchangeImplementations(original, hooked)
-    }()
-    static func noteApp(_ event: UIEvent) {
-        guard event.type == .touches,
-              let touches = event.allTouches,
-              touches.contains(where: { $0.phase == .began }) else { return }
-        log.notice("[touch] app sendEvent saw touch begin")
-    }
-}
-
-extension UIApplication {
-    @objc func aura_appSendEvent(_ event: UIEvent) {
-        SendEventTap.noteApp(event)
-        aura_appSendEvent(event)  // swizzled: original
-    }
-}
-
-extension UIWindow {
-    @objc func aura_sendEvent(_ event: UIEvent) {
-        SendEventTap.note(event)
-        // Swizzled: this call invokes the ORIGINAL sendEvent implementation.
-        aura_sendEvent(event)
-    }
-}
-
-final class TouchProbeRecognizer: UIGestureRecognizer {
-    private static let probeLog = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        for _ in touches {
-            Self.probeLog.notice("[touch] window saw touch begin")
-        }
-    }
-}
 
 final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     /// Matches `lime-ime/limeime`'s real, shipped pattern exactly (its own
@@ -521,22 +374,8 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         // keyboard was never delivered to this process at all. Views now tile
         // the full surface; each key's cap inset grows by exactly the amount
         // its slot grew, so the VISUAL keyboard is pixel-identical.
-        // TEMPORARY DIAGNOSTIC (stock-layout-consumer discriminator): shift the
-        // whole grid down so OUR key-gap rows no longer align with the stock
-        // keyboard's. If the dead stripes stay at fixed SCREEN positions (now
-        // landing on our caps), the system's own layout model is consuming
-        // them; if they move with our gaps, the consumer tracks our layout.
-        // 0 disables. Remove with diagnosticTint.
-        let gridShiftY: Double = 0   // shift experiment concluded (ambiguous)
-        var shifted = frames
-        if gridShiftY != 0 {
-            shifted = frames.map { row in
-                row.map { LayoutRect(x: $0.x, y: $0.y + gridShiftY,
-                                     width: $0.width, height: $0.height) }
-            }
-        }
         let tiledFrames = KeyboardLayoutSolver.tile(
-            shifted,
+            frames,
             in: LayoutRect(x: 0, y: 0, width: Double(bounds.width), height: Double(bounds.height)))
 
         let scale = max(traitCollection.displayScale, 1)
@@ -599,14 +438,6 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        if SuggestionBarView.diagnosticTint {
-            // Stage log for the dead-spot hunt: proves whether a gap tap even
-            // REACHES our hit-testing (vs being consumed before the window).
-            // COARSE 3x3 zone only — never raw coordinates (typing privacy).
-            let col = point.x < bounds.width / 3 ? "L" : (point.x < bounds.width * 2 / 3 ? "C" : "R")
-            let row = point.y < bounds.height / 3 ? "1" : (point.y < bounds.height * 2 / 3 ? "2" : "3")
-            Self.touchDiagLog.notice("[touch] hitTest zone=\(col + row, privacy: .public) inside=\(self.point(inside: point, with: event), privacy: .public)")
-        }
         guard Self.useBayesianHitTesting,
               isUserInteractionEnabled, !isHidden, alpha > 0.01,
               self.point(inside: point, with: event),
@@ -646,11 +477,6 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
 
     // MARK: Unified touch dispatch
 
-    /// TEMPORARY DIAGNOSTIC (dropped-presses investigation). Constant strings
-    /// only — no letters, no coordinates. Anomaly-only where possible so a
-    /// healthy fast-typing session streams almost nothing.
-    private static let touchDiagLog = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
-
     /// 2026-08-12 (delivery-loss root cause): the system window hosting the
     /// extension (`_UIHostedWindow`, iOS 26) carries a gesture gate with
     /// `delaysTouchesBegan = true` and a window-level tap recognizer with
@@ -673,39 +499,16 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         guard Self.useUnifiedTouchDispatch else {
             return super.gestureRecognizerShouldBegin(gestureRecognizer)
         }
-        // Our own passive probe stays permitted (it never recognizes anyway).
-        if gestureRecognizer is TouchProbeRecognizer { return true }
-        if SuggestionBarView.diagnosticTint {
-            Self.touchDiagLog.notice("[touch] foreign recognizer vetoed")
-        }
         return false
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard Self.useUnifiedTouchDispatch else { return super.touchesBegan(touches, with: event) }
-        if SuggestionBarView.diagnosticTint, let event {
-            // A began-phase touch in the event that is NOT in our delivered set
-            // went to some other view — the delivery-split detector.
-            let beganElsewhere = (event.allTouches ?? []).filter { $0.phase == .began }.count - touches.count
-            if beganElsewhere > 0 {
-                Self.touchDiagLog.notice("[touch] began delivered elsewhere")
-            }
-        }
         for touch in touches {
             guard let key = arbitratedKey(at: touch.location(in: self)) else {
-                if SuggestionBarView.diagnosticTint {
-                    Self.touchDiagLog.notice("[touch] unassigned touch — no key arbitrated")
-                }
                 continue
             }
             touchAssignments[touch] = key
-            if SuggestionBarView.diagnosticTint {
-                // Positive per-touch marker: a missing letter WITHOUT a
-                // matching line means the touch never reached this view at
-                // all (delivery-level loss); WITH a line, the loss is
-                // downstream and the other markers localize it.
-                Self.touchDiagLog.notice("[touch] press began")
-            }
             key.containerPressBegan(touch)
         }
     }
@@ -713,18 +516,6 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard Self.useUnifiedTouchDispatch else { return super.touchesMoved(touches, with: event) }
         for touch in touches {
-            if SuggestionBarView.diagnosticTint {
-                // Merged-track detector: a finger cannot travel more than a
-                // key or two between consecutive samples. A large jump inside
-                // ONE touch means the digitizer merged a second press into
-                // this track — a lost letter that never got a touch-down.
-                let previous = touch.previousLocation(in: self)
-                let current = touch.location(in: self)
-                let dx = current.x - previous.x, dy = current.y - previous.y
-                if dx * dx + dy * dy > 44 * 44 {
-                    Self.touchDiagLog.notice("[touch] large jump within one touch — merged track suspect")
-                }
-            }
             touchAssignments[touch]?.containerPressMoved(touch)
         }
     }
@@ -739,11 +530,6 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard Self.useUnifiedTouchDispatch else { return super.touchesCancelled(touches, with: event) }
         for touch in touches {
-            // A system gesture (edge swipes, the home-indicator gate) stealing
-            // a touch is a REAL loss mechanism for touch-up keys — worth seeing.
-            if SuggestionBarView.diagnosticTint, touchAssignments[touch] != nil {
-                Self.touchDiagLog.notice("[touch] touch cancelled by system")
-            }
             touchAssignments.removeValue(forKey: touch)?.containerPressCancelled(touch)
         }
     }

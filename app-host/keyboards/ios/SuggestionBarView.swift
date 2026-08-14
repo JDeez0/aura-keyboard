@@ -13,7 +13,6 @@
 
 #if canImport(UIKit)
 import UIKit
-import os
 
 protocol SuggestionBarViewDelegate: AnyObject {
     func suggestionBar(_ bar: SuggestionBarView, didSelect suggestion: Suggestion)
@@ -24,18 +23,6 @@ protocol SuggestionBarViewDelegate: AnyObject {
 final class SuggestionBarView: UIView {
 
     static let slotCount = 3
-
-    /// Gates the temporary diagnostic LOGGING (probes, markers, census) added
-    /// during the 2026-08-12/13 delivery investigation. Remove wholesale when
-    /// issue #219 closes.
-    static let diagnosticTint = true
-
-    /// The red-bar/blue-slot diagnostic PAINT, now separated from the logging:
-    /// the solid tint visually manufactured a "second bar" stacked under the
-    /// system's rounded glass band (the founder's two-band complaint) — the
-    /// bar is designed to be clear glass with floating text, one band with
-    /// the system's. Off = stock look restored while logging continues.
-    static let diagnosticVisuals = false
 
     weak var delegate: SuggestionBarViewDelegate?
 
@@ -83,12 +70,6 @@ final class SuggestionBarView: UIView {
             button.titleLabel?.lineBreakMode = .byTruncatingTail
             button.tag = index
             button.addTarget(self, action: #selector(suggestionTapped(_:)), for: .touchUpInside)
-            if Self.diagnosticTint {
-                // A fast tap aimed at the top key row that lands on a bar
-                // button and flicks out is swallowed silently — this marker
-                // makes that visible during the dropped-press investigation.
-                button.addTarget(self, action: #selector(diagnosticButtonTouchDown), for: .touchDown)
-            }
             button.isAccessibilityElement = true
             button.accessibilityTraits = [.button]
             addSubview(button)
@@ -113,15 +94,6 @@ final class SuggestionBarView: UIView {
         refreshFonts()
         applyTheme(theme)
         updateVisibility()
-
-        if Self.diagnosticVisuals {
-            backgroundColor = UIColor.systemRed.withAlphaComponent(0.25)
-            for button in buttons {
-                button.layer.borderWidth = 1
-                button.layer.borderColor = UIColor.systemBlue.cgColor
-                button.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.15)
-            }
-        }
     }
 
     @available(*, unavailable)
@@ -129,15 +101,7 @@ final class SuggestionBarView: UIView {
 
     // MARK: Content
 
-    /// TEMPORARY DIAGNOSTIC logger for the invisible-bar report. Only counts
-    /// and geometry — NEVER suggestion text (that is user-adjacent content).
-    private static let diagLog = Logger(subsystem: "app.aura.keyboard", category: "suggestion-bar")
-
     func setSuggestions(_ suggestions: [Suggestion]) {
-        if Self.diagnosticTint {
-            // Geometry and counts only — never suggestion text.
-            Self.diagLog.notice("setSuggestions count=\(suggestions.count, privacy: .public) bounds=\(String(describing: self.bounds), privacy: .public) hidden=\(self.isHidden, privacy: .public) collapsed=\(self.isCollapsed, privacy: .public) inWindow=\(self.window != nil, privacy: .public) alpha=\(self.alpha, privacy: .public)")
-        }
         self.suggestions = Array(suggestions.prefix(Self.slotCount))
         for (index, button) in buttons.enumerated() {
             if index < self.suggestions.count {
@@ -187,10 +151,7 @@ final class SuggestionBarView: UIView {
 
     func applyTheme(_ theme: KeyboardTheme) {
         self.theme = theme
-        // Keep the diagnostic tint visible through per-appearance re-theming.
-        if !Self.diagnosticVisuals {
-            backgroundColor = KeyboardView.resolvedChromeBackground(theme)
-        }
+        backgroundColor = KeyboardView.resolvedChromeBackground(theme)
         for button in buttons {
             button.setTitleColor(theme.suggestionForeground, for: .normal)
         }
@@ -286,10 +247,6 @@ final class SuggestionBarView: UIView {
 
     @objc private func upsellTapped() {
         delegate?.suggestionBarDidTapFullAccessUpsell(self)
-    }
-
-    @objc private func diagnosticButtonTouchDown() {
-        Self.diagLog.notice("[touch] bar button touch began")
     }
 }
 #endif

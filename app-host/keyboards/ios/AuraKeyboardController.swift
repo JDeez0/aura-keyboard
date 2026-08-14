@@ -1819,18 +1819,6 @@ final class AuraKeyboardController: UIInputViewController {
         feedback?.prepare()
         startSampling()
         neutralizeForeignRecognizerDelays()
-        if SuggestionBarView.diagnosticTint {
-            installTouchDeliveryProbe()
-            _ = SendEventTap.install
-            _ = SendEventTap.installApp
-        }
-        // The forced-claim window hook is a FIX candidate, not a probe: when
-        // the hosting window's own hitTest returns nil over our keyboard, the
-        // touch is claimed for the keys — "there is no in-between".
-        if let window = view.window {
-            WindowHitTestTap.keyboardView = keyboardView
-            WindowHitTestTap.install(on: window)
-        }
     }
 
     /// Part two of the fast-tap delivery fix (part one: `KeyboardView.
@@ -1842,69 +1830,17 @@ final class AuraKeyboardController: UIInputViewController {
     /// means touches deliver to the keys immediately instead of after the
     /// gate's deliberation — removing both the loss path and the latency it
     /// added. Public properties, re-applied each appearance in case the system
-    /// rebuilds its wrapper. Our own passive probe is left untouched.
+    /// rebuilds its wrapper.
     private func neutralizeForeignRecognizerDelays() {
         var node: UIView? = view
         while let current = node {
-            for recognizer in current.gestureRecognizers ?? []
-            where !(recognizer is TouchProbeRecognizer) {
+            for recognizer in current.gestureRecognizers ?? [] {
                 if recognizer.delaysTouchesBegan { recognizer.delaysTouchesBegan = false }
                 if recognizer.delaysTouchesEnded { recognizer.delaysTouchesEnded = false }
                 if recognizer.cancelsTouchesInView { recognizer.cancelsTouchesInView = false }
             }
             node = current.superview
         }
-    }
-
-    /// TEMPORARY DIAGNOSTIC (delivery-loss investigation): window-level touch
-    /// counter + inventory of every gesture recognizer the SYSTEM has installed
-    /// above our view (the iOS 26 glass wrapper adds system-owned superviews —
-    /// if one of them carries a recognizer that delays or steals touches, this
-    /// names it). Class names are UIKit internals, not user data.
-    private var touchProbe: TouchProbeRecognizer?
-    private static let diagLog = Logger(subsystem: "app.aura.keyboard", category: "touch-diag")
-
-    /// TEMPORARY DIAGNOSTIC (founder-visible test mode): every press the
-    /// keyboard actually receives increments a counter shown live in the
-    /// suggestion bar, with a build tag — so "did that press register" and
-    /// "which build am I on" are answerable at a glance, no logs, no memory.
-    var diagnosticPressCount = 0
-    static let diagnosticBuildTag = "B26"
-
-    private func installTouchDeliveryProbe() {
-        guard let window = view.window else { return }
-        if let probe = touchProbe, probe.view !== window {
-            probe.view?.removeGestureRecognizer(probe)
-            touchProbe = nil
-        }
-        if touchProbe == nil {
-            let probe = TouchProbeRecognizer()
-            probe.cancelsTouchesInView = false
-            probe.delaysTouchesBegan = false
-            probe.delaysTouchesEnded = false
-            window.addGestureRecognizer(probe)
-            touchProbe = probe
-            Self.diagLog.notice("[touch] window probe installed")
-        }
-
-        var node: UIView? = keyboardView
-        while let current = node {
-            for recognizer in current.gestureRecognizers ?? [] where recognizer !== touchProbe {
-                Self.diagLog.notice("[touch] recognizer \(String(describing: type(of: recognizer)), privacy: .public) on \(String(describing: type(of: current)), privacy: .public) delaysBegan=\(recognizer.delaysTouchesBegan, privacy: .public) cancels=\(recognizer.cancelsTouchesInView, privacy: .public) enabled=\(recognizer.isEnabled, privacy: .public)")
-            }
-            node = current.superview
-        }
-
-        // GEOMETRY PROBE (dead-edge hypothesis + chrome-C H1 detection): if the
-        // iOS 26 glass wrapper insets our hosted window relative to the visual
-        // keyboard, taps near the edges land in HOST territory and are consumed
-        // before ever reaching this process — speed-independent edge misses.
-        // Pure geometry, no user data.
-        let screen = UIScreen.main.bounds
-        let winFrame = window.frame
-        let keyboardFrame = keyboardView.convert(keyboardView.bounds, to: nil)
-        let safeArea = self.view.safeAreaInsets
-        Self.diagLog.notice("[touch] geometry screen=\(String(describing: screen), privacy: .public) window=\(String(describing: winFrame), privacy: .public) grid-in-window=\(String(describing: keyboardFrame), privacy: .public) safeArea=\(String(describing: safeArea), privacy: .public)")
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -2386,9 +2322,6 @@ final class AuraKeyboardController: UIInputViewController {
             nextWordPredictor = cached.predictor
             requestLexiconFromSystem()
             scheduleDocumentSync()
-            if SuggestionBarView.diagnosticTint {
-                log.notice("[bar] assets from process cache — instant")
-            }
             return
         }
 
@@ -2405,13 +2338,6 @@ final class AuraKeyboardController: UIInputViewController {
                 self.nextWordPredictor = assets.predictor
                 if lexicon.isEmpty {
                     self.log.notice("lexicon empty — suggestions degraded, typing unaffected")
-                }
-                if SuggestionBarView.diagnosticTint {
-                    if assets.predictor != nil {
-                        self.log.notice("[bar] assets loaded, predictor present")
-                    } else {
-                        self.log.notice("[bar] assets loaded, predictor MISSING")
-                    }
                 }
                 // The system lexicon absorb was deferred behind the engine.
                 self.requestLexiconFromSystem()
@@ -2546,23 +2472,6 @@ final class AuraKeyboardController: UIInputViewController {
         // catch if some future appearance ever proves that timing wrong.
         installRootViewPositionConstraintsIfNeeded()
         guard view.bounds.width > 0 else { return }
-
-        // 2026-08-14 (KNOWN-12): the counted test proved touches we never see
-        // are delivered to the host app instead, so the host's forwardable
-        // region must not cover where we draw. Answering that needs the whole
-        // frame chain — window, our root view inside it, and the key grid —
-        // sampled on EVERY layout, not once at appearance: the losses come in
-        // runs, so whatever moves must be moving over time. Pure geometry, no
-        // user data.
-        if SuggestionBarView.diagnosticTint, let window = view.window {
-            // Frames into locals first: `Logger.notice` takes its message as an
-            // autoclosure, so implicit `self` is not allowed inside the call.
-            let win = window.frame
-            let rootFrame = view.convert(view.bounds, to: nil)
-            let gridFrame = keyboardView.convert(keyboardView.bounds, to: nil)
-            let barFrame = suggestionBar.convert(suggestionBar.bounds, to: nil)
-            Self.diagLog.notice("[geom] window=\(String(describing: win), privacy: .public) view-in-window=\(String(describing: rootFrame), privacy: .public) grid-in-window=\(String(describing: gridFrame), privacy: .public) bar-in-window=\(String(describing: barFrame), privacy: .public)")
-        }
 
         // 2026-08-11 (KNOWN-12, arm B): in chain mode, constraints own every
         // view this method used to frame by hand (`keyboardView`,
@@ -2832,14 +2741,7 @@ final class AuraKeyboardController: UIInputViewController {
 
     // MARK: - Suggestions
 
-    /// Counter mode served its purpose (build identity + per-press delivery
-    /// verification); it froze the bar's real suggestions, which the founder
-    /// needs back. Flip on only for delivery test sessions.
-    static let diagnosticCounterMode = false
-
     private func updateSuggestions(precedingText: String) {
-        if Self.diagnosticCounterMode, diagnosticPressCount > 0 { return }
-
         // Any new document state invalidates whatever background pass is in
         // flight, whether or not a new one is scheduled below.
         suggestionGeneration &+= 1
@@ -2861,22 +2763,13 @@ final class AuraKeyboardController: UIInputViewController {
         guard fieldTraits.permitsTextAssistance, let engine = suggestionEngine else {
             cachedCorrection = nil
             suggestionBar.clearSuggestions()
-            if SuggestionBarView.diagnosticTint {
-                if !fieldTraits.permitsTextAssistance {
-                    log.notice("[bar] cleared: assistance off for this field")
-                } else {
-                    log.notice("[bar] cleared: engine not loaded yet")
-                }
-            }
             return
         }
         let word = TextEditing.currentWord(before: precedingText)
         if word.isEmpty {
             cachedCorrection = nil
-            if SuggestionBarView.diagnosticTint { log.notice("[bar] prediction pass") }
             showPredictions(precedingText: precedingText)
         } else {
-            if SuggestionBarView.diagnosticTint { log.notice("[bar] correction pass scheduled") }
             scheduleCorrectionBar(word: word, precedingText: precedingText, engine: engine)
         }
     }
@@ -2945,9 +2838,6 @@ final class AuraKeyboardController: UIInputViewController {
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard self.suggestionGeneration == generation else {
-                    if SuggestionBarView.diagnosticTint {
-                        self.log.notice("[bar] stale correction result dropped")
-                    }
                     return
                 }
                 self.cachedCorrection = (word: word, previous: previous, decision: decision)
@@ -3277,13 +3167,6 @@ final class AuraKeyboardController: UIInputViewController {
 extension AuraKeyboardController: KeyboardViewDelegate {
 
     func keyboardView(_ keyboard: KeyboardView, didTouchDown spec: KeySpec, at point: CGPoint) {
-        if Self.diagnosticCounterMode {
-            diagnosticPressCount += 1
-            suggestionBar?.setSuggestions([
-                Suggestion(text: "\(Self.diagnosticBuildTag) · presses \(self.diagnosticPressCount)",
-                           kind: .prediction)
-            ])
-        }
         switch spec.action {
         case .insert:
             feedback?.characterKey()
