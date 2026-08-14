@@ -18,7 +18,9 @@
 #
 # ONE-TIME SETUP IN THE CODEMAGIC UI (secrets cannot live in this file)
 # --------------------------------------------------------------------
-# Team settings -> Code signing identities:
+# Code signing identities -- under personal/user settings on a free account, or under
+# Team settings on a team account. Codemagic's docs only ever describe the team path,
+# but the free tier is personal-accounts-only, so the personal one is what applies here:
 #   * iOS certificates:         upload aura_development.p12 (with its password)
 #   * iOS provisioning profiles: upload ALL FIVE .mobileprovision files
 # `bundle_identifier` below auto-matches the parent bundle ID *and* its extensions, so the
