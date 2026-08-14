@@ -132,6 +132,30 @@ public enum TapAwareCorrector {
         // typos are corrected freely. 1-2 letter tokens stay at distance 1 (a
         // 2-edit reach from a 2-letter word is noise, not a typo).
         let literalIsKnownWord = lexicon.rank(of: lowered) != nil
+
+        // A dropped apostrophe is not a typo — every letter is right and in
+        // order — but edit distance cannot see that: "youre" is one edit from
+        // both "you're" and "your", and "your" is the more frequent of the two,
+        // so ranking picks it every single time (founder report, 2026-08-14).
+        // Restoring the contraction outright is not a guess between candidates;
+        // it is reading the letters the user actually typed. Only fires when
+        // the typed spelling is NOT itself a word, so its/it's, were/we're and
+        // cant/can't stay exactly as typed under the absolute rule below.
+        if !literalIsKnownWord, let restored = lexicon.apostropheRestoration(of: lowered) {
+            let cased = LexiconSuggestionEngine.matchCase(of: literal, to: restored)
+            return (.autocorrect(cased), [.init(word: cased, cost: 0)])
+        }
+
+        // Two words typed as one — either the space never registered or a
+        // letter landed on it. No single-word candidate can reach these, so
+        // they are tried before the neighbour search rather than after it, but
+        // only for out-of-vocabulary tokens: splitting a real word is never
+        // right. See SplitWordCorrector for the anti-over-splitting guards.
+        if !literalIsKnownWord,
+           let split = SplitWordCorrector.splitPreservingCase(literal: literal, lexicon: lexicon) {
+            return (.autocorrect(split), [.init(word: split, cost: 0)])
+        }
+
         let maxDistance = lowered.count <= 2 ? 1 : 2
         var neighbours = lexicon.neighbours(of: lowered, maxDistance: maxDistance, limit: maxCandidates)
         if literalIsKnownWord {
@@ -188,6 +212,23 @@ public enum TapAwareCorrector {
     /// eval harness.
     static var initialCharMismatchPenalty: Double = 12.0
 
+    /// Extra cost per letter of LENGTH difference between the candidate and
+    /// what was typed.
+    ///
+    /// How many keys you pressed is strong evidence about how long the word is:
+    /// fingers substitute far more often than they drop or double letters, so a
+    /// same-length candidate should beat a shorter one that ignores a keystroke
+    /// (founder report, 2026-08-14: five taps meaning "would" were corrected to
+    /// the four-letter "wild"). Without this the aligner is free to prefer
+    /// dropping a letter (deletion, 8.0) over matching an inaccurate tap, whose
+    /// cost is uncapped by default — so one sloppy tap could shorten the word.
+    ///
+    /// Deliberately a soft prior, not a veto: real corrections do change length
+    /// ("awsome" → "awesome"), and this only asks them to be better by more than
+    /// it costs. It also helps there — "awsome" → "some" now pays twice what
+    /// "awesome" pays.
+    static var lengthMismatchPenalty: Double = 6.0
+
     /// Spatial cost of a candidate: the real Bayesian-touch score when taps and
     /// geometry are present, otherwise an edit-distance proxy against the literal
     /// (the literal scores 0 — it is what was typed). Both paths add the
@@ -201,6 +242,13 @@ public enum TapAwareCorrector {
         if let c = candidate.lowercased().first, let l = literal.lowercased().first, c != l {
             initialPenalty = initialCharMismatchPenalty
         }
+        // Length prior. Measured against the LETTERS the candidate spells, so a
+        // restored apostrophe is not charged for punctuation the user could not
+        // have tapped on the letter layer.
+        let candidateLetters = candidate.lowercased().filter { $0.isLetter }.count
+        let typedLetters = literal.lowercased().filter { $0.isLetter }.count
+        initialPenalty += Double(abs(candidateLetters - typedLetters)) * lengthMismatchPenalty
+
         if let taps, let keyboard, !taps.isEmpty {
             return SpatialWordScorer.spatialCost(of: candidate, taps: taps, keyboard: keyboard,
                                                  penalties: penalties) + initialPenalty

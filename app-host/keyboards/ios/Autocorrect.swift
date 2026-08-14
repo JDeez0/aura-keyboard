@@ -90,6 +90,21 @@ public struct Lexicon: Sendable {
     /// whole list.
     private let firstCharacterIndex: [Character: Range<Int>]
 
+    /// Letters-only spelling → the contraction it came from ("youre" → "you're").
+    ///
+    /// Typing an apostrophe costs a layout switch, so people routinely leave it
+    /// out. That is not a typo — every letter is correct and in order — but edit
+    /// distance cannot tell the difference: "youre" is one edit from BOTH
+    /// "you're" (insert the apostrophe) and "your" (delete the e), and "your" is
+    /// four times more frequent, so frequency picks the wrong one every time
+    /// (founder report, 2026-08-14).
+    ///
+    /// Entries whose stripped form is itself a real word — its/it's, were/we're,
+    /// cant/can't, well/we'll, lets/let's — are deliberately EXCLUDED. There the
+    /// typed word is valid and the absolute rule (a real word is never corrected)
+    /// owns the outcome; the contraction may still be offered in the bar.
+    private let apostropheRestorations: [String: String]
+
     public init(entries: [(word: String, rank: Int32)]) {
         let sorted = entries
             .map { (word: $0.word.lowercased(), rank: $0.rank) }
@@ -117,6 +132,38 @@ public struct Lexicon: Sendable {
         self.words = uniqueWords
         self.ranks = uniqueRanks
         self.firstCharacterIndex = index
+
+        // Build the elision index: strip apostrophes, keep only the spellings
+        // that are NOT themselves words, and only where a single contraction
+        // claims that spelling (so an ambiguous stripping is never guessed at).
+        let wordSet = Set(uniqueWords)
+        var restorations: [String: (word: String, rank: Int32)] = [:]
+        var ambiguous: Set<String> = []
+        for (offset, word) in uniqueWords.enumerated() where word.contains("'") {
+            let stripped = word.replacingOccurrences(of: "'", with: "")
+            guard !stripped.isEmpty, !wordSet.contains(stripped) else { continue }
+            let rank = uniqueRanks[offset]
+            if let existing = restorations[stripped] {
+                // Two contractions claim one spelling. Keep the clearly more
+                // frequent one; if they are close, drop both rather than guess.
+                if rank < existing.rank {
+                    restorations[stripped] = (word, rank)
+                } else {
+                    ambiguous.insert(stripped)
+                }
+            } else {
+                restorations[stripped] = (word, rank)
+            }
+        }
+        for key in ambiguous { restorations.removeValue(forKey: key) }
+        self.apostropheRestorations = restorations.mapValues { $0.word }
+    }
+
+    /// The contraction the user meant when they left the apostrophe out, or nil
+    /// if this spelling is a real word, unknown, or ambiguous. See
+    /// `apostropheRestorations`.
+    public func apostropheRestoration(of word: String) -> String? {
+        apostropheRestorations[word.lowercased()]
     }
 
     public var isEmpty: Bool { words.isEmpty }

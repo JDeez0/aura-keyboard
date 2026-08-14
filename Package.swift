@@ -104,6 +104,7 @@ let package = Package(
                 "NextWordPredictor.swift",
                 "SignalEmitter.swift",
                 "SpaceCursorDrag.swift",
+                "SplitWordCorrector.swift",
                 "SuggestionComposer.swift",
                 "SpatialWordScorer.swift",
                 "TapAwareCorrector.swift",
