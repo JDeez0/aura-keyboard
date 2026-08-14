@@ -82,20 +82,36 @@ workflows:
             --archive-method development
           plutil -p "$HOME/export_options.plist"
 
-      - name: Archive unsigned, then sign during export
+      - name: Archive and export the development-signed IPA
         script: |
           set -euo pipefail
-          # Two-phase on purpose. project.yml pins CODE_SIGN_IDENTITY "Apple Distribution"
-          # for Release (it was written for a TestFlight path), which would fight a
-          # development identity at archive time. Archiving unsigned sidesteps that
-          # entirely and signs once, at export, from the development profiles above. It is
-          # also the exact shape that archived successfully under Xcode 26 on 2026-08-07.
+          # Archive SIGNED. An earlier version passed CODE_SIGNING_ALLOWED=NO here to
+          # dodge the CODE_SIGN_IDENTITY "Apple Distribution" that project.yml pins for
+          # Release. That was unnecessary and actively harmful:
+          #
+          #   * Unnecessary — `use-profiles` above rewrites CODE_SIGN_IDENTITY,
+          #     CODE_SIGN_STYLE, PROVISIONING_PROFILE_SPECIFIER and DEVELOPMENT_TEAM in
+          #     every build configuration of every target, so the Distribution pin is
+          #     already gone by the time xcodebuild runs.
+          #   * Harmful — before calling -exportArchive, build-ipa runs
+          #     `codesign -d --entitlements` on the archived .app to decide whether to
+          #     set iCloudContainerEnvironment. That call is not error-handled, so on an
+          #     unsigned archive it raises, and the tool dies with a bare "failed
+          #     unexpectedly" and exit code 9, having never reached the export at all.
+          #
+          # An unsigned archive also carries no entitlements in its binaries, which for
+          # an app whose extensions rely on App Groups and Family Controls is a
+          # correctness risk even when the export happens to succeed.
+          #
+          # Codemagic hides the traceback in its own log file; surface it either way.
+          trap 'echo "=== codemagic tool log (tail) ==="; tail -80 /tmp/codemagic-*.log 2>/dev/null || true' EXIT
           xcode-project build-ipa \
             --project "$XCODE_PROJECT" \
             --scheme "$XCODE_SCHEME" \
             --config Release \
             --export-options-plist "$HOME/export_options.plist" \
-            --archive-xcargs "CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO"
+            --archive-xcargs "COMPILER_INDEX_STORE_ENABLE=NO" \
+            --verbose
 
       - name: Verify all five bundles are signed
         script: |
@@ -115,6 +131,7 @@ workflows:
       - build/ios/ipa/*.ipa
       - build/ios/xcarchive/*.xcarchive
       - /tmp/xcodebuild_logs/*.log
+      - /tmp/codemagic-*.log        # the tool's own traceback, when it dies on itself
 
     publishing:
       email:
