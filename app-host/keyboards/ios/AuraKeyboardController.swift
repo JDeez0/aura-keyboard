@@ -2523,7 +2523,13 @@ final class AuraKeyboardController: UIInputViewController {
         // runs, so whatever moves must be moving over time. Pure geometry, no
         // user data.
         if SuggestionBarView.diagnosticTint, let window = view.window {
-            Self.diagLog.notice("[geom] window=\(String(describing: window.frame), privacy: .public) view-in-window=\(String(describing: view.convert(view.bounds, to: nil)), privacy: .public) grid-in-window=\(String(describing: keyboardView.convert(keyboardView.bounds, to: nil)), privacy: .public) bar-in-window=\(String(describing: suggestionBar.convert(suggestionBar.bounds, to: nil)), privacy: .public)")
+            // Frames into locals first: `Logger.notice` takes its message as an
+            // autoclosure, so implicit `self` is not allowed inside the call.
+            let win = window.frame
+            let rootFrame = view.convert(view.bounds, to: nil)
+            let gridFrame = keyboardView.convert(keyboardView.bounds, to: nil)
+            let barFrame = suggestionBar.convert(suggestionBar.bounds, to: nil)
+            Self.diagLog.notice("[geom] window=\(String(describing: win), privacy: .public) view-in-window=\(String(describing: rootFrame), privacy: .public) grid-in-window=\(String(describing: gridFrame), privacy: .public) bar-in-window=\(String(describing: barFrame), privacy: .public)")
         }
 
         // 2026-08-11 (KNOWN-12, arm B): in chain mode, constraints own every
