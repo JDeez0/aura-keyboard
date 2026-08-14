@@ -912,7 +912,17 @@ final class AuraKeyboardController: UIInputViewController {
     /// outside `view` entirely (the expected, still-acceptable outcome if the
     /// window itself is still oversized: a gap belonging to the host's own
     /// `_UISizeTrackingView`, not to anything in this view hierarchy).
-    private static let useRootViewPositionFix = true
+    /// 2026-08-14 (KNOWN-12): flipped to `false` alongside
+    /// `useSystemHeightOffsetTrick`. See that flag's note for the counted-test
+    /// evidence. Deliberately NOT single-variable: both levers exist to move
+    /// `view` away from the frame the host gave it, and the new evidence
+    /// indicts that whole class of behaviour rather than either instance, so
+    /// the informative test is the null hypothesis — sit exactly where the
+    /// system puts us and see whether touches stop falling through to the host.
+    /// If drops vanish, the cosmetic regression that follows is a price worth
+    /// paying and the right fix is to change what we ASK for, not where we move
+    /// to after the fact.
+    private static let useRootViewPositionFix = false
 
     /// 2026-08-09 (KNOWN-12): seventh experiment lever, and the first
     /// genuinely *structural* one — every prior lever changed how Aura
@@ -1172,7 +1182,19 @@ final class AuraKeyboardController: UIInputViewController {
     /// introduced and has since been fixed. Void result, not a negative
     /// one: this technique cannot be cleanly tested in this codebase
     /// without undoing a different, already-proven-necessary fix.
-    private static let useSystemHeightOffsetTrick = true
+    /// 2026-08-14 (KNOWN-12): flipped to `false`. A counted device test finally
+    /// measured the denominator this investigation never had: of 40 deliberate
+    /// presses, only 18 reached this process, and system logs show every one of
+    /// the missing 22 was delivered to the HOST APP (MobileNotes) instead. Our
+    /// `hitTest` was never called for them, so the routing decision happens
+    /// before this process sees anything. That is only possible if the region
+    /// the host forwards to us does not cover where we draw the keys — and this
+    /// trick, together with `useRootViewPositionFix`, is precisely what moves
+    /// our content away from where the system placed it. Both go off together:
+    /// the question is no longer which one wins the height race, it is whether
+    /// fighting for the height at all is what puts the keys outside the
+    /// forwardable region.
+    private static let useSystemHeightOffsetTrick = false
 
     /// 2026-08-09 (KNOWN-12): sixth experiment lever, prepared alongside the
     /// offset trick but NOT run at the same time — this file's established
@@ -2492,6 +2514,17 @@ final class AuraKeyboardController: UIInputViewController {
         // catch if some future appearance ever proves that timing wrong.
         installRootViewPositionConstraintsIfNeeded()
         guard view.bounds.width > 0 else { return }
+
+        // 2026-08-14 (KNOWN-12): the counted test proved touches we never see
+        // are delivered to the host app instead, so the host's forwardable
+        // region must not cover where we draw. Answering that needs the whole
+        // frame chain — window, our root view inside it, and the key grid —
+        // sampled on EVERY layout, not once at appearance: the losses come in
+        // runs, so whatever moves must be moving over time. Pure geometry, no
+        // user data.
+        if SuggestionBarView.diagnosticTint, let window = view.window {
+            Self.diagLog.notice("[geom] window=\(String(describing: window.frame), privacy: .public) view-in-window=\(String(describing: view.convert(view.bounds, to: nil)), privacy: .public) grid-in-window=\(String(describing: keyboardView.convert(keyboardView.bounds, to: nil)), privacy: .public) bar-in-window=\(String(describing: suggestionBar.convert(suggestionBar.bounds, to: nil)), privacy: .public)")
+        }
 
         // 2026-08-11 (KNOWN-12, arm B): in chain mode, constraints own every
         // view this method used to frame by hand (`keyboardView`,
