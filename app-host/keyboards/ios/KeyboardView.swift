@@ -380,17 +380,23 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
 
         let scale = max(traitCollection.displayScale, 1)
         hitTargets.removeAll(keepingCapacity: true)
-        for (rowIndex, rowFrames) in shifted.enumerated() {
+        for (rowIndex, rowFrames) in frames.enumerated() {
             guard rowIndex < keyViews.count else { break }
             for (keyIndex, rect) in rowFrames.enumerated() {
                 guard keyIndex < keyViews[rowIndex].count else { break }
                 let view = keyViews[rowIndex][keyIndex]
                 let tiledRect = tiledFrames[rowIndex][keyIndex]
+                // Sub-expressions named explicitly: as one UIEdgeInsets literal
+                // this exceeded the type-checker's time budget on Xcode 26.
+                let growTop = CGFloat(rect.y - tiledRect.y)
+                let growLeft = CGFloat(rect.x - tiledRect.x)
+                let growBottom = CGFloat(tiledRect.maxY - rect.maxY)
+                let growRight = CGFloat(tiledRect.maxX - rect.maxX)
                 let grownInset = UIEdgeInsets(
-                    top: capInset.top + CGFloat(rect.y - tiledRect.y),
-                    left: capInset.left + CGFloat(rect.x - tiledRect.x),
-                    bottom: capInset.bottom + CGFloat(tiledRect.maxY - rect.maxY),
-                    right: capInset.right + CGFloat(tiledRect.maxX - rect.maxX))
+                    top: capInset.top + growTop,
+                    left: capInset.left + growLeft,
+                    bottom: capInset.bottom + growBottom,
+                    right: capInset.right + growRight)
                 view.applyMetrics(capInset: grownInset, cornerRadius: cornerRadius)
                 let frame = Self.pixelAligned(tiledRect, scale: scale)
                 view.frame = frame
