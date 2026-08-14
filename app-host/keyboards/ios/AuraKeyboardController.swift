@@ -1076,20 +1076,21 @@ final class AuraKeyboardController: UIInputViewController {
     /// true`: that lever supplies the bottom/leading/trailing superview
     /// pins this chain hangs from. Flip to `false` and revert if
     /// inconclusive or worse, per this file's established practice.
-    /// 2026-08-14 (KNOWN-12): off. Three strikes, discovered the same day:
-    /// (1) its `viewHeight` link is `.required`, which external research
-    /// (SO 26569476, SO 40397338, Clip's demote-then-install) uniformly names
-    /// the one priority a keyboard extension must never claim the height at;
-    /// (2) it kept running after `useRootViewPositionFix` was flipped off,
-    /// despite the doc above declaring that lever a prerequisite — the guard
-    /// never checked it; (3) the counted test showed lost presses are routed
-    /// to the HOST APP in runs, and a bottom-up required chain fighting the
-    /// container is the only live mechanism we own that could keep the
-    /// window/region relationship unsettled over time. The shipped posture is
-    /// now `useRootViewPositionFix` + `useCooperativeContainerFill`:
-    /// pin all four edges, install no height constraint at all — KeyboardKit's
-    /// arrangement, verified against its 9.9.1 source.
-    private static let useContentDrivenHeightChain = false
+    /// 2026-08-14 (KNOWN-12): stays `true`, and the day's whiplash is worth
+    /// recording. External research argued for the KeyboardKit posture
+    /// (pin four edges, claim nothing) and against `.required`, and this flag
+    /// was briefly flipped off on that basis — until the 2026-08-11 on-device
+    /// record was re-read: with this chain, every attach settles to content
+    /// height in ~30ms and the host's per-attach ratchet stops accumulating;
+    /// with the cooperative-fill posture, the ratchet accumulated without
+    /// bound until the keyboard locked up (the original KNOWN-12). Research
+    /// generalization does not outrank an on-device measurement of this exact
+    /// codebase. The `.required` objection also does not apply here: with
+    /// `useRootViewPositionFix` supplying TAMIC-off edge pins and no top pin,
+    /// the graph is fully determined and the device logs show ZERO
+    /// unsatisfiable-constraint reports. The one variable deliberately
+    /// changed for the next build is `useSystemHeightOffsetTrick` -> false.
+    private static let useContentDrivenHeightChain = true
 
     /// 2026-08-09 (KNOWN-12): the lever the 2026-08-09 window-height finding
     /// newly and precisely implicates, and the one thing no attempt in this
