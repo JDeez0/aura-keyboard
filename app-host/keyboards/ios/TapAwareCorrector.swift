@@ -97,7 +97,7 @@ public enum TapAwareCorrector {
                               languageModel: ContextLanguageModel,
                               parameters: WordCorrectionDecider.Parameters = .default,
                               penalties: SpatialWordScorer.Penalties = .default,
-                              maxCandidates: Int = 6) -> CorrectionDecision {
+                              maxCandidates: Int = 24) -> CorrectionDecision {
         rankedDecide(literal: literal, taps: taps, keyboard: keyboard,
                      previousWord: previousWord, lexicon: lexicon,
                      languageModel: languageModel, parameters: parameters,
@@ -115,7 +115,7 @@ public enum TapAwareCorrector {
                                     languageModel: ContextLanguageModel,
                                     parameters: WordCorrectionDecider.Parameters = .default,
                                     penalties: SpatialWordScorer.Penalties = .default,
-                                    maxCandidates: Int = 6)
+                                    maxCandidates: Int = 24)
         -> (decision: CorrectionDecision, ranked: [WordCorrectionDecider.RankedCandidate]) {
         let lowered = literal.lowercased()
         guard !lowered.isEmpty, lowered.allSatisfy({ $0.isLetter }) else {
@@ -229,6 +229,14 @@ public enum TapAwareCorrector {
     /// "awesome" pays.
     static var lengthMismatchPenalty: Double = 6.0
 
+    /// Fraction of one edit's cost forgiven when the substituted letters are
+    /// QWERTY neighbours, on the no-taps proxy path only. The tap path already
+    /// measures real finger distance and needs no proxy for it. 0.5 makes an
+    /// adjacent-key slip cost half of a knowledge error, which is the direction
+    /// every noisy-channel keyboard model takes; the exact value is a tuning
+    /// knob for the eval harness, not a derived constant.
+    static var adjacentKeyDiscount: Double = 0.5
+
     /// Spatial cost of a candidate: the real Bayesian-touch score when taps and
     /// geometry are present, otherwise an edit-distance proxy against the literal
     /// (the literal scores 0 — it is what was typed). Both paths add the
@@ -253,9 +261,26 @@ public enum TapAwareCorrector {
             return SpatialWordScorer.spatialCost(of: candidate, taps: taps, keyboard: keyboard,
                                                  penalties: penalties) + initialPenalty
         }
-        let distance = EditDistance.damerauLevenshtein(Array(literal.lowercased()),
-                                                       Array(candidate.lowercased()),
-                                                       cutoff: literal.count + candidate.count)
-        return Double(distance) * proxyCostPerEdit + initialPenalty
+        let typed = Array(literal.lowercased())
+        let target = Array(candidate.lowercased())
+        let distance = EditDistance.damerauLevenshtein(typed, target,
+                                                       cutoff: typed.count + target.count)
+        var cost = Double(distance) * proxyCostPerEdit
+
+        // Key distance, on the path that has no taps to measure. Hitting "r"
+        // when you meant "t" is a slip of a few millimetres; hitting "r" when
+        // you meant "z" is not the same event, and plain edit distance scores
+        // them identically (founder question, 2026-08-14). With no tap
+        // coordinates the best available proxy is the layout itself: when the
+        // words differ by exactly one substitution and the two letters are
+        // QWERTY neighbours, discount that edit.
+        if distance == 1, typed.count == target.count {
+            let differing = zip(typed, target).filter { $0 != $1 }
+            if differing.count == 1,
+               QWERTYAdjacency.areAdjacent(differing[0].0, differing[0].1) {
+                cost -= proxyCostPerEdit * adjacentKeyDiscount
+            }
+        }
+        return cost + initialPenalty
     }
 }

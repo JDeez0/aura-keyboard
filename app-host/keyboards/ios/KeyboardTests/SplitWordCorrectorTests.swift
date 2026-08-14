@@ -120,3 +120,59 @@ final class LengthPriorTests: XCTestCase {
         }
     }
 }
+
+/// "por" was corrected to "or" rather than "pot" (founder report 2026-08-14).
+/// The cause was candidate TRUNCATION, not scoring: neighbours are collected by
+/// edit distance, sorted by frequency, then cut to a fixed limit before any
+/// spatial evidence applies — and "pot" is rarer than "or", "pro", "par",
+/// "per", "port" and "pop", so it was discarded before it could be scored.
+final class CandidatePoolTests: XCTestCase {
+
+    /// Ordered so that six commoner distance-1 neighbours of "por" sit ahead of
+    /// "pot", reproducing the truncation exactly.
+    private func makeLexicon() -> Lexicon {
+        let words = ["or", "pro", "par", "per", "port", "pop", "pour", "pot", "the"]
+        return Lexicon(entries: words.enumerated().map { (word: $1, rank: Int32($0)) })
+    }
+
+    private func makeModel() -> BigramLanguageModel {
+        BigramLanguageModel(unigramLogProbabilities: [
+            "or": -1.0, "pro": -3.0, "par": -4.0, "per": -3.5, "port": -4.0,
+            "pop": -4.5, "pour": -5.0, "pot": -5.5, "the": -1.0,
+        ], bigramLogProbabilities: [:])
+    }
+
+    func testKeepsTheSpatiallyPlausibleCandidateInThePool() {
+        let ranked = TapAwareCorrector.rankedDecide(
+            literal: "por", taps: nil, keyboard: nil, previousWord: nil,
+            lexicon: makeLexicon(), languageModel: makeModel()).ranked
+        XCTAssertTrue(ranked.contains { $0.word == "pot" },
+                      "a frequency-sorted cut must not drop the adjacent-key candidate")
+    }
+
+    func testDoesNotDropTheLeadingLetterTheUserTyped() {
+        let decision = TapAwareCorrector.decide(
+            literal: "por", taps: nil, keyboard: nil, previousWord: nil,
+            lexicon: makeLexicon(), languageModel: makeModel())
+        if case .autocorrect(let word) = decision {
+            XCTAssertNotEqual(word, "or", "three typed letters starting with p must not become \"or\"")
+        }
+    }
+
+    func testAdjacentKeySubstitutionBeatsADistantOne() {
+        // "por": r->t is one key away, r->p is not. Same distance, same length.
+        let lexicon = Lexicon(entries: [("pot", 5), ("pop", 0), ("the", 1)].map {
+            (word: $0.0, rank: Int32($0.1))
+        })
+        let ranked = TapAwareCorrector.rankedDecide(
+            literal: "por", taps: nil, keyboard: nil, previousWord: nil,
+            lexicon: lexicon,
+            languageModel: BigramLanguageModel(
+                unigramLogProbabilities: ["pot": -4.0, "pop": -4.0, "the": -1.0],
+                bigramLogProbabilities: [:])).ranked
+        let pot = ranked.first { $0.word == "pot" }?.cost
+        let pop = ranked.first { $0.word == "pop" }?.cost
+        XCTAssertNotNil(pot); XCTAssertNotNil(pop)
+        XCTAssertLessThan(pot!, pop!, "r and t are neighbours; r and p are not")
+    }
+}
