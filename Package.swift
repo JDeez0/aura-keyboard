@@ -103,6 +103,7 @@ let package = Package(
                 "KeyboardMode.swift",
                 "NextWordPredictor.swift",
                 "SignalEmitter.swift",
+                "ConfusionSetCorrector.swift",
                 "SpaceCursorDrag.swift",
                 "SplitWordCorrector.swift",
                 "SuggestionComposer.swift",

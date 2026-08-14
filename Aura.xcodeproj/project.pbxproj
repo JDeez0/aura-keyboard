@@ -45,12 +45,14 @@
 		46698101EF383A5019E4AE35 /* AuraShieldConfiguration.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C433B5B3D0ED6EA1B9076042 /* AuraShieldConfiguration.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		48B928BA066ED6B859B168A5 /* ScriptedReflectionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 338471CE94A2CF11EF37028C /* ScriptedReflectionEngine.swift */; };
 		4AFABBC7E21FABCAD466E9CC /* TouchDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45B819EFA276DEA110783164 /* TouchDecoder.swift */; };
+		4BE4FDBC210AD6950601B078 /* SplitWordCorrector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4836956CC8896ADE5CA0A7A7 /* SplitWordCorrector.swift */; };
 		51567CD3BD78C3CE3670A5B5 /* SharedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9E7F4BE625D1D0833E4C11F /* SharedState.swift */; };
 		5227D548F670436BF4032DED /* ShieldConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EBD609C5BABCD8A5FD4A694 /* ShieldConfig.swift */; };
 		545D4AFB0293C3873C5B7587 /* ContextLanguageModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E16EABC488418C1E1231E04 /* ContextLanguageModel.swift */; };
 		54AEFDD2DD83B4BEF7EC0948 /* KeyboardFrameDiagnostic.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCB028B26C09494446AAA1CE /* KeyboardFrameDiagnostic.swift */; };
 		54D8E216168A8FE687951C50 /* PrivacyInventoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A80D11D2164A662CE0BC1619 /* PrivacyInventoryView.swift */; };
 		56300EDBCA5EE134747489BC /* FamilyActivitySelectionBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B656848F4C48A86F9D8446B /* FamilyActivitySelectionBridge.swift */; };
+		5750FB1A8021A5D07BFEA35C /* ConfusionSetCorrector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84221A1ED07586C89EDFD85F /* ConfusionSetCorrector.swift */; };
 		59744DA68530EBBC981EE272 /* AuraCoders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B8C104DEFF00F97D83511B8 /* AuraCoders.swift */; };
 		5AE4F358ACE70A454C5EEC70 /* AuraKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E2334C10F57E190E40C2EC9B /* AuraKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		5C4F0EF3A3251740F655F059 /* AuraCoders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B8C104DEFF00F97D83511B8 /* AuraCoders.swift */; };
@@ -313,6 +315,7 @@
 		4098E664EC967ED59FF2F109 /* NextWordPredictor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextWordPredictor.swift; sourceTree = "<group>"; };
 		44D5719584F66775460420EE /* TapAwareCorrector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapAwareCorrector.swift; sourceTree = "<group>"; };
 		45B819EFA276DEA110783164 /* TouchDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchDecoder.swift; sourceTree = "<group>"; };
+		4836956CC8896ADE5CA0A7A7 /* SplitWordCorrector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitWordCorrector.swift; sourceTree = "<group>"; };
 		48E5E584888F26A2D69DE61E /* AuraDeviceActivityMonitor.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = AuraDeviceActivityMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4ACD07AF3DDE66424ACA5D36 /* InsightsCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsCalculator.swift; sourceTree = "<group>"; };
 		4BA16E035F88F7CC7D376CF4 /* LockoutScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockoutScheduler.swift; sourceTree = "<group>"; };
@@ -340,6 +343,7 @@
 		73FC611A23CCB013B24436B7 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		772DDF8AE2AD690667FC3274 /* Lockout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lockout.swift; sourceTree = "<group>"; };
 		781FD6A48DED08CE77639F32 /* OutputValidatorRedTeamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputValidatorRedTeamTests.swift; sourceTree = "<group>"; };
+		84221A1ED07586C89EDFD85F /* ConfusionSetCorrector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfusionSetCorrector.swift; sourceTree = "<group>"; };
 		8653C22983017E04606E607F /* CriticalAppExemptionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CriticalAppExemptionTests.swift; sourceTree = "<group>"; };
 		87D79B6B6160BAB605B126F8 /* KeyFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyFeedback.swift; sourceTree = "<group>"; };
 		88CD179E80BF331A2FC34333 /* WordCorrectionDecider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordCorrectionDecider.swift; sourceTree = "<group>"; };
@@ -657,6 +661,7 @@
 				69EC058C25E9068EB8DDB56C /* AuraKeyboardController.swift */,
 				8DE4662EED1E2B175F4B5C29 /* Autocorrect.swift */,
 				6DE24DCF6619CD322B641497 /* bigram-en.txt */,
+				84221A1ED07586C89EDFD85F /* ConfusionSetCorrector.swift */,
 				4E16EABC488418C1E1231E04 /* ContextLanguageModel.swift */,
 				FB60B8C9D78BE4B15670071E /* FullAccessGate.swift */,
 				4EFAEFF185BDE8EDC7A66FE9 /* KeyboardConfig.swift */,
@@ -674,6 +679,7 @@
 				F7D315930298B7329F98941F /* SignalEmitter.swift */,
 				BB675B38BF1CFD1930DFC022 /* SpaceCursorDrag.swift */,
 				3CA2443F90DE10AEF5CBE2BB /* SpatialWordScorer.swift */,
+				4836956CC8896ADE5CA0A7A7 /* SplitWordCorrector.swift */,
 				A16E773051824F008E49C049 /* SuggestionBarView.swift */,
 				B61671E9F8DFB2C78542B76C /* SuggestionComposer.swift */,
 				2126622AFD5A58375F4ADCD6 /* SuppressionGates.swift */,
@@ -1089,6 +1095,7 @@
 				2A6D59F0B9AAA2D9CD652FC9 /* AuraClassifier.swift in Sources */,
 				65E4077235E1B0FC77AB4F49 /* AuraKeyboardController.swift in Sources */,
 				902D58A8B77F2B49CC7C7066 /* Autocorrect.swift in Sources */,
+				5750FB1A8021A5D07BFEA35C /* ConfusionSetCorrector.swift in Sources */,
 				545D4AFB0293C3873C5B7587 /* ContextLanguageModel.swift in Sources */,
 				F355C3C64F524163F2C28ED8 /* FullAccessGate.swift in Sources */,
 				D6D4ADD00172C9AFE0ED6F16 /* KeyFeedback.swift in Sources */,
@@ -1104,6 +1111,7 @@
 				32F306F42C11ECC57B8E2819 /* SignalEmitter.swift in Sources */,
 				73083945FC87FFAC20BFF463 /* SpaceCursorDrag.swift in Sources */,
 				AA8DDB65469F70013D747DB0 /* SpatialWordScorer.swift in Sources */,
+				4BE4FDBC210AD6950601B078 /* SplitWordCorrector.swift in Sources */,
 				68CE587AD3D212876E8394CF /* SuggestionBarView.swift in Sources */,
 				D8A5339183B7D6846B83774A /* SuggestionComposer.swift in Sources */,
 				BBDDC69D0A4A6269E8F87822 /* SuppressionGates.swift in Sources */,

@@ -141,9 +141,30 @@ public enum TapAwareCorrector {
         // it is reading the letters the user actually typed. Only fires when
         // the typed spelling is NOT itself a word, so its/it's, were/we're and
         // cant/can't stay exactly as typed under the absolute rule below.
-        if !literalIsKnownWord, let restored = lexicon.apostropheRestoration(of: lowered) {
+        if !literalIsKnownWord, lexicon.apostropheRestoration(of: lowered) != nil {
+            // "the hows and whys" — a determiner in front turns the spelling
+            // back into an ordinary plural noun. Leave it ENTIRELY alone: these
+            // spellings were removed from the lexicon so restoration could
+            // reach them, which also made them out-of-vocabulary, so falling
+            // through here would hand them to ordinary correction instead
+            // ("the hows" became "home" before this guard existed).
+            if ConfusionSetCorrector.isPluralisedNoun(literal: lowered, previousWord: previousWord) {
+                return (.leaveLiteral, [])
+            }
+            let restored = lexicon.apostropheRestoration(of: lowered)!
             let cased = LexiconSuggestionEngine.matchCase(of: literal, to: restored)
             return (.autocorrect(cased), [.init(word: cased, cost: 0)])
+        }
+
+        // A real word may be replaced by a confusable twin ONLY through the
+        // curated table — never by frequency, never by the language model. This
+        // is the single, deliberate exception to the absolute rule below, and
+        // it is the architecture AOSP ships: a dictionary word is immune unless
+        // an explicit allowlist entry names it.
+        if literalIsKnownWord,
+           let corrected = ConfusionSetCorrector.correction(for: literal,
+                                                            previousWord: previousWord) {
+            return (.autocorrect(corrected), [.init(word: corrected, cost: 0)])
         }
 
         // Two words typed as one — either the space never registered or a

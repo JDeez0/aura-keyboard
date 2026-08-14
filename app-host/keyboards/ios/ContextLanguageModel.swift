@@ -23,6 +23,22 @@ import Foundation
 
 /// Scores a word in context. An autocorrect decision combines this with the
 /// spatial cost of the taps and a guard against overriding a valid typed word.
+/// Distinguishes a probability backed by real observed context from one the
+/// model had to invent by backing off.
+///
+/// `logProbability` always returns a number, so a caller cannot tell the
+/// difference between "the corpus saw this pair a thousand times" and "I have
+/// never seen this word after that one, here is its standalone frequency minus
+/// a constant". For ranking spelling candidates that is fine. For overruling a
+/// word the user correctly typed it is not: acting on a backed-off estimate is
+/// acting on no evidence at all, which is exactly how a confusion-pair feature
+/// turns into a machine for rewriting words people meant.
+public protocol ContextEvidenceProviding {
+    /// The probability of `word` after `previousWord`, or nil when the model
+    /// has no actual contextual evidence and would be guessing.
+    func contextualLogProbability(of word: String, given previousWord: String?) -> Double?
+}
+
 public protocol ContextLanguageModel {
     /// `log P(word | previousWord)`. `previousWord` is nil at the start of input
     /// (or when the preceding token isn't a word). Falls back to a unigram prior,
@@ -117,6 +133,21 @@ public struct BigramLanguageModel: ContextLanguageModel {
         }
         if let u = unigram[w] { return u - backoffPenalty }
         return oovLogProbability
+    }
+}
+
+extension BigramLanguageModel: ContextEvidenceProviding {
+
+    /// Real evidence only: a direct bigram, or — for a contraction, which this
+    /// table can never contain directly — the bigram for the word its expansion
+    /// starts with. Anything that would fall through to unigram backoff returns
+    /// nil, so callers that need certainty abstain instead of guessing.
+    public func contextualLogProbability(of word: String, given previousWord: String?) -> Double? {
+        guard let previous = previousWord?.lowercased() else { return nil }
+        let w = word.lowercased()
+        if let p = bigram[Self.key(previous, w)] { return p }
+        if let head = contractionHeads[w], let p = bigram[Self.key(previous, head)] { return p }
+        return nil
     }
 }
 
