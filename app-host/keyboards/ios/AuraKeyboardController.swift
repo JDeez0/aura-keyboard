@@ -922,7 +922,19 @@ final class AuraKeyboardController: UIInputViewController {
     /// If drops vanish, the cosmetic regression that follows is a price worth
     /// paying and the right fix is to change what we ASK for, not where we move
     /// to after the fact.
-    private static let useRootViewPositionFix = false
+    ///
+    /// 2026-08-14, second thought, same day: back to `true` — but as part of a
+    /// COHERENT trio this time, not alone. Flipping only this lever off left
+    /// `useContentDrivenHeightChain`'s required-priority height claim running
+    /// without the superview pins its own doc comment declares it requires.
+    /// The externally-researched verdict (KeyboardKit 9.x source, Apple's
+    /// keyboard docs, SO 26569476 et al.) is that the defensible posture is
+    /// pin-all-edges-and-claim-nothing: this lever supplies the pins,
+    /// `useCooperativeContainerFill` suppresses every height constraint, and
+    /// the chain lever below is now off. TAMIC off with edge pins is not one
+    /// of the height hacks — it is the ordinary Auto Layout attachment every
+    /// working keyboard uses.
+    private static let useRootViewPositionFix = true
 
     /// 2026-08-09 (KNOWN-12): seventh experiment lever, and the first
     /// genuinely *structural* one — every prior lever changed how Aura
@@ -1064,7 +1076,20 @@ final class AuraKeyboardController: UIInputViewController {
     /// true`: that lever supplies the bottom/leading/trailing superview
     /// pins this chain hangs from. Flip to `false` and revert if
     /// inconclusive or worse, per this file's established practice.
-    private static let useContentDrivenHeightChain = true
+    /// 2026-08-14 (KNOWN-12): off. Three strikes, discovered the same day:
+    /// (1) its `viewHeight` link is `.required`, which external research
+    /// (SO 26569476, SO 40397338, Clip's demote-then-install) uniformly names
+    /// the one priority a keyboard extension must never claim the height at;
+    /// (2) it kept running after `useRootViewPositionFix` was flipped off,
+    /// despite the doc above declaring that lever a prerequisite — the guard
+    /// never checked it; (3) the counted test showed lost presses are routed
+    /// to the HOST APP in runs, and a bottom-up required chain fighting the
+    /// container is the only live mechanism we own that could keep the
+    /// window/region relationship unsettled over time. The shipped posture is
+    /// now `useRootViewPositionFix` + `useCooperativeContainerFill`:
+    /// pin all four edges, install no height constraint at all — KeyboardKit's
+    /// arrangement, verified against its 9.9.1 source.
+    private static let useContentDrivenHeightChain = false
 
     /// 2026-08-09 (KNOWN-12): the lever the 2026-08-09 window-height finding
     /// newly and precisely implicates, and the one thing no attempt in this
@@ -1437,8 +1462,11 @@ final class AuraKeyboardController: UIInputViewController {
         // window == visible content). A REQUIRED height on the root view —
         // the arrangement tasty-imitation-keyboard ships at priority 1000.
         // The historical reason to stay at 999 (a tie against the system's
-        // UIView-Encapsulated-Layout-Height) is documented-removed for
-        // new-SDK builds (iOS 26 release note 157208725). If the window
+        // UIView-Encapsulated-Layout-Height) was believed documented-removed
+        // for new-SDK builds via iOS 26 release note 157208725 — but that
+        // note, read in full on 2026-08-14, is scoped to UISearchController
+        // presentation under UIKit "Known Issues" and says nothing about
+        // input views. The premise for .required here was FALSE. If the window
         // settles to this height, the 486/258 anomaly — the last structural
         // difference from every keyboard that receives every touch — is gone.
         let viewHeight = view.heightAnchor.constraint(
@@ -1471,7 +1499,10 @@ final class AuraKeyboardController: UIInputViewController {
     private var contentDrivenViewHeightConstraint: NSLayoutConstraint?
 
     /// The iOS 26 height-settle protocol ("offset trick", Apple Dev Forums
-    /// 799003, DTS-confirmed): the system pins the extension root view with a
+    /// 799003 — a COMMUNITY post in that thread, not DTS: what DTS actually
+    /// confirmed there, 2026-08-14 re-read, is only that the launch resize
+    /// flash is unavoidable and to file feedback; the community recipe also
+    /// uses priority 999, not .required): the system pins the root view with a
     /// hidden `UIView-Encapsulated-Layout-Height` constraint and only accepts
     /// a height change AFTER first draw. Protocol: in `viewIsAppearing` read
     /// the system constraint's constant and set our height to
