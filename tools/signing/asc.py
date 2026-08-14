@@ -25,6 +25,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -38,13 +39,21 @@ SIGNING_DIR = Path.home() / ".aura-signing"
 # The host app plus its four extensions. Every one needs its own profile:
 # -exportArchive signs each embedded bundle separately and fails on the first
 # one it cannot match.
-BUNDLE_IDS = [
+BUNDLE_IDS = os.environ.get("AURA_BUNDLE_IDS", ",".join([
     "com.jasperdeen.aura",
     "com.jasperdeen.aura.keyboard",
     "com.jasperdeen.aura.deviceactivity",
     "com.jasperdeen.aura.shieldconfig",
     "com.jasperdeen.aura.shieldaction",
-]
+])).split(",")
+
+# Profile names are namespaced so `mint` only ever deletes and recreates its own,
+# and so the minimal-kbd control experiment cannot clobber Aura's five.
+PROFILE_PREFIX = os.environ.get("AURA_PROFILE_PREFIX", "Aura Dev ")
+
+# Registering a bundle ID is only wanted deliberately (the control experiment
+# needs two new ones); minting for Aura should never invent identifiers.
+CREATE_MISSING_BUNDLE_IDS = os.environ.get("AURA_CREATE_BUNDLE_IDS") == "1"
 
 # Device UDIDs are deliberately NOT hardcoded here — this repo keeps Apple account
 # identifiers out of version control (see app-host/ios/project.yml on DEVELOPMENT_TEAM).
@@ -145,11 +154,35 @@ def cmd_mint(asc: ASC) -> int:
                 if c["attributes"]["certificateType"] == "DEVELOPMENT"]
     print(f"existing DEVELOPMENT certificates: {len(existing)}")
 
-    print("creating DEVELOPMENT certificate from our own CSR...")
-    cert = asc.post("/v1/certificates", {
-        "data": {"type": "certificates",
-                 "attributes": {"certificateType": "DEVELOPMENT", "csrContent": csr}}
-    })["data"]
+    # Reuse before creating. Apple caps development certificates at a small,
+    # undocumented number and hard-fails once it is reached, so minting a second
+    # time (for the control-experiment bundle IDs, say) must not burn a slot.
+    # A certificate is "ours" iff it certifies the public half of our key.
+    def modulus_of(pem_or_der: bytes, form: str) -> str:
+        r = subprocess.run(["openssl", "x509", "-inform", form, "-noout", "-modulus"],
+                           input=pem_or_der, stdout=subprocess.PIPE)
+        return r.stdout.decode().strip()
+
+    key_mod = subprocess.run(
+        ["openssl", "rsa", "-in", str(SIGNING_DIR / "aura_development.key"),
+         "-noout", "-modulus"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
+
+    cert = None
+    for c in existing:
+        der = base64.b64decode(c["attributes"]["certificateContent"])
+        if modulus_of(der, "DER") == key_mod:
+            cert = c
+            print(f"reusing existing certificate {c['attributes'].get('displayName')}")
+            break
+
+    if cert is None:
+        print("creating DEVELOPMENT certificate from our own CSR...")
+        cert = asc.post("/v1/certificates", {
+            "data": {"type": "certificates",
+                     "attributes": {"certificateType": "DEVELOPMENT", "csrContent": csr}}
+        })["data"]
+
     cert_id = cert["id"]
     der = base64.b64decode(cert["attributes"]["certificateContent"])
     (SIGNING_DIR / "aura_development.cer").write_bytes(der)
@@ -181,13 +214,26 @@ def cmd_mint(asc: ASC) -> int:
     # 3. Profiles, one per bundle ID.
     bundles = {b["attributes"]["identifier"]: b["id"]
                for b in asc.get_all("/v1/bundleIds")}
-    out_dir = SIGNING_DIR / "profiles"
+    if CREATE_MISSING_BUNDLE_IDS:
+        for bid in BUNDLE_IDS:
+            if bid in bundles:
+                continue
+            b = asc.post("/v1/bundleIds", {
+                "data": {"type": "bundleIds",
+                         "attributes": {"identifier": bid, "name": bid.replace(".", " "),
+                                        "platform": "IOS"}}
+            })["data"]
+            bundles[bid] = b["id"]
+            print(f"registered bundle ID: {bid}")
+
+    out_dir = SIGNING_DIR / ("profiles" if PROFILE_PREFIX == "Aura Dev "
+                             else PROFILE_PREFIX.strip().lower().replace(" ", "-"))
     out_dir.mkdir(exist_ok=True)
 
     # A profile name is not a key, so stale same-named profiles accumulate and
     # -exportArchive may pick the wrong one. Delete ours before recreating.
     for p in asc.get_all("/v1/profiles"):
-        if p["attributes"]["name"].startswith("Aura Dev "):
+        if p["attributes"]["name"].startswith(PROFILE_PREFIX):
             asc._call("DELETE", f"/v1/profiles/{p['id']}")
             print(f"removed stale profile: {p['attributes']['name']}")
 
@@ -199,7 +245,7 @@ def cmd_mint(asc: ASC) -> int:
         prof = asc.post("/v1/profiles", {
             "data": {
                 "type": "profiles",
-                "attributes": {"name": f"Aura Dev {bid}",
+                "attributes": {"name": f"{PROFILE_PREFIX}{bid}",
                                "profileType": "IOS_APP_DEVELOPMENT"},
                 "relationships": {
                     "bundleId": {"data": {"type": "bundleIds", "id": bundles[bid]}},

@@ -140,3 +140,64 @@ workflows:
         notify:
           success: true
           failure: true
+
+  # ---------------------------------------------------------------------------
+  # The KNOWN-12 control experiment. tools/minimal-kbd is Apple's stock keyboard
+  # template with NO height constraint, no timers, no lexicon, no app group --
+  # deliberately none of the things Aura does. It was written 2026-08-11 and has
+  # never been built, because it needed the Mac VM.
+  #
+  # It answers the one question three weeks of investigation never separated:
+  # does AURA'S CODE cause touches to be routed to the host app, or does this
+  # device/pipeline do it to any third-party keyboard? Aura was only ever
+  # compared against Gboard -- a different codebase, toolchain, SDK, signing
+  # chain and install path, all changing at once.
+  #
+  # Install it, enable "KbdProbe" in Settings, and run the same counted press
+  # test. If the probe drops presses too, the cause is not in Aura's code.
+  # ---------------------------------------------------------------------------
+  kbdprobe-control:
+    name: KbdProbe control experiment (minimal keyboard)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+
+    environment:
+      xcode: 26.6
+      ios_signing:
+        distribution_type: development
+        bundle_identifier: com.jasperdeen.kbdprobe
+      vars:
+        PROBE_PROJECT: "tools/minimal-kbd/KbdProbe.xcodeproj"
+
+    scripts:
+      - name: Generate KbdProbe.xcodeproj
+        script: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen generate --spec tools/minimal-kbd/project.yml --project tools/minimal-kbd
+          xcodebuild -project "$PROBE_PROJECT" -list
+
+      - name: Apply provisioning profiles
+        script: |
+          set -euo pipefail
+          COUNT=$(find "$HOME/Library/MobileDevice/Provisioning Profiles" -name '*.mobileprovision' 2>/dev/null | wc -l | tr -d ' ')
+          echo "profiles present: $COUNT"
+          xcode-project use-profiles --project "$PROBE_PROJECT" --archive-method development
+          plutil -p "$HOME/export_options.plist"
+
+      - name: Archive and export
+        script: |
+          set -euo pipefail
+          trap 'echo "=== codemagic tool log (tail) ==="; tail -80 /tmp/codemagic-*.log 2>/dev/null || true' EXIT
+          xcode-project build-ipa \
+            --project "$PROBE_PROJECT" \
+            --scheme ProbeHost \
+            --config Release \
+            --export-options-plist "$HOME/export_options.plist" \
+            --archive-xcargs "COMPILER_INDEX_STORE_ENABLE=NO" \
+            --verbose
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - /tmp/codemagic-*.log
