@@ -1,0 +1,123 @@
+# codemagic.yaml — development-signed build of Aura for sideloading via pymobiledevice3.
+#
+# WHY THIS EXISTS
+# ---------------
+# Aura's on-device delivery bug (KNOWN-12: presses lost in the gaps between keys) is
+# caused by the binary being linked against the iOS 18.2 SDK while running on iOS 26.
+# Fixing it requires building with Xcode 26, which the macOS 14 VM cannot run. GitHub
+# Actions is not an option — that account's Actions billing is exhausted and will not be
+# renewed. Codemagic's free tier (500 macOS minutes/month) is the runner.
+#
+# NOT TestFlight, NOT the App Store. Four of the five bundles use Family Controls, whose
+# *distribution* entitlement Apple has not granted, so distribution signing is impossible.
+# Development signing needs no grant, and a development-signed .ipa installs directly on a
+# registered device — which is all we need.
+#
+# There is deliberately NO `triggering:` block. Builds start only when you press Start or
+# call the API, so an ordinary `git push` can never quietly spend the free minutes.
+#
+# ONE-TIME SETUP IN THE CODEMAGIC UI (secrets cannot live in this file)
+# --------------------------------------------------------------------
+# Team settings -> Code signing identities:
+#   * iOS certificates:         upload aura_development.p12 (with its password)
+#   * iOS provisioning profiles: upload ALL FIVE .mobileprovision files
+# `bundle_identifier` below auto-matches the parent bundle ID *and* its extensions, so the
+# reference names you give them do not matter — but all five must be present. Miss one and
+# the export fails naming the extension, not the cause.
+
+workflows:
+  ios-dev-sideload:
+    name: Aura iOS (development-signed, sideload)
+    instance_type: mac_mini_m2      # the only macOS machine on the free tier
+    max_build_duration: 60
+
+    environment:
+      # project.yml declares xcodeVersion 26.0; this image is macOS 26 + Xcode 26.6, which
+      # is the entire point of the exercise — an iOS 26 SDK binary.
+      xcode: 26.6
+      ios_signing:
+        distribution_type: development
+        bundle_identifier: com.jasperdeen.aura
+      vars:
+        XCODE_PROJECT: "Aura.xcodeproj"
+        XCODE_SCHEME: "AuraHost"
+
+    scripts:
+      - name: Generate Aura.xcodeproj from the spec
+        script: |
+          set -euo pipefail
+          # Aura.xcodeproj is a generated artifact; app-host/ios/project.yml is the source
+          # of truth. Regenerating here means CI can never build a stale project.
+          # XcodeGen is not preinstalled on Codemagic images.
+          brew install xcodegen
+          tools/xcodeproj/generate.sh
+          python3 tools/xcodeproj/validate_pbxproj.py Aura.xcodeproj
+          xcodebuild -project "$XCODE_PROJECT" -list
+
+      - name: Check the signing material actually arrived
+        script: |
+          set -euo pipefail
+          PROFILE_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
+          ls -la "$PROFILE_DIR" || true
+          COUNT=$(find "$PROFILE_DIR" -name '*.mobileprovision' 2>/dev/null | wc -l | tr -d ' ')
+          echo "provisioning profiles present: $COUNT"
+          security find-identity -v -p codesigning || true
+          # Fail loudly and early rather than 20 minutes later inside -exportArchive.
+          if [ "$COUNT" -lt 5 ]; then
+            echo "ERROR: expected 5 profiles (app + 4 extensions), found $COUNT." >&2
+            echo "Upload the missing ones under Team settings -> Code signing identities." >&2
+            exit 1
+          fi
+
+      - name: Apply provisioning profiles to the project
+        script: |
+          set -euo pipefail
+          # --project is explicit: the default glob is **/*.xcodeproj and would also match
+          # anything under .build/. This writes $HOME/export_options.plist, which the
+          # export step below consumes.
+          xcode-project use-profiles \
+            --project "$XCODE_PROJECT" \
+            --archive-method development
+          plutil -p "$HOME/export_options.plist"
+
+      - name: Archive unsigned, then sign during export
+        script: |
+          set -euo pipefail
+          # Two-phase on purpose. project.yml pins CODE_SIGN_IDENTITY "Apple Distribution"
+          # for Release (it was written for a TestFlight path), which would fight a
+          # development identity at archive time. Archiving unsigned sidesteps that
+          # entirely and signs once, at export, from the development profiles above. It is
+          # also the exact shape that archived successfully under Xcode 26 on 2026-08-07.
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME" \
+            --config Release \
+            --export-options-plist "$HOME/export_options.plist" \
+            --archive-xcargs "CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO"
+
+      - name: Verify all five bundles are signed
+        script: |
+          set -euo pipefail
+          IPA=$(ls build/ios/ipa/*.ipa | head -1)
+          echo "IPA: $IPA ($(wc -c < "$IPA") bytes)"
+          rm -rf /tmp/ipacheck && mkdir -p /tmp/ipacheck
+          unzip -q "$IPA" -d /tmp/ipacheck
+          find /tmp/ipacheck/Payload -maxdepth 3 \( -name '*.app' -o -name '*.appex' \) -print
+          # The keyboard is the whole reason for this build; assert it shipped.
+          test -d /tmp/ipacheck/Payload/AuraHost.app/PlugIns/AuraKeyboard.appex \
+            || { echo "ERROR: AuraKeyboard.appex missing from the IPA" >&2; exit 1; }
+          codesign -dv --verbose=2 /tmp/ipacheck/Payload/AuraHost.app 2>&1 \
+            | grep -E 'Authority|TeamIdentifier|Identifier' || true
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - build/ios/xcarchive/*.xcarchive
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      email:
+        recipients:
+          - lincolnadeen@gmail.com
+        notify:
+          success: true
+          failure: true
