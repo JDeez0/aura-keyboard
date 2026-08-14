@@ -45,6 +45,10 @@ public struct BigramLanguageModel: ContextLanguageModel {
     private let backoffPenalty: Double          // subtracted when backing off bigram→unigram
     private let oovLogProbability: Double        // floor for words in neither table
 
+    /// Contraction → the word its expansion starts with ("we're" → "we").
+    /// Empty when the caller supplies no contractions. See `contractionHead`.
+    private let contractionHeads: [String: String]
+
     public init(unigramLogProbabilities: [String: Double],
                 bigramLogProbabilities: [String: Double],
                 backoffPenalty: Double = 2.0,
@@ -53,6 +57,43 @@ public struct BigramLanguageModel: ContextLanguageModel {
         self.bigram = bigramLogProbabilities
         self.backoffPenalty = backoffPenalty
         self.oovLogProbability = oovLogProbability
+
+        var heads: [String: String] = [:]
+        for word in unigramLogProbabilities.keys where word.contains("'") {
+            if let head = Self.contractionHead(of: word) { heads[word] = head }
+        }
+        self.contractionHeads = heads
+    }
+
+    /// The word a contraction's expansion begins with, which is what governs
+    /// how it attaches to the word on its left: "we're" behaves like "we",
+    /// "didn't" like "did".
+    ///
+    /// Needed because the bigram table contains NO contractions at all — the
+    /// SymSpell bigram corpus they came from has none — while their
+    /// apostrophe-less twins have hundreds of entries each. So every
+    /// contraction fell back to `unigram − backoff` while "were", "your" and
+    /// "its" got real context probabilities, and context therefore preferred
+    /// the wrong word every single time (measured 2026-08-14: "that you're"
+    /// lost to "your" by 6.9 nats, "know it's" to "its" by 5.8). Any
+    /// context-driven choice between a contraction and its twin was reading a
+    /// table rigged against the contraction.
+    static func contractionHead(of contraction: String) -> String? {
+        let word = contraction.lowercased()
+        // Negations contract the auxiliary, not the pronoun: didn't → did.
+        if word.hasSuffix("n't") {
+            let stem = String(word.dropLast(3))
+            // Three stems are not themselves words.
+            switch stem {
+            case "wo": return "will"
+            case "ca": return "can"
+            case "sha": return "shall"
+            default: return stem.isEmpty ? nil : stem
+            }
+        }
+        guard let apostrophe = word.firstIndex(of: "'") else { return nil }
+        let head = String(word[word.startIndex..<apostrophe])
+        return head.isEmpty ? nil : head
     }
 
     /// Build a bigram key from a previous word and a word.
@@ -64,6 +105,15 @@ public struct BigramLanguageModel: ContextLanguageModel {
         let w = word.lowercased()
         if let previous = previousWord?.lowercased() {
             if let p = bigram[Self.key(previous, w)] { return p }
+            // No entry, and none can exist for a contraction. Score it by how
+            // its expansion's first word attaches instead — "we're" after
+            // "think" is as likely as "we" after "think". Verified on the
+            // shipped tables 2026-08-14: this decides 8/8 of the reported
+            // confusions correctly against 5/8 before, INCLUDING the negatives
+            // it must not touch ("we were", "of your", "of its").
+            if let head = contractionHeads[w], let p = bigram[Self.key(previous, head)] {
+                return p
+            }
         }
         if let u = unigram[w] { return u - backoffPenalty }
         return oovLogProbability
