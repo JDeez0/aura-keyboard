@@ -375,6 +375,81 @@ final class AuraKeyboardController: UIInputViewController {
         }
     }
 
+    // MARK: - Host chrome probe (strategy C, measurement phase)
+
+    /// 2026-08-15: capture-only. Emits the geometry `HostChromeProbe` reads so
+    /// we can compare a Liquid-Glass host (Notes) against a bare one (Spotify)
+    /// and find out whether the reserved strips the forums describe are
+    /// actually visible from inside this process. NOTHING acts on the verdict —
+    /// see `KeyboardView.enableHostAdaptiveChrome`. Flip this off once the
+    /// question is settled; it is separate from `enableKnown12Diagnostics` so
+    /// retiring those does not silently retire this.
+    static let enableHostChromeProbe = true
+
+    /// The last line emitted, so a keyboard that lays out dozens of times per
+    /// appearance logs once per genuine change instead of flooding the capture.
+    private var lastHostChromeProbeLine: String?
+
+    /// Unlike every other log line in this file, this one interpolates real
+    /// numbers, so it needs `privacy: .public` or os_log redacts it to
+    /// `<private>` and the capture is worthless. Safe by construction: the
+    /// `Geometry` type has no field that can hold text, and
+    /// `HostChromeProbe.description` is tested to emit geometry only.
+    private func logHostChromeProbe() {
+        guard Self.enableHostChromeProbe else { return }
+        guard let window = view.window, view.bounds.width > 0 else { return }
+
+        let frameInWindow = view.convert(view.bounds, to: window)
+        let geometry = HostChromeProbe.Geometry(
+            viewMinXInWindow: Double(frameInWindow.minX),
+            viewMinYInWindow: Double(frameInWindow.minY),
+            viewWidth: Double(frameInWindow.width),
+            viewHeight: Double(frameInWindow.height),
+            windowWidth: Double(window.bounds.width),
+            windowHeight: Double(window.bounds.height),
+            screenWidth: window.windowScene.map { Double($0.screen.bounds.width) },
+            safeAreaTop: Double(view.safeAreaInsets.top),
+            safeAreaLeft: Double(view.safeAreaInsets.left),
+            safeAreaRight: Double(view.safeAreaInsets.right),
+            safeAreaBottom: Double(view.safeAreaInsets.bottom),
+            layoutMarginTop: Double(view.layoutMargins.top),
+            layoutMarginLeft: Double(view.layoutMargins.left),
+            layoutMarginRight: Double(view.layoutMargins.right))
+
+        // Recorded, not acted on: `KeyboardChromePolicy.adaptiveToHost` is off,
+        // so this changes no pixel. When it is turned on, the repaint trigger
+        // has to be added here alongside it — a verdict that flips mid-session
+        // will not redraw anything by itself.
+        HostChromeProbe.lastVerdict = HostChromeProbe.verdict(for: geometry)
+
+        let line = HostChromeProbe.description(of: geometry)
+        guard line != lastHostChromeProbeLine else { return }
+        lastHostChromeProbeLine = line
+        // `notice`, not `debug`: this is a one-shot measurement taken during a
+        // live capture session with the founder, deduplicated to a handful of
+        // lines per appearance. Debug-level records are the ones a busy system
+        // is free to drop, and a dropped line here costs another build cycle.
+        log.notice("[chrome] \(line, privacy: .public)")
+    }
+
+    /// H2 from the strategy-C research: the ancestor class names, once per
+    /// appearance. A pure `NSStringFromClass` read — no `value(forKey:)`, no
+    /// private property access — kept as a diagnostic only, never a decision
+    /// input, because private class names churn every release. If the glass
+    /// wrapper turns out to live in this process's own hierarchy, this is
+    /// where it shows up; if it lives in the host's, this will read identically
+    /// in both host types and rule the whole approach out in one capture.
+    private func logViewHierarchyFingerprint() {
+        guard Self.enableHostChromeProbe else { return }
+        var names: [String] = []
+        var cursor: UIView? = view
+        while let current = cursor, names.count < 8 {
+            names.append(NSStringFromClass(type(of: current)))
+            cursor = current.superview
+        }
+        log.notice("[chrome] chain: \(names.joined(separator: " < "), privacy: .public)")
+    }
+
     /// `_UIHostedWindow.hostingHandle` and `_UIHostedWindowHostingHandle
     /// .rootLayerFrame` are real, declared properties — confirmed via a real
     /// reverse-engineered header (`qingralf/iOS26-Runtime-Headers`,
@@ -1782,6 +1857,7 @@ final class AuraKeyboardController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         log.debug("[height] lifecycle: viewDidAppear")
+        logViewHierarchyFingerprint()
 
         // 2026-08-09 (KNOWN-12): the correction half of
         // `useSystemHeightOffsetTrick` — thread 799003's fix corrects to the
@@ -2483,6 +2559,11 @@ final class AuraKeyboardController: UIInputViewController {
         // catch if some future appearance ever proves that timing wrong.
         installRootViewPositionConstraintsIfNeeded()
         guard view.bounds.width > 0 else { return }
+
+        // Capture-only, de-duplicated to one line per genuine change. See
+        // `logHostChromeProbe`. Runs before the chain branch below returns, so
+        // the shipped configuration is the one that gets measured.
+        logHostChromeProbe()
 
         // 2026-08-11 (KNOWN-12, arm B): in chain mode, constraints own every
         // view this method used to frame by hand (`keyboardView`,

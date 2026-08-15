@@ -181,28 +181,40 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         // in the estimate is attenuated to 5% of itself, so even a hard-tinted
         // host (Gemini blue, (45,47,65)) lands within one level. See
         // docs/research/keyboard-background-architecture.md.
-        if isOS26OrLater {
-            return theme.keyboardBackground.withAlphaComponent(touchCarryingAlpha)
-        }
-
+        //
         // Pre-26: the system draws no surface behind the extension, so we must —
-        // clear when transparency is allowed, opaque calibrated gray under Reduce
-        // Transparency (see KeyboardTheme.keyboardBackground for the calibration).
-        guard useSystemChromeBackground, !UIAccessibility.isReduceTransparencyEnabled else {
-            return theme.keyboardBackground
+        // near-clear when transparency is allowed, opaque calibrated gray under
+        // Reduce Transparency (see KeyboardTheme.keyboardBackground for the
+        // calibration).
+        //
+        // NEAR-clear in both branches, deliberately never `.clear` — the
+        // delivery-loss root cause (2026-08-12, slow-tap probe): the host-side
+        // layer carrying this hosted keyboard passes touches THROUGH
+        // fully-transparent pixels to the app behind it. With a 0-alpha
+        // background, every tap that landed between key caps or on a cap's
+        // inset margin vanished before reaching this process (5/5 slow taps
+        // left of Q on the opaque cap delivered; 4/5 in the transparent G–H gap
+        // and 5/5 on the space bar's transparent bottom inset were swallowed —
+        // measured at one tap per second, so no speed effect). Near-zero alpha
+        // is visually imperceptible over the system glass but makes the surface
+        // touch-carrying. 0.02 improved but did not eliminate the G–H dead spot
+        // (founder retest) → 0.05.
+        //
+        // 2026-08-15: the CHOICE between those two outcomes moved to
+        // `KeyboardChromePolicy`, which is pure Swift and therefore tested on
+        // Linux — this file imports UIKit and is excluded from that package, so
+        // until now the most-reverted decision in the product had no test. The
+        // outcomes and the configurations that reach them are unchanged; this
+        // function is now the mapping from the answer to a UIColor, nothing more.
+        let environment = KeyboardChromePolicy.Environment(
+            isOS26OrLater: isOS26OrLater,
+            reduceTransparency: UIAccessibility.isReduceTransparencyEnabled,
+            useSystemChromeBackground: useSystemChromeBackground,
+            hostSurface: HostChromeProbe.lastVerdict)
+        switch KeyboardChromePolicy.paint(for: environment) {
+        case .tintedVeil: return theme.keyboardBackground.withAlphaComponent(touchCarryingAlpha)
+        case .opaque:     return theme.keyboardBackground
         }
-        // NEAR-clear, deliberately not .clear — the delivery-loss root cause
-        // (2026-08-12, slow-tap probe): the host-side layer carrying this
-        // hosted keyboard passes touches THROUGH fully-transparent pixels to
-        // the app behind it. With a 0-alpha background, every tap that landed
-        // between key caps or on a cap's inset margin vanished before reaching
-        // this process (5/5 slow taps left of Q on the opaque cap delivered;
-        // 4/5 in the transparent G–H gap and 5/5 on the space bar's transparent
-        // bottom inset were swallowed — measured at one tap per second, so no
-        // speed effect). Near-zero alpha is visually imperceptible over the
-        // system glass but makes the surface touch-carrying. 0.02 improved but
-        // did not eliminate the G–H dead spot (founder retest) → 0.05.
-        return theme.keyboardBackground.withAlphaComponent(touchCarryingAlpha)
     }
 
     /// How opaque the keyboard's own background has to be for the render server

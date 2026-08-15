@@ -375,3 +375,77 @@ Notes:
 - https://en.wikipedia.org/wiki/Gboard (iOS build discontinued 2022)
 - https://www.devtechie.com/blog/98c83c2f-0a12-4945-89f5-9f5489400ede (ConcentricRectangle)
 - Own device measurements: docs/research/keyboard-background-architecture.md
+
+---
+
+## 2026-08-15 — measurement layer shipped, and a strategic finding that shrinks the whole feature
+
+### What shipped (no pixel changed)
+- `HostChromeProbe` (pure Swift, Linux-tested): a `Geometry` value the controller
+  fills from `view`/`window`/`screen`, and a `verdict` — `systemWrapper`,
+  `bareHost`, `unknown` — computed from H1 (edge insets), plus the two backup
+  discriminators (top inset, window narrower than screen).
+- `AuraKeyboardController.logHostChromeProbe()` emits one `[chrome]` line per
+  genuine geometry change at `notice` level with `privacy: .public` — the file's
+  usual static-string style redacts numbers to `<private>`, which is exactly
+  what a measurement pass cannot afford. `logViewHierarchyFingerprint()` dumps
+  the ancestor class chain once per appearance (H2, diagnostic only).
+- `scripts/capture_chrome_probe.sh <label>` — turnkey per-host capture.
+- `KeyboardChromePolicy`: the chrome decision itself, lifted OUT of
+  `KeyboardView.resolvedChromeBackground` into pure Swift. Until now the single
+  most-reverted decision in the product — the one confirmed perfect on
+  2026-08-15 — lived in a UIKit file excluded from the Linux package and had no
+  test anywhere. Nine tests now pin it, including that the host verdict is inert
+  while `adaptiveToHost` is off.
+- `KeyboardChromePolicy.adaptiveToHost = false`. The `bareHost` branch is
+  written and tested; nothing reaches it.
+
+### Why nothing was enabled
+The thresholds are a hypothesis. Whether a glass host's reserved strips are
+visible from inside the extension has never been measured, and the asymmetry is
+severe: a false `bareHost` in Notes paints an opaque slab inside the system's
+rounded container (the seam bug already fixed once), while a false
+`systemWrapper` in Spotify is merely today's behaviour. So `unknown` resolves to
+the glass path, and the flag waits on a two-host capture.
+
+### The finding that changes the value of the feature
+Live research 2026-08-15 (pi-research, depth 1):
+
+1. **No detection API was added in iOS 26.1 → 26.6.** The release notes cover
+   keyboard fixes (diacritic selection in 26.1) but introduce nothing for host
+   identification; `UITraitCollection` in fact *lost* API to deprecation
+   (`init(traitsFrom:)`, `containsTraits(in:)`). Detection stays heuristic.
+   [1][2][4][5]
+2. **Xcode 27 removes `UIDesignRequiresCompatibility` entirely, making Liquid
+   Glass mandatory for App Store submissions.** [8] Every app that ships an
+   update after that becomes a glass host. **The bare-host population that
+   strategy C exists to serve is shrinking to zero on Apple's own schedule.**
+3. **The production consensus is not detection — it is opaque components.** The
+   ecosystem answer to "transparent renders black in legacy hosts" is to make
+   every keycap, callout and button opaque in its own right and stop depending
+   on the background at all. [13][15] Aura already does this: caps are
+   `white 0.42` opaque and were measured correct on device 2026-08-12.
+4. Host identification is treated as permanently lost by KeyboardKit, which
+   moved to user-facing configuration instead. [1]
+
+### What this implies
+The remaining bare-host defect is narrow. The black globe/mic dock is **outside
+our paintable frame** and strategy C cannot fix it — that was already accepted.
+The rounded top is absent because the system did not draw one. What is left is
+the key-grid backing compositing near-black under the 5% veil, between key caps
+that are already correct. **It has never been reported by the founder**, and the
+2026-08-14 veil-tint change is the first build where it would look any different
+from before.
+
+So the honest sequence is: capture the two hosts (evidence, cheap), and look at
+Spotify with fresh eyes (is there a defect at all?). If the probe cannot tell
+the hosts apart, or the bare-host look is fine, strategy C should be *dropped*
+rather than shipped — carrying a fragile per-release heuristic next to the one
+rendering path that is currently perfect, for a host population Apple is
+deleting, is a bad trade.
+
+Sources as numbered in the research report: [1] developer.apple.com/documentation/uikit/uiinputviewcontroller,
+[2] .../uikit/uitraitcollection, [4] .../ios-ipados-26_1-release-notes,
+[5] .../ios-ipados-26_6-release-notes, [8] byteiota.com/liquid-glass-ios27-mandatory,
+[13] developer.apple.com/forums/thread/793686,
+[15] keyboardkit.com/blog/2025/07/28/custom-ios-keyboard-extensions-and-liquid-glass.
