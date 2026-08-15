@@ -107,6 +107,7 @@ let package = Package(
                 "KeyboardLayout.swift",
                 "KeyboardMode.swift",
                 "NextWordPredictor.swift",
+                "PersonalBaseline.swift",
                 "ProperNouns.swift",
                 "RetroCorrector.swift",
                 "SignalEmitter.swift",
