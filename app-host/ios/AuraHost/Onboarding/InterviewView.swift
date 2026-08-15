@@ -166,22 +166,7 @@ struct InterviewView: View {
             }
 
         case .confirmSignals(let suggested):
-            Section {
-                ForEach(SignalKind.allCases, id: \.self) { signal in
-                    Toggle(Self.label(for: signal), isOn: Binding(
-                        get: { state.signals.contains(signal) },
-                        set: { on in
-                            if on { state.signals.insert(signal) } else { state.signals.remove(signal) }
-                        }))
-                }
-            } header: {
-                Text("When it happens, what's usually true?")
-            } footer: {
-                Text(suggested.isEmpty
-                     ? "This is everything Aura can notice from the keyboard — it can't read the room, only the typing. Pick whatever fits."
-                     : "I've ticked what your description sounded like. Change anything I got wrong.")
-            }
-            .onAppear { if state.signals.isEmpty { state.signals = suggested } }
+            SignalsSection(suggested: suggested, signals: $state.signals)
 
         case .levelFor(let signal):
             LevelSection(signal: signal,
@@ -194,20 +179,7 @@ struct InterviewView: View {
             HoursSection(hours: $state.hours)
 
         case .whichDays:
-            Section {
-                Button("Every day") { state.days = Set(1...7) }
-                Button("Just weekends") { state.days = [1, 7] }
-                Divider()
-                ForEach(1...7, id: \.self) { day in
-                    Toggle(Self.dayName(day), isOn: Binding(
-                        get: { state.days.contains(day) },
-                        set: { on in if on { state.days.insert(day) } else { state.days.remove(day) } }))
-                }
-            } header: {
-                Text("Which days does it tend to be?")
-            } footer: {
-                Text("If it's not really a day thing, pick every day and let the other checks do the work.")
-            }
+            DaysSection(days: $state.days)
 
         case .combineHow:
             Section {
@@ -364,6 +336,85 @@ struct InterviewView: View {
         text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
+    }
+}
+
+/// Which things are usually true when it happens.
+///
+/// THE RULE THIS SCREEN EXISTS TO OBEY, and it applies to every multi-select
+/// question here: a screen must not write into the field `Interview.next` tests
+/// until the person is finished answering.
+///
+/// `body` recomputes `Interview.next(after: state)` on every state change, so a
+/// toggle bound straight to `state.signals` ends the question on the FIRST tick.
+/// That is what this screen used to do, and it had two consequences: nobody
+/// could pick a second signal, because the screen was replaced the instant they
+/// picked a first; and when the description matched some keywords, an `onAppear`
+/// prefilled `state.signals` and the screen was never seen at all — so the
+/// question written as "I've ticked what your description sounded like, change
+/// anything I got wrong" gave no opportunity to change anything.
+///
+/// The fix is the pattern `LevelSection` and `HoursSection` already use: hold
+/// the answer locally, commit it on a button. Same family as the stall fixed in
+/// df11b3a — the state machine is fine, and the screen has to be able to answer
+/// the question the state machine asked.
+private struct SignalsSection: View {
+    let suggested: Set<SignalKind>
+    @Binding var signals: Set<SignalKind>
+
+    @State private var chosen: Set<SignalKind> = []
+    /// Seed once. Re-seeding on a later `onAppear` would undo a deliberate
+    /// untick of a suggested signal.
+    @State private var seeded = false
+
+    var body: some View {
+        Section {
+            ForEach(SignalKind.allCases, id: \.self) { signal in
+                Toggle(InterviewView.label(for: signal), isOn: Binding(
+                    get: { chosen.contains(signal) },
+                    set: { on in if on { chosen.insert(signal) } else { chosen.remove(signal) } }))
+            }
+            Button("That's it") { signals = chosen }
+                .disabled(chosen.isEmpty)
+        } header: {
+            Text("When it happens, what's usually true?")
+        } footer: {
+            Text(suggested.isEmpty
+                 ? "This is everything Aura can notice from the keyboard — it can't read the room, only the typing. Pick whatever fits."
+                 : "I've ticked what your description sounded like. Change anything I got wrong.")
+        }
+        .onAppear { if !seeded { chosen = suggested; seeded = true } }
+    }
+}
+
+/// Which days it tends to be.
+///
+/// Local selection committed on a button, for the reason spelled out on
+/// `SignalsSection`: bound straight to `state.days`, ticking Friday ended the
+/// question before Saturday could be ticked, so the only reachable answers were
+/// the two shortcuts and a single day.
+private struct DaysSection: View {
+    @Binding var days: Set<Int>
+
+    @State private var chosen: Set<Int> = []
+
+    var body: some View {
+        Section {
+            Button("Every day") { chosen = Set(1...7) }
+            Button("Just weekends") { chosen = [1, 7] }
+            Divider()
+            ForEach(1...7, id: \.self) { day in
+                Toggle(InterviewView.dayName(day), isOn: Binding(
+                    get: { chosen.contains(day) },
+                    set: { on in if on { chosen.insert(day) } else { chosen.remove(day) } }))
+            }
+            Button("Next") { days = chosen }
+                .disabled(chosen.isEmpty)
+        } header: {
+            Text("Which days does it tend to be?")
+        } footer: {
+            Text("If it's not really a day thing, pick every day and let the other checks do the work.")
+        }
     }
 }
 

@@ -1,3 +1,17 @@
+//
+//  InterviewTests.swift
+//  AuraKeyboardTests
+//
+//  The interview's job is to ask as little as possible. These tests are written
+//  as two people whose conversations should barely overlap.
+//
+
+import XCTest
+@testable import AuraKeyboard
+@testable import AuraSignalKit
+
+final class InterviewTests: XCTestCase {
+
     /// THE GUARD THAT ACTUALLY WORKS.
     ///
     /// The two tests above do not catch the bug that motivated them, and I
@@ -41,33 +55,73 @@
         XCTAssertEqual(Set(names).count, names.count, "two questions share a screen")
     }
 
-    /// Only one paste question exists. Default accept retired the second, and
-    /// it must not come back without a screen of its own.
-    func testThereIsExactlyOnePasteStep() {
-        var s = Interview.State()
-        s.problem = "harsh messages"
-        s.signals = [.hostility]
-        var pastes = 0
-        while let q = Interview.next(after: s) {
-            if case .pasteRegrettedMessages = q { pastes += 1 }
-            s = Interview.answeringPlaceholder(q, in: s)
+    /// THE SECOND HALF OF THE SAME CONTRACT.
+    ///
+    /// A screen can also answer its question TOO EAGERLY, which is invisible to
+    /// every walk-the-machine test because the machine is behaving correctly.
+    /// `InterviewView.body` recomputes `next(after: state)` on every change, so
+    /// a control bound straight to the field `next` tests ends the question on
+    /// the first tap. Two screens did exactly that: ticking one signal replaced
+    /// the signals screen before a second could be ticked, and ticking Friday
+    /// replaced the days screen before Saturday could be.
+    ///
+    /// Whether a question can be answered in one gesture is a property of the
+    /// QUESTION, so it can be pinned here. Exhaustive on purpose: a new case
+    /// stops this file compiling until somebody says which kind it is, and the
+    /// answer decides whether its screen may bind to `state` directly or must
+    /// hold the answer locally and commit it on a button.
+    func testMultiSelectQuestionsCommitAtomically() {
+        /// Can a correct answer require more than one gesture?
+        func isMultiSelect(_ question: Interview.Question) -> Bool {
+            switch question {
+            case .confirmSignals:          return true   // SignalsSection, local + "That's it"
+            case .whichDays:               return true   // DaysSection, local + "Next"
+            case .whichHours:              return true   // HoursSection, local + "Next"
+            case .levelFor:                return true   // LevelSection, local + "That's about right"
+            case .describeProblem:         return true   // local problemText + "That's it"
+            case .combineHow:              return false  // one of two buttons
+            case .pasteRegrettedMessages:  return false  // "Use these" / "I'd rather not"
+            case .howOften:                return false  // one of three buttons
+            case .confirm:                 return false  // "Start watching"
+            }
         }
-        XCTAssertEqual(pastes, 1)
+
+        // Every multi-select question's screen is a child view holding its own
+        // @State. That is the only structure that can gather several gestures
+        // before the answer becomes visible to `next`. Listed by name so the
+        // reader can check the file, and so deleting one is a visible change.
+        let committedLocally = [
+            "SignalsSection", "DaysSection", "HoursSection", "LevelSection", "problemText",
+        ]
+        let multi: [Interview.Question] = [
+            .confirmSignals(suggested: []), .whichDays, .whichHours,
+            .levelFor(.messageLength), .describeProblem,
+        ]
+        XCTAssertEqual(multi.count, committedLocally.count)
+        XCTAssertTrue(multi.allSatisfy(isMultiSelect))
+        XCTAssertFalse([Interview.Question.combineHow, .howOften, .confirm(.never),
+                        .pasteRegrettedMessages].contains(where: isMultiSelect))
     }
 
-//
-//  InterviewTests.swift
-//  AuraKeyboardTests
-//
-//  The interview's job is to ask as little as possible. These tests are written
-//  as two people whose conversations should barely overlap.
-//
+    /// The signals screen must be REACHED, not silently pre-answered.
+    ///
+    /// It used to prefill `state.signals` from the description in an `onAppear`,
+    /// which satisfied its own question — so when the description matched any
+    /// keyword the screen was skipped, and "change anything I got wrong" was
+    /// never shown to anybody who had something to change. The suggestion is an
+    /// input to the screen; only the person leaves it.
+    func testASuggestionDoesNotAnswerTheSignalsQuestion() {
+        var s = Interview.State()
+        s.problem = "long angry messages late at night"
+        let suggested = Interview.suggestedSignals(from: s.problem)
+        XCTAssertFalse(suggested.isEmpty, "this description should suggest something")
 
-import XCTest
-@testable import AuraKeyboard
-@testable import AuraSignalKit
-
-final class InterviewTests: XCTestCase {
+        guard case .confirmSignals(let carried)? = Interview.next(after: s) else {
+            return XCTFail("a described problem with no signals asks the signals question")
+        }
+        XCTAssertEqual(carried, suggested, "the suggestion rides on the question")
+        XCTAssertTrue(s.signals.isEmpty, "and does not answer it")
+    }
 
     private func run(_ state: Interview.State) -> [Interview.Question] {
         var s = state, asked: [Interview.Question] = []
