@@ -3377,10 +3377,14 @@ extension AuraKeyboardController: KeyboardViewDelegate {
     /// keystrokes by `scheduleCorrectionBar` — so the space press does no
     /// candidate scan. The synchronous fallback covers the race where space
     /// lands before the background pass does.
+    /// Returns the word actually left in the document — the correction when
+    /// one was applied, otherwise nil. The caller needs this because the proxy
+    /// cannot be re-read synchronously to find out (see `applyRetroCorrection`).
+    @discardableResult
     private func applyContextCorrection(for word: String,
                                         before: String,
-                                        engine: LexiconSuggestionEngine) {
-        guard !engine.hasUserKept(word) else { return }
+                                        engine: LexiconSuggestionEngine) -> String? {
+        guard !engine.hasUserKept(word) else { return nil }
 
         let previous = previousWord(in: before, currentWord: word)
         let decision: CorrectionDecision
@@ -3403,12 +3407,14 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         let literalIsKnownWord = engine.lexicon.rank(of: word.lowercased()) != nil
         guard let target = TapAwareCorrector.barCommitTarget(
             literal: word, decision: decision,
-            literalIsKnownWord: literalIsKnownWord) else { return }
+            literalIsKnownWord: literalIsKnownWord) else { return nil }
         let cased = LexiconSuggestionEngine.matchCase(of: word, to: target)
         if replaceCurrentWord(with: cased) {
             pendingRevertibleCorrection = (literal: word, corrected: cased)
             barRevertOffer = (literal: word, corrected: cased)
+            return cased
         }
+        return nil
     }
 
     /// The word before `currentWord` in `text`, for the language model's left
@@ -3432,6 +3438,11 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         //   • no active selection — the delete would eat the selection instead
         //     of the trailing space/word. See `replaceCurrentWord`.
         let mayAssist = fieldTraits.permitsTextAssistance && !hasNonEmptySelection
+        // What actually ends up in the document for the word being committed —
+        // the correction if one is applied, otherwise the literal. Captured
+        // rather than re-read, because the proxy cannot be read back
+        // synchronously (see `applyRetroCorrection`).
+        var committedWord: String?
 
         // Double-space → ". " (matches the system keyboard). Only within a
         // short window, and only after a word character.
@@ -3460,7 +3471,8 @@ extension AuraKeyboardController: KeyboardViewDelegate {
             let word = TextEditing.currentWord(before: before)
             if !word.isEmpty {
                 if Self.useContextCorrector {
-                    applyContextCorrection(for: word, before: before, engine: engine)
+                    committedWord = applyContextCorrection(for: word, before: before,
+                                                           engine: engine) ?? word
                 } else if let correction = engine.autocorrection(for: word),
                           correction.isDefault {
                     let corrected = LexiconSuggestionEngine.matchCase(of: word, to: correction.text)
@@ -3481,40 +3493,51 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         // With the space in, the word just committed is available as RIGHT
         // context for the word before it — which is the only thing that can
         // decide were/we're, your/you're, its/it's, their/they're, lets/let's.
-        if mayAssist { applyRetroCorrection() }
+        if mayAssist, let committedWord {
+            applyRetroCorrection(precedingBeforeSpace: before, committedWord: committedWord)
+        }
 
         rebuildLayout()
     }
 
     /// Re-decide the PREVIOUS word now that the next one has been typed.
     ///
-    /// Reads the document back rather than trusting remembered state: the user
-    /// may have moved the cursor, and this deletes characters, so it must
-    /// verify the tail is exactly what it expects before touching anything.
-    private func applyRetroCorrection() {
+    /// Works entirely from state the caller already holds. It must NOT re-read
+    /// `documentContextBeforeInput`: the proxy is asynchronous — more so since
+    /// iOS 17 moved the keyboard out of process — so a read taken immediately
+    /// after `insertText(" ")` does not yet show that space. The first version
+    /// of this method did exactly that, and its "is the tail what I expect"
+    /// guard failed every single time, which is why nothing ever happened.
+    ///
+    /// - Parameters:
+    ///   - precedingBeforeSpace: the document text as it was BEFORE the
+    ///     committing space was typed, i.e. ending in the word itself.
+    ///   - committedWord: what that word finally became, after any correction.
+    private func applyRetroCorrection(precedingBeforeSpace: String, committedWord: String) {
         guard let engine = suggestionEngine else { return }
-        let before = textDocumentProxy.documentContextBeforeInput ?? ""
-        // Expect "... previous next " — the space we just inserted is the tail.
-        guard before.hasSuffix(" ") else { return }
 
-        let tokens = before.split { !$0.isLetter && $0 != "'" && $0 != "\u{2019}" }
+        let tokens = precedingBeforeSpace.split { !$0.isLetter && $0 != "'" && $0 != "\u{2019}" }
+        // [..., beforePrevious, previous, thisWord]
         guard tokens.count >= 2 else { return }
-        let next = String(tokens[tokens.count - 1])
+        let typedThisWord = String(tokens[tokens.count - 1])
         let previous = String(tokens[tokens.count - 2])
         let beforePrevious = tokens.count >= 3 ? String(tokens[tokens.count - 3]) : nil
 
         guard !engine.hasUserKept(previous) else { return }
         guard let corrected = RetroCorrector.correction(previousWord: previous,
                                                         beforePrevious: beforePrevious,
-                                                        nextWord: next) else { return }
+                                                        nextWord: committedWord) else { return }
 
-        // The plan deletes a fixed count, so prove the tail really is those two
-        // words and one space before deleting a single character.
+        // Prove the tail really was "previous thisWord" before deleting a fixed
+        // number of characters. Checked against the pre-space text, which is
+        // the only view of the document that is trustworthy right now.
+        guard precedingBeforeSpace.hasSuffix("\(previous) \(typedThisWord)") else { return }
+
+        // The document now ends "previous committedWord " — the space was
+        // inserted after that check, and the word may have been corrected.
         let plan = RetroCorrector.replacementPlan(previousWord: previous,
-                                                  nextWord: next,
+                                                  nextWord: committedWord,
                                                   replacement: corrected)
-        guard before.hasSuffix("\(previous) \(next) ") else { return }
-
         let inserted = typographic(plan.insert)
         for _ in 0..<plan.deleteCount { textDocumentProxy.deleteBackward() }
         textDocumentProxy.insertText(inserted)
@@ -3522,10 +3545,10 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         authorship.recordInsertion(inserted)
 
         // Same revert affordance an ordinary autocorrection gets: a tappable
-        // chip in the bar. Backspace-revert is deliberately NOT armed — that
-        // undoes the word at the cursor, and this edit happened behind it.
+        // chip in the bar, which also records the choice so it never re-fires.
         barRevertOffer = (literal: previous, corrected: corrected)
         scheduleDocumentSync()
+    }
     }
 }
 

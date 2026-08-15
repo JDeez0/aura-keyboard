@@ -90,6 +90,7 @@ let package = Package(
                 "SuggestionBarView.swift",
             ],
             sources: [
+                "AlwaysCapitalized.swift",
                 "AuraClassifier.swift",
                 "Autocorrect.swift",
                 "ContextLanguageModel.swift",

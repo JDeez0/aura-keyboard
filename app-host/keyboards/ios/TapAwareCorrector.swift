@@ -131,6 +131,16 @@ public enum TapAwareCorrector {
         // word is still protected no matter how many neighbours exist; only OOV
         // typos are corrected freely. 1-2 letter tokens stay at distance 1 (a
         // 2-edit reach from a 2-letter word is noise, not a typo).
+        // Capitalisation that is never optional. "i" is a proper noun in
+        // English and is always capitalised, no matter where it appears —
+        // typing it lower-case is the single most common thing a keyboard is
+        // expected to fix, and Aura was not fixing it (founder report,
+        // 2026-08-14). This is a change of CASE, not of word, so it sits
+        // outside the absolute rule entirely: nothing the user meant is lost.
+        if let fixed = AlwaysCapitalized.form(of: literal) {
+            return (.autocorrect(fixed), [.init(word: fixed, cost: 0)])
+        }
+
         let literalIsKnownWord = lexicon.rank(of: lowered) != nil
 
         // A dropped apostrophe is not a typo — every letter is right and in

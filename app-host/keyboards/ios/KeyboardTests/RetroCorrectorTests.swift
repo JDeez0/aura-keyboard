@@ -128,3 +128,42 @@ final class RetroCorrectorTests: XCTestCase {
         XCTAssertEqual(plan.deleteCount, "were going ".count)
     }
 }
+
+/// "i" is the one single-letter proper noun in English and people type it
+/// lower case constantly (founder report 2026-08-14). Changing case is not a
+/// spelling correction, so it sits outside the rule protecting real words.
+final class AlwaysCapitalizedTests: XCTestCase {
+
+    func testLowerCaseIIsAlwaysFixed() {
+        XCTAssertEqual(AlwaysCapitalized.form(of: "i"), "I")
+        XCTAssertEqual(AlwaysCapitalized.form(of: "i'm"), "I'm")
+        XCTAssertEqual(AlwaysCapitalized.form(of: "i've"), "I've")
+        XCTAssertEqual(AlwaysCapitalized.form(of: "i\u{2019}m"), "I\u{2019}m")
+    }
+
+    func testAlreadyCorrectFormsAreLeftAlone() {
+        XCTAssertNil(AlwaysCapitalized.form(of: "I"))
+        XCTAssertNil(AlwaysCapitalized.form(of: "I'm"))
+    }
+
+    func testAmbiguousLookalikesAreNotTouched() {
+        // "id", "ill" and "ive" are real words or abbreviations in their own
+        // right; capitalising them blind would be a different word.
+        for word in ["id", "ill", "ive", "im", "in", "is", "it"] {
+            XCTAssertNil(AlwaysCapitalized.form(of: word), "\(word) must not be capitalised")
+        }
+    }
+
+    func testTheCorrectorAppliesIt() {
+        let lexicon = Lexicon(entries: [("i", 0), ("in", 1), ("the", 2)].map {
+            (word: $0.0, rank: Int32($0.1))
+        })
+        let decision = TapAwareCorrector.decide(
+            literal: "i", taps: nil, keyboard: nil, previousWord: "and",
+            lexicon: lexicon, languageModel: UniformLanguageModel())
+        guard case .autocorrect(let word) = decision else {
+            return XCTFail("expected a capitalisation, got \(decision)")
+        }
+        XCTAssertEqual(word, "I")
+    }
+}
