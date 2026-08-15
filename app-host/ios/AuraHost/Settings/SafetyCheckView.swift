@@ -55,6 +55,7 @@ struct SafetyCheckView: View {
                     endLockoutsSection
                 }
                 deleteSection
+                notYoursSection
                 helpSection
             }
             .navigationTitle("Is this your Aura?")
@@ -84,12 +85,40 @@ struct SafetyCheckView: View {
 
     // MARK: Sections
 
+    /// Founder, 2026-08-15: lead with what Aura keeps, and move "if you did not
+    /// install this yourself" down the screen.
+    ///
+    /// The screen opened by telling everybody that somebody might be spying on
+    /// them, which is the right thing to say to the person AB-8 is for and the
+    /// wrong first sentence for everyone else, who came here to find out what
+    /// the app is holding. That question has the same answer either way — the
+    /// inventory below is what makes coercion visible in the first place — so
+    /// nothing is lost by leading with it.
+    ///
+    /// NOT a concealment change (AB-7). Every control is still here, in the same
+    /// order of destructiveness, on a screen that is still the first row of
+    /// Settings and still appears once automatically on first launch. What moved
+    /// is emphasis inside the screen, not reachability of it.
     private var introSection: some View {
         Section {
-            Text("If you did not install Aura yourself, someone else may have set it up on your phone.")
+            Text("What Aura keeps on this phone")
                 .font(.title3.weight(.semibold))
-            Text("Here is how to check what it is recording, and how to remove it completely.")
+            Text("All of it stays here. Aura reads what's typed only in apps where its keyboard is on, only while you're typing, and sends nothing anywhere.")
                 .foregroundStyle(.secondary)
+            NavigationLink("See everything Aura keeps") { PrivacyInventoryView() }
+        }
+    }
+
+    /// The AB-8 sentence, kept verbatim and moved below the controls it points
+    /// at. Someone who needs it is reading the whole screen; someone who does
+    /// not should not be met with it in the first line.
+    private var notYoursSection: some View {
+        Section {
+            Text("If you did not install Aura yourself, someone else may have set it up on your phone.")
+            Text("Everything above works without anyone's permission and without a passcode — what Aura has recorded, how to stop it, and how to remove it completely.")
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("If this isn't your Aura")
         }
     }
 
@@ -101,11 +130,15 @@ struct SafetyCheckView: View {
             if !model.activeLockouts.isEmpty {
                 LabeledContent("Apps locked right now", value: "\(model.activeLockouts.count)")
             }
-            NavigationLink("See everything Aura keeps") { PrivacyInventoryView() }
         } header: {
             Text("What's set up on this phone")
         } footer: {
-            Text("Aura only reads what's typed into apps where its keyboard is turned on, and only while you're typing. It doesn't send anything anywhere — but whoever set the rules above can still see what those rules produced.")
+            // The reading/sending half of this moved up into `introSection`.
+            // What stays is the part that is specifically about the rules listed
+            // directly above it, and it is the one line on this screen that has
+            // to keep its edge: it is the whole reason a settings list is a
+            // safety control.
+            Text("Whoever set the rules above can still see what those rules produced.")
         }
     }
 
