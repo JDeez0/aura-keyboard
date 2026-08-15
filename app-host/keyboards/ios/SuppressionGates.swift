@@ -202,11 +202,16 @@ public struct FieldTraits: Equatable, Sendable {
     /// [permitsScoring].
     ///
     /// S4 decides whether the classifier may *read* the field. This decides
-    /// whether Aura's ordinary typing assistance may *write* to it. The two
-    /// agree almost everywhere — a URL, e-mail or password field should not be
-    /// silently "corrected" any more than it should be scored — which is why
-    /// this defaults to mirroring `permitsScoring`. They can diverge in one
-    /// direction: a host can set `autocorrectionType = .no` on an otherwise
+    /// whether Aura's ordinary typing assistance may *write* to it. They agree
+    /// in most fields — a URL, e-mail or password field should not be silently
+    /// "corrected" any more than it should be scored — but they are separate
+    /// questions with separate answers, and this used to be clamped to
+    /// `permitsScoring`, which was a category error: a **search field** must not
+    /// be scored (a query is not prose) and must absolutely be assisted (it is
+    /// where people mistype most). See `assistancePermitted` for the full list
+    /// and the reason attached to each case.
+    ///
+    /// A host can additionally set `autocorrectionType = .no` on an otherwise
     /// ordinary prose field, which must disable assistance without touching
     /// scoring. `snapshot(of:)` applies that override; the Android half of this
     /// decision is `FieldTraits.permitsTextAssistance` /
@@ -225,12 +230,12 @@ public struct FieldTraits: Equatable, Sendable {
                 permitsTextAssistance: Bool? = nil) {
         self.isSecureTextEntry = isSecureTextEntry
         self.purpose = purpose
-        // Clamped, not merely defaulted: assistance may diverge from scoring
-        // only in the *disabling* direction. A caller cannot hand a password
-        // field an autocorrect permission it was never entitled to.
-        let scores = FieldTraits.scoringPermitted(isSecureTextEntry: isSecureTextEntry,
-                                                  purpose: purpose)
-        self.permitsTextAssistance = (permitsTextAssistance ?? scores) && scores
+        // Clamped to `assistancePermitted`, not to `scoringPermitted` — see that
+        // function. A caller may still turn assistance OFF (the host asking for
+        // `autocorrectionType = .no`), never on.
+        let assists = FieldTraits.assistancePermitted(isSecureTextEntry: isSecureTextEntry,
+                                                      purpose: purpose)
+        self.permitsTextAssistance = (permitsTextAssistance ?? assists) && assists
     }
 
     /// S4. `emailAddress` is on the excluded list even though §0.1 does not name
@@ -243,6 +248,57 @@ public struct FieldTraits: Equatable, Sendable {
     /// Exhaustive over `Purpose` on purpose: adding a case forces a decision
     /// here rather than silently inheriting "score".
     static func scoringPermitted(isSecureTextEntry: Bool, purpose: Purpose) -> Bool {
+        if isSecureTextEntry { return false }
+        switch purpose {
+        case .unspecified:
+            return true
+        case .phoneNumber, .numeric, .oneTimeCode, .url, .emailAddress, .search:
+            return false
+        case .personName, .postalAddress, .dateOfBirth, .username,
+             .paymentCardNumber, .paymentCardSecurityCode:
+            return false
+        }
+    }
+
+    /// Whether Aura may help the user TYPE here — autocorrect, the suggestion
+    /// bar, double-space-period.
+    ///
+    /// 2026-08-15 (founder: "there are some screens that want autocorrect when
+    /// we aren't providing it"). This used to be `scoringPermitted`, and that
+    /// was a category error with a very visible cost. Scoring asks "may the
+    /// classifier READ this text", which is a privacy question. Assistance asks
+    /// "may we help you type", which is a usability one. They are not the same
+    /// question and the answers genuinely differ.
+    ///
+    /// Splitting the two questions changes no field's answer TODAY. It exists
+    /// so the next change to one of them cannot silently move the other, and so
+    /// each "no" below carries its own reason instead of inheriting one from a
+    /// privacy list it was never really about:
+    ///
+    ///   - secure / one-time code / payment — never, under any circumstance.
+    ///   - phone / numeric / date of birth — no words to correct.
+    ///   - URL / e-mail — an address is not prose; a "corrected" domain is a
+    ///     broken one.
+    ///   - username — a handle is chosen, not spelled.
+    ///   - **search** — stays off, and this one is worth writing down because
+    ///     it looks like the obvious candidate to loosen and isn't. Apple shows
+    ///     no QuickType strip in a `.webSearch` field either (that is Safari's
+    ///     address bar, where Safari draws its own suggestion list instead),
+    ///     and the founder reported the dead band there on 2026-08-12 — which
+    ///     is why the bar collapses. In-app search boxes are almost all plain
+    ///     `UISearchBar`, whose keyboard type is `.default`, so they land in
+    ///     `.unspecified` and are already assisted.
+    ///   - **person name / postal address** — off, and the most tempting to
+    ///     flip. A surname is usually out-of-vocabulary, and the absolute rule
+    ///     ("a real word is never corrected to another word") cannot protect it
+    ///     *because* it is not in the lexicon: the corrector sees an unknown
+    ///     token near a common one and rewrites it. That is "Fable" → "table"
+    ///     in the one place it does the most damage. Revisit with a name-aware
+    ///     guard, not by flipping this.
+    ///
+    /// Exhaustive over `Purpose` on purpose: adding a case forces a decision
+    /// here rather than silently inheriting one.
+    static func assistancePermitted(isSecureTextEntry: Bool, purpose: Purpose) -> Bool {
         if isSecureTextEntry { return false }
         switch purpose {
         case .unspecified:

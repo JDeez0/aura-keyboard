@@ -224,6 +224,17 @@ public enum ProxyTraits {
         return value
     }
 
+    /// The host's declared `textContentType`, as its raw string, or nil when the
+    /// field declares none. Diagnostics only — `FieldTraits.snapshot(of:)` does
+    /// its own read for the decision, so this cannot drift into being load-
+    /// bearing. The value is a UIKit constant naming the KIND of field
+    /// ("UITextContentTypeUsername"), never anything the user typed.
+    public static func textContentTypeName(of proxy: UITextDocumentProxy) -> String? {
+        guard readsHostTraits, let object = proxy as? NSObject else { return nil }
+        guard object.responds(to: NSSelectorFromString("textContentType")) else { return nil }
+        return object.value(forKey: "textContentType") as? String
+    }
+
     private static func integerTrait(named name: String, of proxy: UITextDocumentProxy) -> Int? {
         guard let object = proxy as? NSObject else { return nil }
         guard object.responds(to: NSSelectorFromString(name)) else { return nil }

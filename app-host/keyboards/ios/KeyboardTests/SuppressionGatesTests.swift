@@ -494,18 +494,32 @@ final class SuppressionGatesTests: XCTestCase {
     // MARK: - S4's second question: may Aura's autocorrect touch this field?
 
     /// `permitsScoring` answers "may the classifier read this field".
-    /// `permitsTextAssistance` answers "may Aura write into it". They agree by
-    /// default, and the default is the one that matters: before it existed, the
-    /// suggestion bar and the autocorrect-on-space path consulted the field type
-    /// nowhere at all, so a password field got a bar showing the literal partial
-    /// password and a URL field got silently rewritten mid-address.
-    func testTextAssistanceMirrorsScoringByDefault() {
+    /// `permitsTextAssistance` answers "may Aura write into it". Two questions,
+    /// two answers — 2026-08-15 split them, because assistance used to be
+    /// clamped to the SCORING list and inherited exclusions that were about
+    /// privacy, not about typing. The values agree in every field today; the
+    /// point of the split is that changing one can no longer silently move the
+    /// other. `assistancePermitted` carries a reason per case.
+    func testAssistanceIsItsOwnDecisionNotAMirrorOfScoring() {
         for purpose in FieldTraits.Purpose.allCases {
             let field = FieldTraits(purpose: purpose)
-            XCTAssertEqual(field.permitsTextAssistance, field.permitsScoring,
-                           "\(purpose) disagrees about assistance vs scoring")
+            XCTAssertEqual(field.permitsTextAssistance,
+                           FieldTraits.assistancePermitted(isSecureTextEntry: false, purpose: purpose),
+                           "\(purpose) does not follow assistancePermitted")
         }
         XCTAssertFalse(FieldTraits(isSecureTextEntry: true).permitsTextAssistance)
+    }
+
+    /// The privacy half must not have moved when assistance was split off it.
+    /// This is the S4 list, pinned literally, so a future leniency pass on
+    /// assistance cannot quietly widen what the classifier may read.
+    func testTheScoringListDidNotMoveWhenAssistanceWasSplitOff() {
+        XCTAssertTrue(FieldTraits(purpose: .unspecified).permitsScoring)
+        for purpose in FieldTraits.Purpose.allCases where purpose != .unspecified {
+            XCTAssertFalse(FieldTraits(purpose: purpose).permitsScoring,
+                           "\(purpose) became scoreable")
+        }
+        XCTAssertFalse(FieldTraits(isSecureTextEntry: true).permitsScoring)
     }
 
     /// The one permitted divergence, and its direction. A host that sets
@@ -524,18 +538,29 @@ final class SuppressionGatesTests: XCTestCase {
     /// …and never the other direction. A refused field cannot be handed an
     /// autocorrect permission it was never entitled to, whether by a caller
     /// passing `true` or by a later `withoutTextAssistance()` round trip.
-    func testAssistanceCanNeverExceedScoring() {
+    func testAssistanceCanNeverExceedWhatTheFieldAllows() {
         for purpose in FieldTraits.Purpose.allCases {
             for secure in [false, true] {
                 let forced = FieldTraits(isSecureTextEntry: secure,
                                          purpose: purpose,
                                          permitsTextAssistance: true)
-                if !forced.permitsScoring {
+                if !FieldTraits.assistancePermitted(isSecureTextEntry: secure, purpose: purpose) {
                     XCTAssertFalse(forced.permitsTextAssistance,
                                    "\(purpose) secure=\(secure) was granted assistance it may not have")
                 }
                 XCTAssertFalse(forced.withoutTextAssistance().permitsTextAssistance)
             }
+        }
+    }
+
+    /// A secure field is refused BOTH, always, by both routes. The one
+    /// invariant that no leniency pass may ever soften.
+    func testASecureFieldIsRefusedEverythingByEveryRoute() {
+        for purpose in FieldTraits.Purpose.allCases {
+            let field = FieldTraits(isSecureTextEntry: true, purpose: purpose,
+                                    permitsTextAssistance: true)
+            XCTAssertFalse(field.permitsScoring, "\(purpose) scored in a secure field")
+            XCTAssertFalse(field.permitsTextAssistance, "\(purpose) assisted in a secure field")
         }
     }
 

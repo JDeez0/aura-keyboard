@@ -2388,7 +2388,45 @@ final class AuraKeyboardController: UIInputViewController {
 
         modeMachine.autocapitalization =
             AutocapitalizationStyle(ProxyTraits.autocapitalizationType(of: proxy))
+
+        logFieldAssistanceDecision(keyboardType: keyboardType)
     }
+
+    /// 2026-08-15 (founder: "there are some screens that want autocorrect when
+    /// we aren't providing it").
+    ///
+    /// Which screens, and which trait is doing it, is not something to guess
+    /// at. Every "no" has a different cause — a `keyboardType`, a
+    /// `textContentType`, or the host simply setting `autocorrectionType = .no`
+    /// — and they need opposite fixes. So this prints the raw inputs next to
+    /// the verdict, once per field change, and a single capture from a screen
+    /// where autocorrect is missing names the culprit exactly. Same technique
+    /// that settled the chrome question the same morning.
+    ///
+    /// `privacy: .public` on trait ENUM VALUES only. No document text, no field
+    /// contents, nothing derived from what the user typed — the raw numbers are
+    /// UIKit constants describing the field's declared kind.
+    private var lastLoggedFieldAssistance: String?
+
+    private func logFieldAssistanceDecision(keyboardType: UIKeyboardType) {
+        guard Self.enableFieldAssistanceDiagnostics else { return }
+        let proxy = textDocumentProxy
+        let line = [
+            "assist=\(fieldTraits.permitsTextAssistance)",
+            "score=\(fieldTraits.permitsScoring)",
+            "purpose=\(fieldTraits.purpose)",
+            "secure=\(fieldTraits.isSecureTextEntry)",
+            "kbType=\(keyboardType.rawValue)",
+            "autocorrect=\(ProxyTraits.autocorrectionType(of: proxy).rawValue)",
+            "contentType=\(ProxyTraits.textContentTypeName(of: proxy) ?? "nil")",
+        ].joined(separator: " ")
+        guard line != lastLoggedFieldAssistance else { return }
+        lastLoggedFieldAssistance = line
+        log.notice("[field] \(line, privacy: .public)")
+    }
+
+    /// Retire once the founder's missing-autocorrect screens are identified.
+    static let enableFieldAssistanceDiagnostics = true
 
     private func refreshTheme() {
         let style = KeyboardTheme.resolveStyle(
