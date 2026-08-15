@@ -1,0 +1,162 @@
+//
+//  FlagRuleTests.swift
+//  AuraKeyboardTests
+//
+//  The point of the rule language is that two people who want opposite things
+//  are both expressible, and neither leaks into the other. These tests are
+//  written as those people.
+//
+
+import XCTest
+@testable import AuraKeyboard
+
+final class FlagRuleTests: XCTestCase {
+
+    // The founder: "long angry messages I'll regret". Unusually long FOR HIM,
+    // AND hostile. Both, or nothing.
+    private let longAndHostile = FlagRule.all([
+        .when(Condition(.messageLength, .personal, .atLeast, 3.5)),
+        .when(Condition(.hostility, .absolute, .atLeast, 0.8)),
+    ])
+
+    // Someone else: "no more drunk texts". Late, at the weekend, typing badly.
+    // Length and hostility are irrelevant and must not appear.
+    private let drunkTexts = FlagRule.all([
+        .when(Condition(.hourOfDay, .absolute, .atLeast, 23)),
+        .any([
+            .when(Condition(.dayOfWeek, .absolute, .atLeast, 6)),
+            .when(Condition(.dayOfWeek, .absolute, .atMost, 1)),
+        ]),
+        .when(Condition(.correctionRate, .personal, .atLeast, 2.5)),
+    ])
+
+    private func evidence(length: Double? = nil, personalLength: Double? = nil,
+                          hostility: Double? = nil, hour: Double? = nil,
+                          day: Double? = nil, personalCorrections: Double? = nil) -> Evidence {
+        var a: [SignalKind: Double] = [:], p: [SignalKind: Double] = [:]
+        if let length { a[.messageLength] = length }
+        if let hostility { a[.hostility] = hostility }
+        if let hour { a[.hourOfDay] = hour }
+        if let day { a[.dayOfWeek] = day }
+        if let personalLength { p[.messageLength] = personalLength }
+        if let personalCorrections { p[.correctionRate] = personalCorrections }
+        return Evidence(absolute: a, personal: p)
+    }
+
+    // MARK: Two people, opposite rules, no leakage
+
+    func testTheFoundersRuleNeedsBothHalves() {
+        XCTAssertTrue(longAndHostile.fires(evidence(personalLength: 4.2, hostility: 0.9)))
+        // Enormous but civil — a long loving message is not a regret.
+        XCTAssertFalse(longAndHostile.fires(evidence(personalLength: 9.0, hostility: 0.1)))
+        // Hostile but ordinary length — an angry one-liner is normal and stays.
+        XCTAssertFalse(longAndHostile.fires(evidence(personalLength: 0.4, hostility: 0.97)))
+    }
+
+    func testTheDrunkTextRuleIgnoresLengthAndHostility() {
+        // Saturday, 1am… wait: hour 23 on a Saturday, sloppy typing.
+        XCTAssertTrue(drunkTexts.fires(evidence(hour: 23.5, day: 7, personalCorrections: 3.1)))
+        // Same sloppiness on a Tuesday afternoon — not this person's problem.
+        XCTAssertFalse(drunkTexts.fires(evidence(hour: 14, day: 3, personalCorrections: 3.1)))
+        // Late weekend but typing normally.
+        XCTAssertFalse(drunkTexts.fires(evidence(hour: 23.5, day: 7, personalCorrections: 0.2)))
+    }
+
+    func testEachRuleAsksOnlyForWhatItNeeds() {
+        XCTAssertEqual(longAndHostile.requiredSignals, [.messageLength, .hostility])
+        XCTAssertEqual(drunkTexts.requiredSignals, [.hourOfDay, .dayOfWeek, .correctionRate])
+        XCTAssertFalse(drunkTexts.requiredSignals.contains(.hostility),
+                       "a rule about time must not pay for hostility scoring")
+    }
+
+    // MARK: Unknown is not false — the decision that keeps it quiet while learning
+
+    func testAStillCalibratingBaselineHoldsTheRuleRatherThanFiringIt() {
+        // Hostility is screaming, but we do not yet know if this is long FOR HIM.
+        let e = evidence(hostility: 0.99)
+        XCTAssertEqual(longAndHostile.evaluate(e), .unknown)
+        XCTAssertFalse(longAndHostile.fires(e),
+                       "unknown must never fire — this is a new user's first week")
+    }
+
+    /// The failure this design exists to prevent: if unknown collapsed to false,
+    /// an AND-rule would quietly become "fire on whatever we can measure".
+    func testASettledFailureStillDecidesAConjunction() {
+        // Length unknown, but hostility has settled BELOW the bar. That is
+        // enough to rule it out, so the rule does not sit in limbo.
+        XCTAssertEqual(longAndHostile.evaluate(evidence(hostility: 0.05)), .no)
+    }
+
+    func testASettledSuccessDecidesADisjunction() {
+        let either = FlagRule.any([
+            .when(Condition(.hostility, .absolute, .atLeast, 0.9)),
+            .when(Condition(.messageLength, .personal, .atLeast, 3.5)),
+        ])
+        // Personal length unknown, hostility already over — that settles it.
+        XCTAssertEqual(either.evaluate(evidence(hostility: 0.95)), .yes)
+        // Neither known.
+        XCTAssertEqual(either.evaluate(Evidence()), .unknown)
+    }
+
+    func testNegationPreservesUnknown() {
+        XCTAssertEqual(FlagRule.not(.when(Condition(.hostility, .absolute, .atLeast, 0.5)))
+                        .evaluate(Evidence()), .unknown)
+    }
+
+    // MARK: Rules that must never fire
+
+    func testAnEmptyRuleIsSilentNotUniversal() {
+        // The logical identity for AND is "true"; here that would mean flagging
+        // every message. Refused.
+        XCTAssertFalse(FlagRule.all([]).fires(Evidence()))
+        XCTAssertFalse(FlagRule.any([]).fires(Evidence()))
+        XCTAssertFalse(FlagRule.never.fires(evidence(personalLength: 99, hostility: 1.0)))
+    }
+
+    func testValidationRejectsARuleThatFiresOnAnOrdinaryMessage() {
+        let tooLoose = FlagRule.when(Condition(.messageLength, .absolute, .atLeast, 1))
+        XCTAssertTrue(FlagRuleValidation.problems(with: tooLoose).contains(.firesOnEverything))
+        XCTAssertFalse(FlagRuleValidation.isUsable(tooLoose))
+
+        XCTAssertTrue(FlagRuleValidation.isUsable(longAndHostile))
+        XCTAssertTrue(FlagRuleValidation.isUsable(drunkTexts))
+    }
+
+    func testValidationRejectsEmptyAndOversizedRules() {
+        XCTAssertTrue(FlagRuleValidation.problems(with: .all([])).contains(.empty))
+        var deep = FlagRule.when(Condition(.hostility, .absolute, .atLeast, 0.9))
+        for _ in 0..<8 { deep = .not(deep) }
+        XCTAssertTrue(FlagRuleValidation.problems(with: deep).contains(.tooDeep(deep.depth)))
+    }
+
+    // MARK: Explaining itself
+
+    func testTheTraceNamesWhichHalfFired() {
+        let t = longAndHostile.trace(evidence(personalLength: 4.2, hostility: 0.2))
+        XCTAssertEqual(t.count, 2)
+        XCTAssertEqual(t[0].truth, .yes)
+        XCTAssertEqual(t[0].condition.signal, .messageLength)
+        XCTAssertEqual(t[1].truth, .no)
+        XCTAssertEqual(t[1].condition.signal, .hostility)
+    }
+
+    // MARK: Surviving the App Group
+
+    func testRulesRoundTripThroughJSON() throws {
+        for rule in [longAndHostile, drunkTexts, .not(longAndHostile), .never] {
+            let data = try JSONEncoder().encode(rule)
+            XCTAssertEqual(try JSONDecoder().decode(FlagRule.self, from: data), rule)
+        }
+    }
+
+    /// An older build must not choke on a rule mentioning a signal it has never
+    /// heard of — it disables that rule instead of corrupting the document.
+    func testAnUnknownNodeDecodesToSilenceNotAThrow() throws {
+        let alien = Data(#"{"kind":"telepathy","rules":[]}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(FlagRule.self, from: alien), .never)
+
+        let nested = Data(#"{"kind":"all","rules":[{"kind":"telepathy"}]}"#.utf8)
+        let decoded = try JSONDecoder().decode(FlagRule.self, from: nested)
+        XCTAssertFalse(decoded.fires(evidence(personalLength: 99, hostility: 1.0)))
+    }
+}
