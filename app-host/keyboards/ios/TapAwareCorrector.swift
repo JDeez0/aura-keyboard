@@ -141,6 +141,19 @@ public enum TapAwareCorrector {
             return (.autocorrect(fixed), [.init(word: fixed, cost: 0)])
         }
 
+        // A LONE LETTER IS NEVER A TYPO FOR ANOTHER LETTER. There is no such
+        // thing as a misspelling of a single character: every one-letter token
+        // is deliberate — an initial, a grade, a variable, "W" for a win, a
+        // list bullet — and the nearest one-letter "word" is almost always "a",
+        // which is what "W" kept becoming (founder report, 2026-08-14). Edit
+        // distance is worthless at length 1: every letter is exactly one edit
+        // from every other, so the only thing left deciding is frequency, and
+        // frequency always says "a".
+        //
+        // This sits BELOW the capitalisation rule on purpose, so "i" still
+        // becomes "I" — that changes case, not identity.
+        if lowered.count == 1 { return (.leaveLiteral, []) }
+
         let literalIsKnownWord = lexicon.rank(of: lowered) != nil
 
         // A dropped apostrophe is not a typo — every letter is right and in

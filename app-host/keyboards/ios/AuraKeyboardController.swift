@@ -3194,12 +3194,40 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         }
     }
 
-    func keyboardView(_ keyboard: KeyboardView, didDragCursorBy steps: Int) {
-        guard steps != 0 else { return }
-        // `adjustTextPosition` is the proxy's only cursor-move primitive. The drag
-        // core already emits small (usually ±1) increments so the async proxy
-        // applies them one at a time instead of coalescing a single big jump.
-        textDocumentProxy.adjustTextPosition(byCharacterOffset: steps)
+    func keyboardViewDidArmCursorDrag(_ keyboard: KeyboardView) {
+        // The system keyboard marks this transition with a selection haptic —
+        // one short pulse, not a sustained buzz (Apple HIG, "Playing Haptics").
+        // It is the confirmation that the hold worked, and without it the delay
+        // just reads as lag.
+        feedback?.modeKey()
+    }
+
+    func keyboardViewDidEndCursorDrag(_ keyboard: KeyboardView) {}
+
+    func keyboardView(_ keyboard: KeyboardView, didDragCursor move: SpaceCursorDrag.Move) {
+        guard !move.isEmpty else { return }
+
+        // Vertical first: a line move is computed from where the caret is NOW,
+        // so it has to happen before the horizontal step shifts it.
+        if move.lines != 0,
+           let offset = CaretLineMove.offset(lines: move.lines,
+                                             before: textDocumentProxy.documentContextBeforeInput ?? "",
+                                             after: textDocumentProxy.documentContextAfterInput ?? "") {
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+        }
+
+        if move.characters != 0 {
+            // `adjustTextPosition` is the proxy's only cursor-move primitive, and
+            // it counts UTF-16 code units, not Characters — an emoji is 2, a flag
+            // 4, a family 11. Stepping by 1 through one would land the caret
+            // inside it. The drag core emits small (usually ±1) increments, so
+            // the adjacent character is all that has to be measured.
+            let offset = CaretLineMove.utf16Offset(
+                characters: move.characters,
+                before: textDocumentProxy.documentContextBeforeInput ?? "",
+                after: textDocumentProxy.documentContextAfterInput ?? "")
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+        }
         // The caret has left the end of what was being typed, so the current-word
         // buffer/authorship/tap context and any pending suggestion no longer
         // describe the text around it. Drop them rather than let them go stale —

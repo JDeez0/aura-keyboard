@@ -27,9 +27,14 @@ protocol KeyboardViewDelegate: AnyObject {
     /// `handleInputModeList(from:with:)`, which is the only way to get
     /// long-press-to-choose-a-keyboard.
     func keyboardView(_ view: KeyboardView, didCreateNextKeyboardControl control: UIControl)
-    /// Space-bar drag wants to move the caret by `steps` characters right now
-    /// (positive = toward the document end). See `SpaceCursorDrag`.
-    func keyboardView(_ view: KeyboardView, didDragCursorBy steps: Int)
+    /// The space bar became a trackpad — half a second of hold. Feedback only.
+    func keyboardViewDidArmCursorDrag(_ view: KeyboardView)
+    /// Space-bar drag wants to move the caret right now: `move.characters`
+    /// (positive = toward the document end) and `move.lines` (positive = down).
+    /// See `SpaceCursorDrag`.
+    func keyboardView(_ view: KeyboardView, didDragCursor move: SpaceCursorDrag.Move)
+    /// The trackpad ended.
+    func keyboardViewDidEndCursorDrag(_ view: KeyboardView)
 }
 
 /// 2026-08-09: the doc comment this replaced claimed `UIInputViewAudioFeedback`
@@ -104,13 +109,17 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     /// keys commit where the finger went down, sliding does not retarget).
     private var touchAssignments: [UITouch: KeyView] = [:]
 
-    /// 2026-08-11: long-press-and-drag the space bar to move the caret (the iOS
-    /// system gesture; math in `SpaceCursorDrag`). Gated OFF because turning it on
-    /// changes the space bar from fire-on-touch-down to fire-on-release — the only
-    /// way a drag can suppress the typed space — which is a touch-latency change
-    /// that must be device-felt before it ships. Single-variable, instantly
-    /// revertible, exactly like `useBayesianHitTesting`.
-    static var enableSpaceCursorDrag = false
+    /// Hold the space bar half a second, then drag to move the caret (the iOS
+    /// system gesture; math in `SpaceCursorDrag`). ON since 2026-08-14.
+    ///
+    /// This moves the space bar from fire-on-touch-down to fire-on-release — the
+    /// only way a drag can suppress the typed space — so it is a real change to
+    /// how space feels, and it is the one thing to watch on device. The space is
+    /// suppressed ONLY when the caret actually moved: a hold that goes nowhere
+    /// still types, so no press is ever lost.
+    ///
+    /// Single-variable, instantly revertible, exactly like `useBayesianHitTesting`.
+    static var enableSpaceCursorDrag = true
 
     /// Flat (keyView, touch-frame) index for the current layout, rebuilt each
     /// layout pass. The touch-frame tiles the full surface — a key's frame is
@@ -580,8 +589,25 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         delegate?.keyboardView(self, didActivate: spec, isRepeat: isRepeat)
     }
 
-    func keyView(_ keyView: KeyView, didDragCursorBy steps: Int) {
-        delegate?.keyboardView(self, didDragCursorBy: steps)
+    func keyViewDidArmCursorDrag(_ keyView: KeyView) {
+        setTrackpadBlanking(true)
+        delegate?.keyboardViewDidArmCursorDrag(self)
+    }
+
+    func keyView(_ keyView: KeyView, didDragCursor move: SpaceCursorDrag.Move) {
+        delegate?.keyboardView(self, didDragCursor: move)
+    }
+
+    func keyViewDidEndCursorDrag(_ keyView: KeyView) {
+        setTrackpadBlanking(false)
+        delegate?.keyboardViewDidEndCursorDrag(self)
+    }
+
+    /// Blank (or restore) every key's glyph. While the trackpad is live the
+    /// keyboard is a plain surface, exactly as the system keyboard renders it —
+    /// and it is the only indication the user has that the mode is engaged.
+    private func setTrackpadBlanking(_ blanked: Bool) {
+        for row in keyViews { for view in row { view.blanksTitleForTrackpad = blanked } }
     }
 }
 #endif

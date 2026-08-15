@@ -93,6 +93,7 @@ let package = Package(
                 "AlwaysCapitalized.swift",
                 "AuraClassifier.swift",
                 "Autocorrect.swift",
+                "CaretLineMove.swift",
                 "ContextLanguageModel.swift",
                 "FullAccessGate.swift",
                 "LanguageModelLoader.swift",

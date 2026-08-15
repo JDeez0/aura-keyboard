@@ -66,3 +66,49 @@ selection-aware backspace**; lean on the host's native handles for actual select
 Model on: KeyboardKit 9.9.1 `Gestures+SpaceDragGestureHandler.swift`,
 `KeyboardAction+StandardActionHandlerSpace.swift`, `Keyboard+Services.swift#setupSpaceGesture`,
 `Keyboard+SpaceDragSensitivity.swift`.
+
+---
+
+## 2026-08-14 — shipping it, and what the second research pass settled
+
+Run with `pi-research` (depth 1) after the founder asked for hold-then-drag with
+**up/down** as well as left/right. Live web search was exhausted for the session, so
+Apple's own documentation JSON was read directly.
+
+- **Vertical is not available, confirmed twice over.** Apple's symbol list for
+  `UITextDocumentProxy` is five read-only properties and three methods, none of them
+  line- or geometry-aware ([docs JSON][a], read 2026-08-14). KeyboardKit closed its
+  cross-platform proxy abstraction as `wontfix` and never shipped vertical ([#460][b]).
+  Gboard, SwiftKey and Grammarly do not implement it either — what users feel in those
+  apps is Apple's *system* trackpad, not keyboard code [[14]][c].
+- **The usual workaround is worse than refusing.** The documented approach is to
+  estimate characters-per-line and issue one large horizontal jump; it breaks on
+  proportional fonts, nested web layouts, and anywhere near a wrap boundary [[15]][c].
+  An extension sees text, never pixels, so a wrap position is not merely unknown — it is
+  unknowable. **Aura therefore moves by NEWLINE-delimited lines and refuses when it
+  cannot see the target line** (`CaretLineMove`). Exact in hard-wrapped text; a paragraph
+  jump in a wrapped one; silent rather than wrong when the context is truncated.
+- **Context limits are real and host-specific**: Notes truncates around 1–2k characters,
+  some Safari fields return almost nothing, and the window shrinks as the document grows
+  [[15]][c]. This is why `CaretLineMove` returning nil is a first-class outcome and not
+  an error path.
+- **UTF-16, quantified.** `adjustTextPosition(byCharacterOffset:)` counts code units:
+  thumbs-up 2, flag 4, family 11 [[1]][d][[5]][e]. Stepping by raw character counts
+  lands the caret inside a glyph. Both axes now measure real characters
+  (`CaretLineMove.utf16Offset`, and the grapheme-boundary walk for the landing column).
+- **Activation numbers.** `UILongPressGestureRecognizer.minimumPressDuration` defaults to
+  **0.5s** [[7]][f] — the same figure the founder asked for. The system fires a
+  **selection haptic** on `began` and blanks the key glyphs to empty squares
+  [[8]][g][[13]][h]. Aura now does both.
+- **Async proxy.** Rapid calls race and can apply out of order [[2]][i]; the drag core's
+  ±1 increments are what keep this safe. A line move is a single larger call, not a loop.
+
+[a]: https://developer.apple.com/documentation/uikit/uitextdocumentproxy
+[b]: https://github.com/KeyboardKit/KeyboardKit/issues/460
+[c]: https://shyngys.com/ios-custom-keyboard-guide
+[d]: https://stackoverflow.com/questions/47016250/keyboardextension-adjusttextposition-issues-with-emojis
+[e]: https://dev.to/cometkim/dealing-with-unicode-string-done-right-and-better-2nei
+[f]: https://developer.apple.com/documentation/uikit/uilongpressgesturerecognizer
+[g]: https://www.xda-developers.com/how-to-use-iphone-keyboard-trackpad/
+[h]: https://developer.apple.com/design/human-interface-guidelines/playing-haptics
+[i]: https://stackoverflow.com/questions/28465153/uitextdocumentproxy-adjusttextpositionbycharacteroffset-issue

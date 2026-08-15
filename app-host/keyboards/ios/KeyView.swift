@@ -47,11 +47,16 @@ protocol KeyViewDelegate: AnyObject {
     func keyView(_ keyView: KeyView, didTouchDown spec: KeySpec, at point: CGPoint)
     /// The key's action should be performed.
     func keyView(_ keyView: KeyView, didActivate spec: KeySpec, isRepeat: Bool)
-    /// The user is dragging on the space bar to move the caret. `steps` is a
-    /// signed number of character positions to move right now (positive = toward
-    /// the document end). Only emitted for the space key when
+    /// The space bar has been held long enough to become a trackpad. Feedback
+    /// and the blank-key visual belong here; no text changes.
+    func keyViewDidArmCursorDrag(_ keyView: KeyView)
+    /// The user is dragging on the armed space bar. `move` carries the caret
+    /// movement owed right now — characters (positive = toward the document
+    /// end) and lines (positive = down). Only emitted for the space key when
     /// `KeyboardView.enableSpaceCursorDrag` is on. See `SpaceCursorDrag`.
-    func keyView(_ keyView: KeyView, didDragCursorBy steps: Int)
+    func keyView(_ keyView: KeyView, didDragCursor move: SpaceCursorDrag.Move)
+    /// The trackpad ended — the finger lifted or the touch was cancelled.
+    func keyViewDidEndCursorDrag(_ keyView: KeyView)
 }
 
 final class KeyView: UIControl {
@@ -91,6 +96,26 @@ final class KeyView: UIControl {
     /// is the space bar and `KeyboardView.enableSpaceCursorDrag` is on; inert
     /// otherwise. Anchored/updated in this key's own coordinate space.
     private var spaceDrag = SpaceCursorDrag()
+
+    /// Fires when the space bar has been held long enough to become a trackpad.
+    ///
+    /// The drag core can arm itself from the timestamps it is given, but only
+    /// when the finger moves — and the whole point of the gesture is that the
+    /// finger is holding still. This timer is what makes the trackpad engage,
+    /// and be felt, at the half-second mark whether or not anything moves.
+    private var holdTimer: Timer?
+
+    /// Where the finger is, so the timer can re-anchor the drag there.
+    private var lastTouchPoint: CGPoint = .zero
+
+    /// While the trackpad is engaged the whole keyboard blanks its glyphs, as
+    /// the system keyboard does. Set by `KeyboardView` across every key.
+    var blanksTitleForTrackpad = false {
+        didSet {
+            guard blanksTitleForTrackpad != oldValue else { return }
+            applyTitleVisibility()
+        }
+    }
 
     /// This key participates in drag-to-move-caret: it is the space bar and the
     /// feature is enabled. When true, the key fires a space on *release* (iff the
@@ -159,6 +184,7 @@ final class KeyView: UIControl {
 
     deinit {
         stopRepeat()
+        holdTimer?.invalidate()
     }
 
     // MARK: Configuration
@@ -184,9 +210,24 @@ final class KeyView: UIControl {
         accessibilityLabel = spec.accessibilityLabel
         accessibilityHint = spec.accessibilityHint
 
+        applyTitleVisibility()
         refreshFonts()
         refreshColors()
         setNeedsLayout()
+    }
+
+    /// Shows or hides this key's glyph. While the space bar is acting as a
+    /// trackpad every key blanks, which is both what the system keyboard does
+    /// and the only signal the user gets that the mode is live.
+    private func applyTitleVisibility() {
+        switch spec.label {
+        case .text:
+            titleLabel.isHidden = blanksTitleForTrackpad
+            symbolView?.isHidden = true
+        case .symbol:
+            titleLabel.isHidden = true
+            symbolView?.isHidden = blanksTitleForTrackpad
+        }
     }
 
     func apply(theme: KeyboardTheme) {
@@ -360,8 +401,7 @@ final class KeyView: UIControl {
         delegate?.keyView(self, didTouchDown: spec, at: tapPoint)
 
         if isCursorDragKey {
-            let p = touch.location(in: self)
-            spaceDrag.begin(at: (x: Double(p.x), y: Double(p.y)))
+            beginCursorDrag(touch)
             return
         }
         if spec.action.firesOnTouchDown {
@@ -377,10 +417,7 @@ final class KeyView: UIControl {
         guard containerPressCount > 0 else { return }
 
         if isCursorDragKey {
-            let p = touch.location(in: self)
-            let steps = spaceDrag.update(to: (x: Double(p.x), y: Double(p.y)))
-            if steps != 0 { delegate?.keyView(self, didDragCursorBy: steps) }
-            if isHighlighted { isHighlighted = false }
+            continueCursorDrag(touch)
             return
         }
         let inside = touchIsWithinCommitRegion(touch.location(in: self))
@@ -398,9 +435,7 @@ final class KeyView: UIControl {
 
         stopRepeat()
         if isCursorDragKey {
-            let movedCaret = spaceDrag.didMoveCaret
-            spaceDrag.end()
-            isHighlighted = false
+            let movedCaret = endCursorDrag()
             arbitratedTouch = false
             if !movedCaret {
                 delegate?.keyView(self, didActivate: spec, isRepeat: false)
@@ -422,7 +457,7 @@ final class KeyView: UIControl {
         containerPressCount -= 1
         guard containerPressCount == 0 else { return }
         stopRepeat()
-        spaceDrag.end()
+        endCursorDrag()
         isHighlighted = false
         didFireOnTouchDown = false
         arbitratedTouch = false
@@ -445,10 +480,9 @@ final class KeyView: UIControl {
         delegate?.keyView(self, didTouchDown: spec, at: tapPoint)
 
         if isCursorDragKey {
-            // Space bar in drag mode: anchor the drag and wait. Do NOT fire the
-            // space now — release decides (a plain tap types it; a drag does not).
-            let p = touch.location(in: self)
-            spaceDrag.begin(at: (x: Double(p.x), y: Double(p.y)))
+            // Space bar in drag mode: start the hold clock and wait. Do NOT fire
+            // the space now — release decides (a tap types it; a drag does not).
+            beginCursorDrag(touch)
             return true
         }
 
@@ -466,13 +500,9 @@ final class KeyView: UIControl {
         _ = super.continueTracking(touch, with: event)
 
         if isCursorDragKey {
-            // Track anywhere — the finger legitimately leaves the space bar during
-            // a drag. Emit incremental caret steps (usually ±1); the highlight
-            // stays off so it does not flicker as the finger sweeps across keys.
-            let p = touch.location(in: self)
-            let steps = spaceDrag.update(to: (x: Double(p.x), y: Double(p.y)))
-            if steps != 0 { delegate?.keyView(self, didDragCursorBy: steps) }
-            if isHighlighted { isHighlighted = false }
+            // Track anywhere — once armed the finger legitimately leaves the
+            // space bar and roams the whole keyboard, which is now a trackpad.
+            continueCursorDrag(touch)
             return true
         }
 
@@ -488,12 +518,11 @@ final class KeyView: UIControl {
         stopRepeat()
 
         if isCursorDragKey {
-            let movedCaret = spaceDrag.didMoveCaret
-            spaceDrag.end()
-            isHighlighted = false
+            let movedCaret = endCursorDrag()
             arbitratedTouch = false
-            // A drag that moved the caret consumes the touch — no space. A drag
-            // that never crossed a step threshold is just a slow tap: type space.
+            // A drag that moved the caret consumes the touch — no space. A hold
+            // that never moved it is just a slow press: type the space, because
+            // a press that produces nothing is a press the user has lost.
             if !movedCaret {
                 delegate?.keyView(self, didActivate: spec, isRepeat: false)
             }
@@ -511,9 +540,66 @@ final class KeyView: UIControl {
         super.endTracking(touch, with: event)
     }
 
+    // MARK: Space-bar trackpad
+
+    /// Touch-down on the space bar: start the hold clock. Nothing is armed yet
+    /// and nothing moves — a quick tap must still be a plain space.
+    private func beginCursorDrag(_ touch: UITouch) {
+        let point = touch.location(in: self)
+        lastTouchPoint = point
+        spaceDrag.begin(at: (x: Double(point.x), y: Double(point.y)),
+                        at: touch.timestamp)
+
+        holdTimer?.invalidate()
+        // `touch.timestamp` and Timer share the same clock domain closely enough
+        // for a half-second hold; the core re-checks the duration itself, so a
+        // late timer can never arm early.
+        let timer = Timer(timeInterval: spaceDrag.holdDuration, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            let p = self.lastTouchPoint
+            guard self.spaceDrag.arm(at: (x: Double(p.x), y: Double(p.y))) else { return }
+            self.isHighlighted = true
+            self.delegate?.keyViewDidArmCursorDrag(self)
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        holdTimer = timer
+    }
+
+    private func continueCursorDrag(_ touch: UITouch) {
+        let point = touch.location(in: self)
+        lastTouchPoint = point
+        let move = spaceDrag.update(to: (x: Double(point.x), y: Double(point.y)),
+                                    at: touch.timestamp)
+        if spaceDrag.isArmed, holdTimer != nil {
+            // The core armed itself from the clock before the timer fired.
+            holdTimer?.invalidate()
+            holdTimer = nil
+            isHighlighted = true
+            delegate?.keyViewDidArmCursorDrag(self)
+        }
+        if !move.isEmpty { delegate?.keyView(self, didDragCursor: move) }
+        // Stays lit for the whole gesture: pressed while holding, and the live
+        // trackpad surface once armed.
+        if !isHighlighted { isHighlighted = true }
+    }
+
+    /// Tear the gesture down. Returns whether the caret actually moved, which
+    /// is the only thing that may suppress the space.
+    @discardableResult
+    private func endCursorDrag() -> Bool {
+        holdTimer?.invalidate()
+        holdTimer = nil
+        let wasArmed = spaceDrag.isArmed
+        let movedCaret = spaceDrag.didMoveCaret
+        spaceDrag.end()
+        isHighlighted = false
+        if wasArmed { delegate?.keyViewDidEndCursorDrag(self) }
+        return movedCaret
+    }
+
     override func cancelTracking(with event: UIEvent?) {
         stopRepeat()
-        spaceDrag.end()
+        endCursorDrag()
         isHighlighted = false
         didFireOnTouchDown = false
         arbitratedTouch = false
@@ -524,6 +610,7 @@ final class KeyView: UIControl {
         super.willMove(toWindow: newWindow)
         if newWindow == nil {
             stopRepeat()
+            endCursorDrag()
             isHighlighted = false
             containerPressCount = 0
         }
