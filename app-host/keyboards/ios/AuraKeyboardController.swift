@@ -2331,10 +2331,17 @@ final class AuraKeyboardController: UIInputViewController {
             let assets = LanguageModelLoader.loadWithPredictor(in: bundle)
             DispatchQueue.main.async {
                 guard let self else { return }
-                Self.cachedAssets = (lexicon: lexicon, model: assets.model,
+                // Back the model with the lexicon's ranks: the unigram table
+                // holds 10k words, the lexicon 82,874, and every word in that
+                // 72k gap otherwise scored the same as gibberish — which is why
+                // "awsome" preferred "assume" (in the table) over "awesome"
+                // (not). Rank is only ever consulted for words the model has
+                // genuinely never seen.
+                let model = LexiconBackedLanguageModel(base: assets.model, lexicon: lexicon)
+                Self.cachedAssets = (lexicon: lexicon, model: model,
                                      predictor: assets.predictor)
                 self.suggestionEngine = LexiconSuggestionEngine(lexicon: lexicon)
-                self.contextLanguageModel = assets.model
+                self.contextLanguageModel = model
                 self.nextWordPredictor = assets.predictor
                 if lexicon.isEmpty {
                     self.log.notice("lexicon empty — suggestions degraded, typing unaffected")

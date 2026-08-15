@@ -167,16 +167,6 @@ public enum TapAwareCorrector {
             return (.autocorrect(corrected), [.init(word: corrected, cost: 0)])
         }
 
-        // Two words typed as one — either the space never registered or a
-        // letter landed on it. No single-word candidate can reach these, so
-        // they are tried before the neighbour search rather than after it, but
-        // only for out-of-vocabulary tokens: splitting a real word is never
-        // right. See SplitWordCorrector for the anti-over-splitting guards.
-        if !literalIsKnownWord,
-           let split = SplitWordCorrector.splitPreservingCase(literal: literal, lexicon: lexicon) {
-            return (.autocorrect(split), [.init(word: split, cost: 0)])
-        }
-
         let maxDistance = lowered.count <= 2 ? 1 : 2
         var neighbours = lexicon.neighbours(of: lowered, maxDistance: maxDistance, limit: maxCandidates)
         if literalIsKnownWord {
@@ -202,7 +192,17 @@ public enum TapAwareCorrector {
                                                              taps: taps, keyboard: keyboard, penalties: penalties)))
         }
 
-        guard candidates.count > 1 else { return (.leaveLiteral, []) }
+        guard candidates.count > 1 else {
+            // Nothing in the lexicon is even close. A long token with no
+            // neighbours at all is the strongest possible signal that it is two
+            // words run together ("thisnworking"), so this is where splitting
+            // belongs — it must be reachable here, not only after ranking.
+            if !literalIsKnownWord,
+               let split = SplitWordCorrector.splitPreservingCase(literal: literal, lexicon: lexicon) {
+                return (.autocorrect(split), [.init(word: split, cost: 0)])
+            }
+            return (.leaveLiteral, [])
+        }
 
         let (decision, ranked) = WordCorrectionDecider.rank(
             literal: literal,
@@ -211,6 +211,17 @@ public enum TapAwareCorrector {
             previousWord: previousWord,
             languageModel: languageModel,
             parameters: parameters)
+
+        // LAST RESORT: two words typed as one — the space missed, or a letter
+        // landed on it. Reached only when no single word was worth correcting
+        // to, because splitting is far more destructive than an ordinary fix:
+        // running it FIRST turned "recieve" into "rec eve" and "occured" into
+        // "oct red" (both halves are real words, both over the length floor).
+        // A misspelling is always the likelier reading of one long token.
+        if case .leaveLiteral = decision, !literalIsKnownWord,
+           let split = SplitWordCorrector.splitPreservingCase(literal: literal, lexicon: lexicon) {
+            return (.autocorrect(split), [.init(word: split, cost: 0)])
+        }
 
         // ABSOLUTE RULE (founder, 2026-08-12, after "Fable"→"table"): a real
         // word is NEVER auto-corrected to another word. Not by frequency, not
@@ -248,15 +259,16 @@ public enum TapAwareCorrector {
     /// ("awsome" → "awesome"), and this only asks them to be better by more than
     /// it costs. It also helps there — "awsome" → "some" now pays twice what
     /// "awesome" pays.
-    static var lengthMismatchPenalty: Double = 6.0
+    static var lengthMismatchPenalty: Double = 10.0
 
-    /// Fraction of one edit's cost forgiven when the substituted letters are
-    /// QWERTY neighbours, on the no-taps proxy path only. The tap path already
-    /// measures real finger distance and needs no proxy for it. 0.5 makes an
-    /// adjacent-key slip cost half of a knowledge error, which is the direction
-    /// every noisy-channel keyboard model takes; the exact value is a tuning
-    /// knob for the eval harness, not a derived constant.
-    static var adjacentKeyDiscount: Double = 0.5
+    /// Bounds on the key-distance multiplier applied to a single substitution
+    /// on the no-taps proxy path. A neighbouring key (distance ~1) lands on the
+    /// floor and costs half an edit; the far side of the keyboard (distance ~6)
+    /// hits the ceiling and costs three. The tap path measures real finger
+    /// distance and does not use these. Tuning knobs for the eval harness, not
+    /// derived constants.
+    static var minKeyDistanceFactor: Double = 0.5
+    static var maxKeyDistanceFactor: Double = 3.0
 
     /// Spatial cost of a candidate: the real Bayesian-touch score when taps and
     /// geometry are present, otherwise an edit-distance proxy against the literal
@@ -269,7 +281,27 @@ public enum TapAwareCorrector {
                                     penalties: SpatialWordScorer.Penalties = .default) -> Double {
         var initialPenalty = 0.0
         if let c = candidate.lowercased().first, let l = literal.lowercased().first, c != l {
-            initialPenalty = initialCharMismatchPenalty
+            // Word-initial letters are typed deliberately and rarely wrong, so
+            // changing one is expensive — that is what stopped "awsome" losing
+            // its "aw" to the far commoner "some". But a finger still slips on
+            // the first key like any other, and charging a neighbouring-key
+            // slip the same as a wholesale different letter is what kept "fo"
+            // from becoming "to" (founder report 2026-08-14; f and t are
+            // adjacent). Scale by the same key distance the substitution uses.
+            //
+            // Only when the lengths match, though. If they differ, the leading
+            // letters differing does not mean the finger slipped on that key —
+            // it usually means a letter was inserted or dropped at the front,
+            // which is a far stronger signal and keeps the full charge. Without
+            // that condition "por" lost its typed "p" and became "or", since p
+            // and o happen to be neighbours.
+            if candidate.count == literal.count,
+               let keys = QWERTYAdjacency.keyDistance(from: l, to: c) {
+                let scaled = min(max(keys / 2.0, minKeyDistanceFactor), maxKeyDistanceFactor)
+                initialPenalty = initialCharMismatchPenalty * scaled
+            } else {
+                initialPenalty = initialCharMismatchPenalty
+            }
         }
         // Length prior. Measured against the LETTERS the candidate spells, so a
         // restored apostrophe is not charged for punctuation the user could not
@@ -289,17 +321,24 @@ public enum TapAwareCorrector {
         var cost = Double(distance) * proxyCostPerEdit
 
         // Key distance, on the path that has no taps to measure. Hitting "r"
-        // when you meant "t" is a slip of a few millimetres; hitting "r" when
-        // you meant "z" is not the same event, and plain edit distance scores
-        // them identically (founder question, 2026-08-14). With no tap
-        // coordinates the best available proxy is the layout itself: when the
-        // words differ by exactly one substitution and the two letters are
-        // QWERTY neighbours, discount that edit.
+        // when you meant "t" is a slip of a few millimetres; hitting "e" when
+        // you meant "o" is six keys across the keyboard and not a slip at all
+        // (founder report 2026-08-14: "por" became "per", because "per" is
+        // three nats more frequent than "pot" and binary adjacency only bought
+        // "pot" a flat discount that frequency then swamped).
+        //
+        // So the substitution is priced by HOW FAR the finger would have had to
+        // miss, not by whether the keys happen to touch: a neighbour costs half
+        // an edit, two keys away costs a full edit, and anything beyond that
+        // scales up to a hard ceiling. Single substitutions only — multi-edit
+        // candidates keep the flat cost, since the cheap-to-reason-about case
+        // is the one that actually decides these races.
         if distance == 1, typed.count == target.count {
             let differing = zip(typed, target).filter { $0 != $1 }
             if differing.count == 1,
-               QWERTYAdjacency.areAdjacent(differing[0].0, differing[0].1) {
-                cost -= proxyCostPerEdit * adjacentKeyDiscount
+               let keys = QWERTYAdjacency.keyDistance(from: differing[0].0, to: differing[0].1) {
+                let scaled = min(max(keys / 2.0, minKeyDistanceFactor), maxKeyDistanceFactor)
+                cost = proxyCostPerEdit * scaled
             }
         }
         return cost + initialPenalty

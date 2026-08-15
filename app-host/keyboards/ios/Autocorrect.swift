@@ -320,6 +320,35 @@ public enum QWERTYAdjacency {
     public static func areAdjacent(_ lhs: Character, _ rhs: Character) -> Bool {
         neighbours(of: lhs).contains(Character(String(rhs).lowercased()))
     }
+
+    /// Row/column of each letter on a staggered QWERTY, in key widths. The row
+    /// offsets are the real physical stagger (home row sits a quarter key
+    /// right of the top row; the bottom row three quarters).
+    private static let position: [Character: (x: Double, y: Double)] = {
+        let rows = [("qwertyuiop", 0.0), ("asdfghjkl", 0.25), ("zxcvbnm", 0.75)]
+        var map: [Character: (x: Double, y: Double)] = [:]
+        for (rowIndex, row) in rows.enumerated() {
+            for (columnIndex, letter) in row.0.enumerated() {
+                map[letter] = (x: Double(columnIndex) + row.1, y: Double(rowIndex))
+            }
+        }
+        return map
+    }()
+
+    /// Straight-line distance between two keys, measured in key widths:
+    /// neighbours are ~1 apart, "o" and "e" are ~6.
+    ///
+    /// Binary adjacency is too blunt to model a slip. Substituting a
+    /// neighbouring key is the commonest typing error there is; substituting a
+    /// key on the far side of the keyboard is not a slip at all, and treating
+    /// the two identically let a frequent word win on frequency alone
+    /// ("por" -> "per", founder report 2026-08-14, where o and e are six keys
+    /// apart). Returns nil when either character is not a letter key.
+    public static func keyDistance(from lhs: Character, to rhs: Character) -> Double? {
+        guard let a = position[Character(String(lhs).lowercased())],
+              let b = position[Character(String(rhs).lowercased())] else { return nil }
+        return ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).squareRoot()
+    }
 }
 
 // MARK: - Engine

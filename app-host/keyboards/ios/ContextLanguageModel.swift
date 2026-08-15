@@ -154,6 +154,58 @@ extension BigramLanguageModel: ContextEvidenceProviding {
 /// A no-op model: every word is equally (un)likely. Lets the decision layer run
 /// on spatial evidence alone before the real n-gram data is wired in, and is the
 /// safe default when no model is loaded.
+/// Wraps a language model so words it has never seen are scored from their
+/// LEXICON rank instead of a flat out-of-vocabulary floor.
+///
+/// The shipped unigram table holds 10k words; the lexicon holds 82,874. Every
+/// word in the 72k gap scored `oovLogProbability` (-20) — the same as a random
+/// keysmash — which made them effectively uncorrectable-to no matter how well
+/// they matched the typing. "awsome" became "assume" rather than "awesome"
+/// purely because "assume" is in the small table and "awesome" is not (founder
+/// report, 2026-08-14).
+///
+/// The estimate is Zipf's law, which is what a frequency-ranked word list
+/// encodes: log P(rank) ~= -log(rank + 1) - c. It is deliberately never better
+/// than a real observation — a word actually in the model always uses its
+/// measured value.
+public struct LexiconBackedLanguageModel: ContextLanguageModel {
+
+    private let base: ContextLanguageModel
+    private let lexicon: Lexicon
+    private let floor: Double
+    private let offset: Double
+
+    /// - Parameters:
+    ///   - offset: calibration constant `c`. 3.0 puts the most frequent word at
+    ///     about -3, matching the scale of the measured unigram values.
+    ///   - floor: what a word that is in neither table gets. Unchanged from the
+    ///     base model's own floor, so genuine gibberish is still hopeless.
+    public init(base: ContextLanguageModel, lexicon: Lexicon,
+                offset: Double = 5.0, floor: Double = -20.0) {
+        self.base = base
+        self.lexicon = lexicon
+        self.floor = floor
+        self.offset = offset
+    }
+
+    public func logProbability(of word: String, given previousWord: String?) -> Double {
+        let measured = base.logProbability(of: word, given: previousWord)
+        // Only rescue words the base model has genuinely never seen.
+        guard measured <= floor else { return measured }
+        guard let rank = lexicon.rank(of: word.lowercased()) else { return measured }
+        return max(measured, -(log(Double(Int(rank) + 1)) + offset))
+    }
+}
+
+extension LexiconBackedLanguageModel: ContextEvidenceProviding {
+    /// Rank is a frequency prior, not contextual evidence, so it never counts
+    /// as context — the confusion-set guard must not be fooled by it.
+    public func contextualLogProbability(of word: String, given previousWord: String?) -> Double? {
+        (base as? ContextEvidenceProviding)?
+            .contextualLogProbability(of: word, given: previousWord)
+    }
+}
+
 public struct UniformLanguageModel: ContextLanguageModel {
     public init() {}
     public func logProbability(of word: String, given previousWord: String?) -> Double { 0 }

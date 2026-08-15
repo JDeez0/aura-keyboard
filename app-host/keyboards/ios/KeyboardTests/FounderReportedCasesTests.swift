@@ -19,7 +19,12 @@ final class FounderReportedCasesTests: XCTestCase {
         let lex = try String(contentsOf: dir.appendingPathComponent("lexicon-en.txt"), encoding: .utf8)
         let uni = try String(contentsOf: dir.appendingPathComponent("unigram-en.txt"), encoding: .utf8)
         let big = try String(contentsOf: dir.appendingPathComponent("bigram-en.txt"), encoding: .utf8)
-        let loaded = (LexiconLoader.parse(lex), LanguageModelLoader.parse(unigram: uni, bigram: big))
+        let lexicon = LexiconLoader.parse(lex)
+        let base = LanguageModelLoader.parse(unigram: uni, bigram: big)
+        // Matches what the controller ships: rank-backed, so the 72k lexicon
+        // words absent from the 10k unigram table are reachable.
+        let loaded: (lexicon: Lexicon, lm: ContextLanguageModel) =
+            (lexicon, LexiconBackedLanguageModel(base: base, lexicon: lexicon))
         Self.cached = loaded
         return loaded
     }
@@ -91,9 +96,31 @@ final class FounderReportedCasesTests: XCTestCase {
         XCTAssertEqual(try result("thisworking"), "this working")
     }
 
-    /// "would" became the four-letter "wild"; "por" became "or".
-    func testLengthAndFirstLetterAreRespected() throws {
-        XCTAssertNotEqual(try result("por"), "or")
-        XCTAssertNotEqual(try result("woild"), "wild")
+    /// "would" became the four-letter "wild"; "por" became "or", then "per",
+    /// then "pod" as each fix exposed the next layer.
+    func testLengthAndKeyDistanceAreRespected() throws {
+        XCTAssertEqual(try result("por"), "pot")
+        XCTAssertEqual(try result("woild"), "would")
+        // Two typed letters should stay two letters: "for" adds one.
+        XCTAssertEqual(try result("fo"), "to")
+    }
+
+    /// Ordinary misspellings must never be read as two words. Running the
+    /// splitter before the normal search turned these into "rec eve" and
+    /// "oct red" -- both halves real words, both over the length floor.
+    func testCommonMisspellingsAreNotSplit() throws {
+        XCTAssertEqual(try result("recieve"), "receive")
+        XCTAssertEqual(try result("occured"), "occurred")
+        XCTAssertEqual(try result("thier"), "their")
+        XCTAssertEqual(try result("teh"), "the")
+        XCTAssertEqual(try result("adn"), "and")
+    }
+
+    /// Key distance is graded, not binary: "o" and "e" are six keys apart.
+    func testKeyDistanceIsGeometricNotBinary() {
+        let adjacent = QWERTYAdjacency.keyDistance(from: "r", to: "t") ?? 0
+        let across = QWERTYAdjacency.keyDistance(from: "o", to: "e") ?? 0
+        XCTAssertEqual(adjacent, 1.0, accuracy: 0.01)
+        XCTAssertGreaterThan(across, 5.0)
     }
 }
