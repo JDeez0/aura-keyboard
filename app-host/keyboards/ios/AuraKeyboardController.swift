@@ -3549,7 +3549,6 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         barRevertOffer = (literal: previous, corrected: corrected)
         scheduleDocumentSync()
     }
-    }
 }
 
 // MARK: - SuggestionBarViewDelegate
