@@ -115,6 +115,7 @@ let package = Package(
                 // The App-Group container lookup is behind `#if canImport(Darwin)`, the
                 // same guard `Core/Persistence/FileStore.swift` uses. The decode and
                 // policy logic — which is all the tests touch — is pure Foundation.
+                "KeyboardBandHeight.swift",
                 "KeyboardConfig.swift",
                 "KaomojiCatalog.swift",
                 "KeyboardLayout.swift",

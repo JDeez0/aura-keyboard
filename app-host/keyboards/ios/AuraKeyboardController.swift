@@ -1559,29 +1559,51 @@ final class AuraKeyboardController: UIInputViewController {
         wroteAnyConstant = setChainConstant(contentDrivenKeyboardHeightConstraint, to: keyboardTarget) || wroteAnyConstant
         let barTarget = suggestionBar.preferredHeight()
         wroteAnyConstant = setChainConstant(contentDrivenBarHeightConstraint, to: barTarget) || wroteAnyConstant
-        // While the iOS 26 offset trick holds its pre-first-draw shim, the
-        // per-pass refresh must not clobber it (see `offsetTrickPending`).
-        if !offsetTrickPending {
-            wroteAnyConstant = setChainConstant(contentDrivenViewHeightConstraint,
-                                                to: barTarget + keyboardTarget) || wroteAnyConstant
-        }
         wroteAnyConstant = setChainConstant(contentDrivenBarLeadingConstraint, to: sideInset) || wroteAnyConstant
         wroteAnyConstant = setChainConstant(contentDrivenBarTrailingConstraint, to: -sideInset) || wroteAnyConstant
 
-        var topBandTarget = barTarget
+        // WHATEVER IS CURRENTLY OCCUPYING THE BAND ABOVE THE KEYS. The bar
+        // normally; the reflect card while one is up, and the card is several
+        // times taller. This has to be computed BEFORE the view's height is
+        // written, which is the bug that made the card unreadable:
+        //
+        // the height was written first, always as `bar + keyboard`, and the
+        // card's contribution was computed afterwards into `topBandTarget` and
+        // then used only for a diagnostic. So the root view stayed REQUIRED at
+        // the height of a 45pt bar — a bar that is hidden while a card is up —
+        // while the chain simultaneously demanded 8 + card + 8 + keyboard.
+        // Auto Layout resolved that by breaking the one link in the chain that
+        // is not required, `viewTopToCard` at 999. The card then hung from its
+        // bottom anchor alone, grew upward out of the view's bounds, and was
+        // clipped to whatever sliver fit above the keys — which is exactly what
+        // it looked like on the device: keys in their normal place, a band of
+        // cut-off card above them. Deterministic, every single time, no race.
+        var cardTarget: CGFloat?
         if let card = reflectCard, card.superview != nil {
             // Same width arithmetic the manual layout used — the card's own
             // 8pt margin plus the safe-area side inset, both horizontal.
             let cardInset = 8 + sideInset
-            let cardTarget = card.preferredHeight(forWidth: max(0, width - 2 * cardInset))
-            wroteAnyConstant = setChainConstant(contentDrivenCardHeightConstraint, to: cardTarget) || wroteAnyConstant
+            let cardHeight = card.preferredHeight(forWidth: max(0, width - 2 * cardInset))
+            wroteAnyConstant = setChainConstant(contentDrivenCardHeightConstraint, to: cardHeight) || wroteAnyConstant
             wroteAnyConstant = setChainConstant(contentDrivenCardLeadingConstraint, to: cardInset) || wroteAnyConstant
             wroteAnyConstant = setChainConstant(contentDrivenCardTrailingConstraint, to: -cardInset) || wroteAnyConstant
-            topBandTarget = cardTarget + 16
+            cardTarget = cardHeight
         }
-        // Diagnostics baseline only (`frameMonitor`) — same bookkeeping the
-        // cooperative-fill branch keeps; nothing in the chain consumes it.
-        lastRequestedHeight = effectiveDiagnosticHeight() ?? (topBandTarget + keyboardTarget)
+
+        // The root view is exactly its content: the band plus the keys. One
+        // expression, used both for the constraint the layout obeys and for the
+        // diagnostic below, so the two can no longer disagree about how tall
+        // this keyboard is supposed to be. The arithmetic itself lives in
+        // `KeyboardBandHeight`, where a Linux test can hold it.
+        let contentHeight = KeyboardBandHeight.contentHeight(
+            bar: barTarget, card: cardTarget, keyboard: keyboardTarget)
+        // While the iOS 26 offset trick holds its pre-first-draw shim, the
+        // per-pass refresh must not clobber it (see `offsetTrickPending`).
+        if !offsetTrickPending {
+            wroteAnyConstant = setChainConstant(contentDrivenViewHeightConstraint,
+                                                to: contentHeight) || wroteAnyConstant
+        }
+        lastRequestedHeight = effectiveDiagnosticHeight() ?? contentHeight
         // Logged only when a constant genuinely moved, so a capture shows
         // real content changes rather than one line per layout pass.
         if wroteAnyConstant {
@@ -2978,6 +3000,42 @@ final class AuraKeyboardController: UIInputViewController {
         // Per-appearance, so a second capture in the same session is readable.
         sampledAtLeastOnce = false
         lastLoggedSuppression = nil
+        lastStage = nil
+    }
+
+    /// Where the last sample stopped, as a CONSTANT string per stage.
+    ///
+    /// Every gate below is individually reasonable and together they were
+    /// silent, and no amount of reading told us which one was closing —
+    /// two separate fixes were shipped on reasoning before the actual cause
+    /// was measured. This ends that: one capture while somebody types names
+    /// the gate.
+    ///
+    /// No interpolation, no values, no text. A stage name is a fact about
+    /// Aura's own control flow and says nothing about what was written, which
+    /// is the line the privacy guard draws and the reason it draws it at the
+    /// SHAPE of the log call rather than at its contents. Deduplicated, because
+    /// this runs every few seconds and a repeated line is noise.
+    private enum SampleStage {
+        case tooShort, suppressed, notEnoughEvidence, ruleSaidNo
+        case belowThreshold, buildingStreak, waiting, nudged
+    }
+
+    private var lastStage: SampleStage?
+
+    private func note(_ stage: SampleStage) {
+        guard stage != lastStage else { return }
+        lastStage = stage
+        switch stage {
+        case .tooShort:          log.notice("[flag] stop: shorter than the rule's minimum")
+        case .suppressed:        log.notice("[flag] stop: a suppression gate closed")
+        case .notEnoughEvidence: log.notice("[flag] stop: too little evidence to score")
+        case .ruleSaidNo:        log.notice("[flag] stop: your own rule did not match")
+        case .belowThreshold:    log.notice("[flag] stop: scored below the bar")
+        case .buildingStreak:    log.notice("[flag] over the bar, needs one more in a row")
+        case .waiting:           log.notice("[flag] ready, held by cooldown or already shown")
+        case .nudged:            log.notice("[flag] nudge shown")
+        }
     }
 
     private func sampleOnce() {
@@ -2995,6 +3053,7 @@ final class AuraKeyboardController: UIInputViewController {
         // called snapshot() and length() separately.
         let sample = buffer.snapshot()
         guard sample.count >= minimumSampleLength else {
+            note(.tooShort)
             nudge.consecutiveHighSamples = 0
             return
         }
@@ -3040,6 +3099,7 @@ final class AuraKeyboardController: UIInputViewController {
             // Not logged, not counted, not emitted. `SuppressionReason` must not reach
             // a log or a store — a histogram that separates out the crisis case is a
             // mental-health event log with extra steps (SuppressionGates.swift).
+            note(.suppressed)
             nudge.consecutiveHighSamples = 0
             return
         }
@@ -3062,6 +3122,7 @@ final class AuraKeyboardController: UIInputViewController {
         // emitted, streak reset, silence.
         let scored = classifier.scoredSample(text: sample.text)
         guard scored.hasEnoughEvidence else {
+            note(.notEnoughEvidence)
             nudge.consecutiveHighSamples = 0
             return
         }
@@ -3095,6 +3156,7 @@ final class AuraKeyboardController: UIInputViewController {
         if let rule = loadedConfig.config.flagRule {
             let evidence = currentEvidence(sampleLength: sample.count, hostility: score)
             guard rule.fires(evidence) else {
+                note(.ruleSaidNo)
                 nudge.consecutiveHighSamples = 0
                 return
             }
@@ -3112,14 +3174,22 @@ final class AuraKeyboardController: UIInputViewController {
                                   matchedKeywordCue: matchedCue) {
             nudge.consecutiveHighSamples += 1
         } else {
+            note(.belowThreshold)
             nudge.consecutiveHighSamples = 0
         }
 
-        guard nudge.consecutiveHighSamples >= Self.sustainedSamplesRequired,
-              !nudge.shownForCurrentMessage,
+        guard nudge.consecutiveHighSamples >= Self.sustainedSamplesRequired else {
+            note(.buildingStreak)
+            return
+        }
+        guard !nudge.shownForCurrentMessage,
               nudge.cooldownElapsed(now: Date(), cooldown: Self.nudgeCooldown)
-        else { return }
+        else {
+            note(.waiting)
+            return
+        }
 
+        note(.nudged)
         presentReflectCard()
     }
 

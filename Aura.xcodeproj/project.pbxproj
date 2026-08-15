@@ -99,6 +99,7 @@
 		89D508EB834D4F1524968EB3 /* AuraDeviceActivityMonitor.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 48E5E584888F26A2D69DE61E /* AuraDeviceActivityMonitor.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		8B62D2858D9463D5B1246971 /* NextWordPredictor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4098E664EC967ED59FF2F109 /* NextWordPredictor.swift */; };
 		8CF16EBCB99ADA7C932D1D58 /* DocumentMigration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58B93AB50022E9108D06BFE8 /* DocumentMigration.swift */; };
+		8DE8EEAF7BA092A6B4A461A5 /* KeyboardBandHeight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 179355A293BA29EF68A91FAC /* KeyboardBandHeight.swift */; };
 		8ECF06E4C90869E99D1F00C5 /* LockoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34A07C17AD9BC4E331E71D46 /* LockoutTests.swift */; };
 		8ED5CC756ECBB97B48F74FD6 /* OnboardingAndBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D491FFE0774066DDCD3D0CE8 /* OnboardingAndBridgeTests.swift */; };
 		902D58A8B77F2B49CC7C7066 /* Autocorrect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DE4662EED1E2B175F4B5C29 /* Autocorrect.swift */; };
@@ -337,6 +338,7 @@
 		0EC65A677B99E4F1AC4A1F5C /* KeyboardBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardBridge.swift; sourceTree = "<group>"; };
 		0FE2E120D95A520F65FB7518 /* CriticalAppPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CriticalAppPolicy.swift; sourceTree = "<group>"; };
 		10BA332337B5047C8D2F1559 /* InterviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterviewView.swift; sourceTree = "<group>"; };
+		179355A293BA29EF68A91FAC /* KeyboardBandHeight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardBandHeight.swift; sourceTree = "<group>"; };
 		17B3A4019EEC9B5A93B82921 /* AuraHostTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AuraHostTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A1E20A97DB4651390657A2E /* ReflectionEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflectionEngineTests.swift; sourceTree = "<group>"; };
 		2126622AFD5A58375F4ADCD6 /* SuppressionGates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuppressionGates.swift; sourceTree = "<group>"; };
@@ -748,6 +750,7 @@
 				FB60B8C9D78BE4B15670071E /* FullAccessGate.swift */,
 				52198715437AE4165CBC2317 /* KaomojiCatalog.swift */,
 				D02B49A7E2CDE69AB90BEB97 /* KaomojiPanelView.swift */,
+				179355A293BA29EF68A91FAC /* KeyboardBandHeight.swift */,
 				6CA7D7C9C6B67460A1C00D2B /* KeyboardChromePolicy.swift */,
 				4EFAEFF185BDE8EDC7A66FE9 /* KeyboardConfig.swift */,
 				C2AFD19561B04DB42572D433 /* KeyboardLayout.swift */,
@@ -1237,6 +1240,7 @@
 				19B3339415D4A22E6C06FE64 /* KaomojiPanelView.swift in Sources */,
 				D6D4ADD00172C9AFE0ED6F16 /* KeyFeedback.swift in Sources */,
 				848705A6DFFCDE06D886D09D /* KeyView.swift in Sources */,
+				8DE8EEAF7BA092A6B4A461A5 /* KeyboardBandHeight.swift in Sources */,
 				5C76D15B19789BB47E23D04D /* KeyboardChromePolicy.swift in Sources */,
 				BD6D6A4C6F5019782BADA5DD /* KeyboardConfig.swift in Sources */,
 				167CECF8350224749BB422C0 /* KeyboardLayout.swift in Sources */,
