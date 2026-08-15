@@ -164,10 +164,26 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         // host app. The 2026-08-14 counted test measured the consequence: 22 of
         // 40 presses delivered to MobileNotes, never to this process. The
         // 2026-08-12 slow-tap probe device-verified that alpha 0.05 delivers
-        // (5/5) where 0.0 loses. 0.05 over the system's rounded surface is a 5%
-        // gray veil — if a seam or tint mismatch is visible against a
-        // Liquid-Glass host, tune the alpha DOWN toward 0.01, not to zero.
-        if isOS26OrLater { return UIColor(white: 0.5, alpha: 0.05) }
+        // (5/5) where 0.0 loses.
+        //
+        // The veil's COLOUR is what took a second pass. It was mid-gray
+        // (white 0.5), and mid-gray lightens a dark surface and darkens a light
+        // one, so the key area never matched the system bars above and below it
+        // — in either appearance, in every app. Measured on device 2026-08-14
+        // (Notes, light): system chrome (209,211,217), our region (205,207,212).
+        // white-0.5-at-5% over (209,211,217) predicts exactly that. The veil was
+        // the entire mismatch.
+        //
+        // The fix is not less alpha — that is the touch fix, and it stays. It is
+        // to stop the veil being a colour at all. Painting it in our best
+        // estimate of the surface it covers makes it self-cancelling: over a
+        // neutral host the composite is the chrome colour exactly, and any error
+        // in the estimate is attenuated to 5% of itself, so even a hard-tinted
+        // host (Gemini blue, (45,47,65)) lands within one level. See
+        // docs/research/keyboard-background-architecture.md.
+        if isOS26OrLater {
+            return theme.keyboardBackground.withAlphaComponent(touchCarryingAlpha)
+        }
 
         // Pre-26: the system draws no surface behind the extension, so we must —
         // clear when transparency is allowed, opaque calibrated gray under Reduce
@@ -186,8 +202,18 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         // speed effect). Near-zero alpha is visually imperceptible over the
         // system glass but makes the surface touch-carrying. 0.02 improved but
         // did not eliminate the G–H dead spot (founder retest) → 0.05.
-        return UIColor(white: 0.5, alpha: 0.05)
+        return theme.keyboardBackground.withAlphaComponent(touchCarryingAlpha)
     }
+
+    /// How opaque the keyboard's own background has to be for the render server
+    /// to route touches over it to THIS process instead of the host app.
+    ///
+    /// Device-measured, not chosen: 0.0 loses presses outright (22 of 40 went to
+    /// MobileNotes), 0.02 left a dead spot between G and H, 0.05 delivers 40/40.
+    /// It is the reason the keyboard cannot simply be `.clear`, and it must not
+    /// be lowered to chase a colour match — the colour is fixed by tinting the
+    /// veil to match its backdrop instead, which costs no alpha at all.
+    static let touchCarryingAlpha: CGFloat = 0.05
 
     // MARK: Init
 

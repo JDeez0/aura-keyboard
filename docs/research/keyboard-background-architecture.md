@@ -288,3 +288,56 @@ black; in Safari it looks right. Research (Apple forums 793686/800838/801060/
   Research recommends B refined by the C heuristic. The suggestion bar we're
   building supplies the "own top bar" half of B. Apple adds a Clear/Tinted keyboard
   opacity SETTING in 26.1 -- a user toggle is a legitimate escape hatch.
+
+## 2026-08-14 — the veil, measured and cancelled
+
+The 2026-08-14 dropped-press fix changed `resolvedChromeBackground` on iOS 26 from
+`.clear` to `UIColor(white: 0.5, alpha: 0.05)`, because the render server routes
+touches over fully-transparent pixels to the HOST app (22 of 40 presses lost). That
+restored the keys — and silently reintroduced the colour mismatch this whole document
+is about, in a new form. The founder reported it the same evening: "the color behind
+the keycaps doesn't match those bars, in many/all apps and settings."
+
+### Measured, not inferred (device screenshot via `pymobiledevice3 developer dvt screenshot`)
+Notes, light mode, iOS 26.6. Band profile down the keyboard:
+
+| Region | RGB |
+|---|---|
+| System chrome above the keys (y 1553–1603) | **(209, 211, 217)** |
+| Aura's key grid + suggestion bar (y 1604–2330) | **(205, 207, 212)** |
+| System chrome below, globe/mic dock (y 2331–2555) | **(209, 211, 217)** |
+
+`white 0.5 @ 5%` composited over (209,211,217) predicts (205,207,212|213). The
+measurement IS the prediction — two channels exact, the third inside one rounding
+step. **The veil was the whole mismatch**, and nothing else about the chrome is wrong.
+
+### Why it could never be tuned away
+Mid-gray lightens a dark surface (+4 levels over (43,43,43)) and darkens a light one
+(−4 over (209,211,217)). The error changes SIGN with appearance, so no single
+brightness fixes both.
+
+### The fix: cancel the veil, don't weaken it
+`theme.keyboardBackground.withAlphaComponent(touchCarryingAlpha)` — same alpha, so
+touch delivery is bit-identical, but the veil is now painted in our best estimate of
+the surface it covers. Over a neutral host the composite equals the chrome exactly
+(the theme values were calibrated against this very chrome on 2026-08-12). Any error
+in the estimate is attenuated to 5% of itself: a hard-tinted host (Gemini blue,
+(45,47,65)) composites to within **one level**.
+
+### Do NOT lower the alpha — the old advice in the code was wrong
+The previous comment suggested tuning "DOWN toward 0.01" if a tint mismatch appeared.
+Research (2026-08-14, pi-research) found the standard hit-testing rejection threshold
+is **alpha ≤ 0.01, explicitly skipped during traversal** [1]. That advice pointed
+straight at the cliff the touch fix exists to avoid. Removed.
+
+### Do NOT add our own glass either
+`UIGlassEffect` / `UIVisualEffectView` / `UIBackgroundExtensionView` are available to
+extensions on iOS 26 [2], but Apple's own Liquid Glass adoption guidance warns against
+custom backgrounds on components the system already renders glass for, and community
+reports describe manual glass on the hosted keyboard hierarchy producing redundant or
+conflicting visuals [3] — i.e. our glass would composite ON TOP of the system's, which
+is the same class of error as the veil, only larger.
+
+[1] https://livsycode.com/uikit/passthroughwindow-in-ios26-an-overlay-window-that-doesnt-steal-your-gestures/
+[2] https://developer.apple.com/documentation/updates/wwdc2025
+[3] https://docs.developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass
