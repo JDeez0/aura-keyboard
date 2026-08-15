@@ -235,3 +235,21 @@ This project has drifted from founder intent **twice**, both times because an as
 - **Honest numbers over impressive ones**, always. The first classifier run reported F1 = 1.0 because of leakage; the corrected, much lower number was the useful one.
 - **Say what you could not run.** Linux cannot build iOS. State it and hand off the steps.
 - **Never open a competing document.** Edit the current one, or say why it needs to change.
+
+## Seeing the app, not just compiling it (2026-08-15)
+
+Three gates, in increasing cost and decreasing frequency:
+
+| | catches | cost |
+|---|---|---|
+| `scripts/swift_test.sh` | pure-logic regressions | ~16s, Linux |
+| `scripts/vm_build.sh` | anything that does not compile, including all SwiftUI | ~2 min, macOS VM |
+| `scripts/vm_screenshot.sh` | launch crashes, blank screens, layout disasters | ~3 min, VM simulator |
+
+The third exists because of a specific failure. The onboarding interview
+shipped a screen with nothing on it and no way forward, and every gate above it
+was green — a view that compiles and does nothing looks exactly like one that
+works, to a compiler. It was found by opening the app.
+
+`vm_screenshot.sh` launches and photographs; it does not tap. Reaching a screen
+behind several taps needs XCUITest, which is not built yet.
