@@ -127,7 +127,9 @@ final class AppModel: ObservableObject {
             return
         }
         let now = deps.clock.now
-        document.upsert(Rule.starter(now: now))
+        // `Rule.seeded`, not `Rule.starter`: a seeded rule may not use nudge copy
+        // that claims the user wrote it. See `Rule.seededBotMessage`.
+        document.upsert(Rule.seeded(now: now))
         document.onboarding.starterRuleSeededAt = now
         save()
     }

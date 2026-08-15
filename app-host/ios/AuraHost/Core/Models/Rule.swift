@@ -51,6 +51,42 @@ struct Rule: Codable, Sendable, Hashable, Identifiable {
     /// Whether this rule can actually apply a shield, as opposed to nudge-only.
     var canShield: Bool { shield.isActionable }
 
+    /// The nudge copy for a rule Aura seeded rather than the user wrote.
+    ///
+    /// `nudge.fact.6` from `content-and-voice.md` §7B, verbatim, and the choice
+    /// is forced rather than stylistic. That document's rung ladder says: "Rung
+    /// 1 requires the user to have written a rule. That is why user-authored
+    /// rules are not a personalisation feature — they are the legal and
+    /// psychological substrate that makes any nudge sayable at all. A user who
+    /// has not written a rule can only be spoken to at rung 2."
+    ///
+    /// `defaultBotMessage` is rung 1: "You set this one up for moments like
+    /// this." For a seeded rule that sentence is simply false, and it is false
+    /// in exactly the direction the whole voice strategy depends on being true.
+    /// So the seeded rule states an observable offer and claims nothing about
+    /// who authored it. The moment the user edits this rule it becomes theirs
+    /// and rung 1 is available again.
+    ///
+    /// Checked against §2.1: 7 words, 35 characters, one sentence, one question
+    /// offering a choice — inside the 9-word / 48-character keyboard cap. And
+    /// against §3's forbidden list: no "you seem/sound/feel", no "are you
+    /// sure", no "think twice".
+    static let seededBotMessage = UserAuthoredText(
+        literal: "Want to sit with this for a minute?"
+    )
+
+    /// The rule Aura seeds on first launch, so the product does not ship with
+    /// its headline feature switched off.
+    ///
+    /// Identical to `starter` apart from the nudge copy — see
+    /// `seededBotMessage` for why that difference is mandatory rather than
+    /// cosmetic. `AppModel.seedStarterRuleIfNeeded()` is the only caller.
+    static func seeded(now: Date) -> Rule {
+        var rule = starter(now: now)
+        rule.botMessage = seededBotMessage
+        return rule
+    }
+
     /// The rule the first-run flow creates, so a new user leaves onboarding with
     /// something real rather than an empty list.
     ///
