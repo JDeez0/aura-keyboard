@@ -353,6 +353,51 @@ def validate(path: Path, report: Report) -> None:
     if names:
         report.ok(f"{len(names)} targets resolve: {', '.join(sorted(names))}")
 
+    # 7. every bundle that gets embedded carries an Info.plist
+    #
+    # `archive` runs a validation pass that plain `build` does not: every framework,
+    # extension and app inside the product must contain an Info.plist. A target that
+    # sets neither INFOPLIST_FILE nor GENERATE_INFOPLIST_FILE compiles, links, and
+    # runs in the simulator perfectly well, then fails the archive with
+    # "<name>.framework did not contain an Info.plist". No local build reaches that
+    # code path, so it is checked here instead — this cost a real CI cycle when
+    # AuraClassifierKit was added without the key its two sibling frameworks have.
+    bundled = {
+        "com.apple.product-type.framework": "framework",
+        "com.apple.product-type.application": "app",
+        "com.apple.product-type.app-extension": "extension",
+    }
+    checked = 0
+    for tid in targets:
+        target = objects.get(tid)
+        if not isinstance(target, dict):
+            continue
+        kind = bundled.get(str(target.get("productType", "")))
+        if kind is None:
+            continue
+        name = target.get("name", f"<unnamed {tid}>")
+        bcl = objects.get(target.get("buildConfigurationList"))
+        if not isinstance(bcl, dict):
+            continue
+        for cfg_id in bcl.get("buildConfigurations", []):
+            cfg = objects.get(cfg_id)
+            if not isinstance(cfg, dict):
+                continue
+            settings = cfg.get("buildSettings", {})
+            if not isinstance(settings, dict):
+                settings = {}
+            generated = str(settings.get("GENERATE_INFOPLIST_FILE", "")).upper() == "YES"
+            supplied = bool(settings.get("INFOPLIST_FILE"))
+            if not (generated or supplied):
+                report.fail(
+                    f"{kind} target {name!r} ({cfg.get('name', '?')}) sets neither "
+                    "INFOPLIST_FILE nor GENERATE_INFOPLIST_FILE — it will build but "
+                    "fail `archive` with 'did not contain an Info.plist'"
+                )
+            checked += 1
+    if checked:
+        report.ok(f"all {checked} bundle configurations produce an Info.plist")
+
     # Informational: object type census, printed by main().
     report.isa_counts = isa_counts  # type: ignore[attr-defined]
 

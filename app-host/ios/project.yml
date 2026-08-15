@@ -159,6 +159,22 @@ targets:
         DEFINES_MODULE: YES
         SKIP_INSTALL: YES
 
+  AuraClassifierKit:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Shared/AuraClassifierKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura.classifierkit
+        # All three keys match the two frameworks above deliberately. Omitting
+        # GENERATE_INFOPLIST_FILE builds and runs perfectly well but fails
+        # `archive`, which validates that every embedded framework carries an
+        # Info.plist — a failure no simulator build can reach.
+        GENERATE_INFOPLIST_FILE: YES
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+
   # =====================================================================================
   # Host app
   # =====================================================================================
@@ -254,16 +270,6 @@ targets:
   # =====================================================================================
   # Keyboard extension
   # =====================================================================================
-
-  AuraClassifierKit:
-    type: framework
-    platform: iOS
-    sources:
-      - path: Shared/AuraClassifierKit
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura.classifierkit
-        SKIP_INSTALL: NO
 
   AuraKeyboard:
     type: app-extension
