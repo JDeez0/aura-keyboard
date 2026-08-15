@@ -3461,7 +3461,54 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         lastSpaceInsertedAt = Date()
         textDocumentProxy.insertText(" ")
         authorship.recordInsertion(" ")
+
+        // With the space in, the word just committed is available as RIGHT
+        // context for the word before it — which is the only thing that can
+        // decide were/we're, your/you're, its/it's, their/they're, lets/let's.
+        if mayAssist { applyRetroCorrection() }
+
         rebuildLayout()
+    }
+
+    /// Re-decide the PREVIOUS word now that the next one has been typed.
+    ///
+    /// Reads the document back rather than trusting remembered state: the user
+    /// may have moved the cursor, and this deletes characters, so it must
+    /// verify the tail is exactly what it expects before touching anything.
+    private func applyRetroCorrection() {
+        guard let engine = suggestionEngine else { return }
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        // Expect "... previous next " — the space we just inserted is the tail.
+        guard before.hasSuffix(" ") else { return }
+
+        let tokens = before.split { !$0.isLetter && $0 != "'" }
+        guard tokens.count >= 2 else { return }
+        let next = String(tokens[tokens.count - 1])
+        let previous = String(tokens[tokens.count - 2])
+        let beforePrevious = tokens.count >= 3 ? String(tokens[tokens.count - 3]) : nil
+
+        guard !engine.hasUserKept(previous) else { return }
+        guard let corrected = RetroCorrector.correction(previousWord: previous,
+                                                        beforePrevious: beforePrevious,
+                                                        nextWord: next) else { return }
+
+        // The plan deletes a fixed count, so prove the tail really is those two
+        // words and one space before deleting a single character.
+        let plan = RetroCorrector.replacementPlan(previousWord: previous,
+                                                  nextWord: next,
+                                                  replacement: corrected)
+        guard before.hasSuffix("\(previous) \(next) ") else { return }
+
+        for _ in 0..<plan.deleteCount { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(plan.insert)
+        authorship.recordDeletion(characterCount: plan.deleteCount)
+        authorship.recordInsertion(plan.insert)
+
+        // Same revert affordance an ordinary autocorrection gets: a tappable
+        // chip in the bar. Backspace-revert is deliberately NOT armed — that
+        // undoes the word at the cursor, and this edit happened behind it.
+        barRevertOffer = (literal: previous, corrected: corrected)
+        scheduleDocumentSync()
     }
 }
 

@@ -1,0 +1,158 @@
+//
+//  RetroCorrector.swift
+//  AuraKeyboard
+//
+//  Fixes the PREVIOUS word once the next one arrives.
+//
+//  The confusable pairs people actually get wrong -- were/we're, your/you're,
+//  its/it's, their/they're, lets/let's -- are decided almost entirely by the
+//  word that FOLLOWS them. Golding & Schabes 1996 showed every one of them is a
+//  "different part-of-speech" pair resolved by the next word's tag, and
+//  LanguageTool has an 8 GB n-gram model loaded yet still routes exactly these
+//  pairs to hand-written rules keyed on what comes after.
+//
+//  A keyboard correcting on space-press has only what came before, which is why
+//  ConfusionSetCorrector can reach so few of them. This module is the other
+//  half: when the next word is committed, look back one word and re-decide with
+//  the evidence that was missing. Apple shipped the same idea in iOS 17 as
+//  "sentence-level autocorrections".
+//
+//  PRECISION IS EVERYTHING HERE. Rewriting a word the user already looked at is
+//  more jarring than never fixing it, so every rule needs BOTH sides to agree:
+//  the left context must not rule the correction out, and the right context
+//  must positively rule it in. "were going" becomes "we're going", but "they
+//  were going" is left alone, because "they" is exactly the evidence that the
+//  plural verb is correct.
+//
+
+import Foundation
+
+public enum RetroCorrector {
+
+    /// A pair that only the following word can decide.
+    struct Rule {
+        let literal: String
+        let corrected: String
+        /// Words that, appearing BEFORE the literal, prove the literal is right.
+        let leftBlockers: Set<String>
+        /// When true the literal must start a sentence — nothing before it.
+        let requiresSentenceStart: Bool
+        /// A gerund after it ("going", "coming") rules the correction in.
+        let gerundConfirms: Bool
+        /// Specific following words that rule the correction in.
+        let followers: Set<String>
+    }
+
+    /// Subjects that make a plural verb correct: "they were going" must stand.
+    private static let pluralSubjects: Set<String> = [
+        "they", "we", "you", "there", "who", "these", "those", "people",
+        "things", "others", "all", "both", "some", "many", "few", "kids",
+        "they've", "children",
+    ]
+
+    /// Base-form verbs common after "let's". A closed list, because the whole
+    /// point is that this fires only when it is certain.
+    private static let baseVerbs: Set<String> = [
+        "go", "do", "see", "try", "get", "make", "take", "start", "keep",
+        "talk", "meet", "eat", "play", "work", "move", "call", "check",
+        "find", "look", "think", "say", "give", "run", "walk", "watch",
+        "hope", "hang", "grab", "head", "wait", "stop", "finish", "begin",
+    ]
+
+    /// Adjectives that follow "you're" far more often than they follow "your".
+    private static let predicateAdjectives: Set<String> = [
+        "welcome", "right", "wrong", "sure", "awesome", "amazing", "good",
+        "great", "ok", "okay", "fine", "late", "early", "correct", "funny",
+        "crazy", "kidding", "joking", "lucky", "smart", "nice", "sweet",
+    ]
+
+    static let rules: [Rule] = [
+        // "Were going" -> "We're going". Only at a sentence start: mid-sentence
+        // the subject before it decides, and "they were going" is correct.
+        Rule(literal: "were", corrected: "we're",
+             leftBlockers: pluralSubjects, requiresSentenceStart: true,
+             gerundConfirms: true, followers: predicateAdjectives),
+
+        // "your going" -> "you're going". A possessive cannot precede a gerund
+        // used as a verb, nor a predicate adjective.
+        Rule(literal: "your", corrected: "you're",
+             leftBlockers: [], requiresSentenceStart: false,
+             gerundConfirms: true, followers: predicateAdjectives),
+
+        // "its going" -> "it's going".
+        Rule(literal: "its", corrected: "it's",
+             leftBlockers: [], requiresSentenceStart: false,
+             gerundConfirms: true, followers: predicateAdjectives),
+
+        // "their going" -> "they're going".
+        Rule(literal: "their", corrected: "they're",
+             leftBlockers: [], requiresSentenceStart: false,
+             gerundConfirms: true, followers: predicateAdjectives),
+
+        // "lets go" -> "let's go". The left blockers are the third-person
+        // subjects that make "lets" the ordinary verb ("it lets you in").
+        Rule(literal: "lets", corrected: "let's",
+             leftBlockers: ["it", "that", "which", "he", "she", "this", "who",
+                            "one", "system", "app", "site", "tool"],
+             requiresSentenceStart: false,
+             gerundConfirms: false, followers: baseVerbs),
+    ]
+
+    private static let index: [String: Rule] = {
+        Dictionary(uniqueKeysWithValues: rules.map { ($0.literal, $0) })
+    }()
+
+    /// A gerund or present participle, approximated without a tagger. Short
+    /// words ending in "ing" that are nouns in their own right ("thing",
+    /// "king", "ring") are excluded, since they are exactly the false friends.
+    private static let gerundExceptions: Set<String> = [
+        "thing", "things", "king", "ring", "wing", "sing", "bring", "spring",
+        "string", "ceiling", "evening", "morning", "meaning", "building",
+        "feeling", "nothing", "something", "anything", "everything",
+    ]
+
+    static func isGerund(_ word: String) -> Bool {
+        let w = word.lowercased()
+        return w.count >= 5 && w.hasSuffix("ing") && !gerundExceptions.contains(w)
+    }
+
+    /// What the previous word should become, or nil to leave it.
+    ///
+    /// - Parameters:
+    ///   - previousWord: the already-typed word that may need fixing.
+    ///   - beforePrevious: the word before THAT, or nil at a sentence start.
+    ///   - nextWord: the word just committed, which supplies the evidence.
+    public static func correction(previousWord: String,
+                                  beforePrevious: String?,
+                                  nextWord: String) -> String? {
+        guard let rule = index[previousWord.lowercased()] else { return nil }
+
+        // Never rewrite a token capitalised mid-sentence — it is a name.
+        if previousWord.first?.isUppercase == true, beforePrevious != nil { return nil }
+
+        if rule.requiresSentenceStart, beforePrevious != nil { return nil }
+        if let before = beforePrevious?.lowercased(), rule.leftBlockers.contains(before) {
+            return nil
+        }
+
+        let next = nextWord.lowercased()
+        let confirmed = (rule.gerundConfirms && isGerund(next)) || rule.followers.contains(next)
+        guard confirmed else { return nil }
+
+        // Carry the typed capitalisation, so "Were going" becomes "We're going".
+        guard previousWord.first?.isUppercase == true else { return rule.corrected }
+        return rule.corrected.prefix(1).uppercased() + rule.corrected.dropFirst()
+    }
+
+    /// How many characters to delete and what to type back, to replace
+    /// `previousWord` when the document ends with "previousWord nextWord ".
+    ///
+    /// Verified against the real tail by the caller before anything is deleted —
+    /// a miscount here would eat the user's text.
+    public static func replacementPlan(previousWord: String,
+                                       nextWord: String,
+                                       replacement: String) -> (deleteCount: Int, insert: String) {
+        (deleteCount: previousWord.count + 1 + nextWord.count + 1,
+         insert: replacement + " " + nextWord + " ")
+    }
+}
