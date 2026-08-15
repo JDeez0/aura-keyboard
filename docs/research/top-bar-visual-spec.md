@@ -378,7 +378,71 @@ Notes:
 
 ---
 
-## 2026-08-15 — measurement layer shipped, and a strategic finding that shrinks the whole feature
+## 2026-08-15 — STRATEGY C IS DEAD. Measured on device, both hosts, same day.
+
+Built the detector, measured it, deleted it. Kept the measurements.
+
+### Capture: Notes and Spotify, one session each, iOS 26.6 / iPhone 15 (iPhone15,4)
+
+Emitted from `viewDidLayoutSubviews` at `notice` with `privacy: .public`:
+
+    view=0.00,609.67 393.00x242.33  win=393.00x852.00  screenW=393.00
+    safe=0.00/0.00/0.00/0.00  margin=0.00/16.00/16.00  hInset=0.00
+
+- `hInset` was **0.00 in every line of both hosts**.
+- The hosted window was never narrower than the screen (`win` == `screenW` == 393).
+- `safeAreaInsets` were zero throughout; `layoutMargins` were UIKit's default
+  16pt readable margin, identical in both.
+- Our view spans the **full 393pt screen width at all times**.
+- The ancestor chain was character-for-character identical in both:
+  `UIInputView < UIView < UIView < UIView < UIDropShadowView < UITransitionView
+  < _UIHostedWindow`.
+
+**H1 is dead, and so are H2 and H3.** The reserved strips thread 800838 describes
+are composited OVER the extension by the host's process; they are not subtracted
+from what this process is given. From inside the extension the two host types are
+indistinguishable. There is no geometric signal, no hierarchy signal, and no
+height signal — and there is no API (confirmed again: nothing added in 26.1→26.6).
+
+### And there was nothing to detect it FOR
+
+Screenshot of Spotify in the same session, decoded and band-sampled:
+
+| Region | RGB |
+|---|---|
+| Our chrome above the keys | **(47, 47, 47)** |
+| Our background at the left edge | (52, 52, 53) |
+| System dock strip below our frame | **(49, 49, 49)** |
+| Spotify's own content above the keyboard | (18, 18, 18) |
+
+Ours and the system's agree **within two levels**, and Spotify's own content two
+rows up is (18,18,18) — so the system IS drawing a keyboard surface in Spotify.
+The 2026-08-12 "Spotify's dock is black" report is **stale**: Spotify has since
+shipped an iOS 26 SDK build. That is the direction Apple is forcing everyone —
+Xcode 27 removes the `UIDesignRequiresCompatibility` opt-out, so the non-glass
+host population goes to zero on Apple's schedule.
+
+### Decision
+
+Dropped. No signal to read, nothing to read it for, in a host population that is
+disappearing — and the code would have sat directly beside the one rendering path
+the founder confirmed perfect the same morning. Removed in the same session it
+was written.
+
+### What survived
+
+`KeyboardChromePolicy` — the chrome decision itself, lifted out of
+`KeyboardView.resolvedChromeBackground` into pure Swift. That file imports UIKit
+and is excluded from the Linux package, so the single most-reverted choice in the
+product had **no test anywhere**. Six now pin it, including the founder's own
+configuration (iOS 26 + Reduce Transparency ON → the tinted veil, not opaque),
+plus one that fails if a host-dependent input is ever reintroduced without
+re-reading the measurements above.
+
+---
+
+## 2026-08-15 (superseded, kept for the reasoning) — the plan before the measurement
+
 
 ### What shipped (no pixel changed)
 - `HostChromeProbe` (pure Swift, Linux-tested): a `Geometry` value the controller

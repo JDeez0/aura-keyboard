@@ -97,7 +97,7 @@ let package = Package(
                 "CaretStep.swift",
                 "ContextLanguageModel.swift",
                 "FullAccessGate.swift",
-                "HostChromeProbe.swift",
+                "KeyboardChromePolicy.swift",
                 "LanguageModelLoader.swift",
                 // The App-Group container lookup is behind `#if canImport(Darwin)`, the
                 // same guard `Core/Persistence/FileStore.swift` uses. The decode and

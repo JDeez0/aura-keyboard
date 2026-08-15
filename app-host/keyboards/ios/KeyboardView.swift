@@ -209,8 +209,7 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         let environment = KeyboardChromePolicy.Environment(
             isOS26OrLater: isOS26OrLater,
             reduceTransparency: UIAccessibility.isReduceTransparencyEnabled,
-            useSystemChromeBackground: useSystemChromeBackground,
-            hostSurface: HostChromeProbe.lastVerdict)
+            useSystemChromeBackground: useSystemChromeBackground)
         switch KeyboardChromePolicy.paint(for: environment) {
         case .tintedVeil: return theme.keyboardBackground.withAlphaComponent(touchCarryingAlpha)
         case .opaque:     return theme.keyboardBackground
