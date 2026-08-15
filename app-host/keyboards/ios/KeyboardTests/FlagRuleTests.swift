@@ -9,6 +9,7 @@
 
 import XCTest
 @testable import AuraKeyboard
+@testable import AuraSignalKit
 
 final class FlagRuleTests: XCTestCase {
 

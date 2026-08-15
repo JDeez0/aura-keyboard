@@ -10,6 +10,7 @@
 
 import XCTest
 @testable import AuraKeyboard
+@testable import AuraSignalKit
 
 final class PersonalBaselineTests: XCTestCase {
 
