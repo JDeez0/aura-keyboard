@@ -85,17 +85,18 @@ Apple's own documentation JSON was read directly.
   estimate characters-per-line and issue one large horizontal jump; it breaks on
   proportional fonts, nested web layouts, and anywhere near a wrap boundary [[15]][c].
   An extension sees text, never pixels, so a wrap position is not merely unknown — it is
-  unknowable. **Aura therefore moves by NEWLINE-delimited lines and refuses when it
-  cannot see the target line** (`CaretLineMove`). Exact in hard-wrapped text; a paragraph
-  jump in a wrapped one; silent rather than wrong when the context is truncated.
+  unknowable. A newline-delimited version was built and then **cut on the founder's call
+  the same day**: side-to-side only. Any vertical scheme is an approximation, and a caret
+  that occasionally lands somewhere unintended is worse than one that only ever goes left
+  and right. Vertical finger travel is now ignored outright.
 - **Context limits are real and host-specific**: Notes truncates around 1–2k characters,
   some Safari fields return almost nothing, and the window shrinks as the document grows
-  [[15]][c]. This is why `CaretLineMove` returning nil is a first-class outcome and not
-  an error path.
+  [[15]][c]. Another reason vertical was never going to be dependable: in the hosts that
+  truncate hardest, the line to move to is simply not visible.
 - **UTF-16, quantified.** `adjustTextPosition(byCharacterOffset:)` counts code units:
   thumbs-up 2, flag 4, family 11 [[1]][d][[5]][e]. Stepping by raw character counts
   lands the caret inside a glyph. Both axes now measure real characters
-  (`CaretLineMove.utf16Offset`, and the grapheme-boundary walk for the landing column).
+  (`CaretStep.utf16Offset`).
 - **Activation numbers.** `UILongPressGestureRecognizer.minimumPressDuration` defaults to
   **0.5s** [[7]][f] — the same figure the founder asked for. The system fires a
   **selection haptic** on `began` and blanks the key glyphs to empty squares

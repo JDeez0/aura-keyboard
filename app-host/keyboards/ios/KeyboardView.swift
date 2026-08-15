@@ -29,10 +29,9 @@ protocol KeyboardViewDelegate: AnyObject {
     func keyboardView(_ view: KeyboardView, didCreateNextKeyboardControl control: UIControl)
     /// The space bar became a trackpad — half a second of hold. Feedback only.
     func keyboardViewDidArmCursorDrag(_ view: KeyboardView)
-    /// Space-bar drag wants to move the caret right now: `move.characters`
-    /// (positive = toward the document end) and `move.lines` (positive = down).
-    /// See `SpaceCursorDrag`.
-    func keyboardView(_ view: KeyboardView, didDragCursor move: SpaceCursorDrag.Move)
+    /// Space-bar drag wants to move the caret by `steps` characters right now
+    /// (positive = toward the document end). See `SpaceCursorDrag`.
+    func keyboardView(_ view: KeyboardView, didDragCursorBy steps: Int)
     /// The trackpad ended.
     func keyboardViewDidEndCursorDrag(_ view: KeyboardView)
 }
@@ -594,8 +593,8 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         delegate?.keyboardViewDidArmCursorDrag(self)
     }
 
-    func keyView(_ keyView: KeyView, didDragCursor move: SpaceCursorDrag.Move) {
-        delegate?.keyboardView(self, didDragCursor: move)
+    func keyView(_ keyView: KeyView, didDragCursorBy steps: Int) {
+        delegate?.keyboardView(self, didDragCursorBy: steps)
     }
 
     func keyViewDidEndCursorDrag(_ keyView: KeyView) {

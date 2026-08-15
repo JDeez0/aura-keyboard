@@ -3,7 +3,7 @@
 //  AuraKeyboardTests
 //
 //  Pins the space-drag caret math: the half-second arming that separates a
-//  space from a trackpad, single-step deltas on both axes, and the "did the
+//  space from a trackpad, single-step horizontal deltas, and the "did the
 //  caret move" flag that decides whether a space is still typed on release.
 //
 
@@ -30,7 +30,7 @@ final class SpaceCursorDragTests: XCTestCase {
         var drag = SpaceCursorDrag(sensitivity: .medium)
         drag.begin(at: (x: 100, y: 100), at: 0)
         // Well past a step's worth of travel, but only 0.2s in.
-        XCTAssertEqual(drag.update(to: (x: 112, y: 100), at: 0.2), .none)
+        XCTAssertEqual(drag.update(to: (x: 112, y: 100), at: 0.2), 0)
         XCTAssertFalse(drag.isArmed)
         XCTAssertFalse(drag.didMoveCaret)
     }
@@ -38,7 +38,7 @@ final class SpaceCursorDragTests: XCTestCase {
     func testHoldingStillForTheDurationArms() {
         var drag = SpaceCursorDrag(sensitivity: .medium)
         drag.begin(at: (x: 100, y: 100), at: 0)
-        XCTAssertEqual(drag.update(to: (x: 100, y: 100), at: 0.49), .none)
+        XCTAssertEqual(drag.update(to: (x: 100, y: 100), at: 0.49), 0)
         XCTAssertFalse(drag.isArmed)
         _ = drag.update(to: (x: 100, y: 100), at: 0.5)
         XCTAssertTrue(drag.isArmed)
@@ -49,9 +49,9 @@ final class SpaceCursorDragTests: XCTestCase {
     func testTravellingBeforeTheHoldAbandonsTheGestureForGood() {
         var drag = SpaceCursorDrag(sensitivity: .medium)
         drag.begin(at: (x: 100, y: 100), at: 0)
-        XCTAssertEqual(drag.update(to: (x: 140, y: 100), at: 0.1), .none)
+        XCTAssertEqual(drag.update(to: (x: 140, y: 100), at: 0.1), 0)
         // Still down a second later, back near the anchor: stays disarmed.
-        XCTAssertEqual(drag.update(to: (x: 100, y: 100), at: 1.0), .none)
+        XCTAssertEqual(drag.update(to: (x: 100, y: 100), at: 1.0), 0)
         XCTAssertFalse(drag.isArmed)
         XCTAssertFalse(drag.arm(at: (x: 100, y: 100)))
     }
@@ -61,65 +61,52 @@ final class SpaceCursorDragTests: XCTestCase {
         var drag = SpaceCursorDrag(sensitivity: .medium)
         drag.begin(at: (x: 100, y: 100), at: 0)
         XCTAssertTrue(drag.arm(at: (x: 108, y: 100)))
-        XCTAssertEqual(drag.update(to: (x: 108, y: 100), at: 0.6), .none)
-        XCTAssertEqual(drag.update(to: (x: 113, y: 100), at: 0.7).characters, 1)
+        XCTAssertEqual(drag.update(to: (x: 108, y: 100), at: 0.6), 0)
+        XCTAssertEqual(drag.update(to: (x: 113, y: 100), at: 0.7), 1)
     }
 
     // MARK: Horizontal — characters
 
     func testRightDragMovesCaretTowardEndInSingleSteps() {
         var drag = armed() // 5pt/step
-        XCTAssertEqual(drag.update(to: (x: 105, y: 100), at: 0.6).characters, 1)
+        XCTAssertEqual(drag.update(to: (x: 105, y: 100), at: 0.6), 1)
         // Emits the incremental delta, not the running total.
-        XCTAssertEqual(drag.update(to: (x: 110, y: 100), at: 0.7).characters, 1)
+        XCTAssertEqual(drag.update(to: (x: 110, y: 100), at: 0.7), 1)
         XCTAssertEqual(drag.appliedOffset, 2)
     }
 
     func testLeftDragMovesCaretTowardStart() {
         var drag = armed()
-        XCTAssertEqual(drag.update(to: (x: 90, y: 100), at: 0.6).characters, -2)
+        XCTAssertEqual(drag.update(to: (x: 90, y: 100), at: 0.6), -2)
         XCTAssertEqual(drag.appliedOffset, -2)
     }
 
     func testNoDeltaUntilAFullStepIsCrossed() {
         var drag = armed()
-        XCTAssertEqual(drag.update(to: (x: 103, y: 100), at: 0.6), .none)
-        XCTAssertEqual(drag.update(to: (x: 104, y: 100), at: 0.7), .none)
-        XCTAssertEqual(drag.update(to: (x: 106, y: 100), at: 0.8).characters, 1)
+        XCTAssertEqual(drag.update(to: (x: 103, y: 100), at: 0.6), 0)
+        XCTAssertEqual(drag.update(to: (x: 104, y: 100), at: 0.7), 0)
+        XCTAssertEqual(drag.update(to: (x: 106, y: 100), at: 0.8), 1)
     }
 
     func testCustomSensitivity() {
         var drag = armed(sensitivity: .custom(points: 2))
-        XCTAssertEqual(drag.update(to: (x: 106, y: 100), at: 0.6).characters, 3)
+        XCTAssertEqual(drag.update(to: (x: 106, y: 100), at: 0.6), 3)
     }
 
-    // MARK: Vertical — lines
+    // MARK: Side to side only
 
-    func testDownwardTravelMovesByLines() {
-        var drag = armed() // 22pt/line
-        XCTAssertEqual(drag.update(to: (x: 100, y: 122), at: 0.6).lines, 1)
-        XCTAssertEqual(drag.update(to: (x: 100, y: 144), at: 0.7).lines, 1)
-        XCTAssertEqual(drag.appliedLineOffset, 2)
-    }
-
-    func testUpwardTravelMovesLinesNegative() {
+    /// Vertical travel is ignored outright: no line API exists for an
+    /// extension, so the caret only ever goes left and right. A finger that
+    /// wanders up or down keeps moving by exactly its horizontal distance.
+    func testVerticalTravelIsIgnored() {
         var drag = armed()
-        XCTAssertEqual(drag.update(to: (x: 100, y: 56), at: 0.6).lines, -2)
+        XCTAssertEqual(drag.update(to: (x: 100, y: 200), at: 0.6), 0)
+        XCTAssertFalse(drag.didMoveCaret)
     }
 
-    /// A line is much coarser than a character, so ordinary horizontal drift
-    /// across the space bar must not shift lines.
-    func testSmallVerticalDriftDoesNotChangeLines() {
+    func testADiagonalDragMovesByItsHorizontalDistanceOnly() {
         var drag = armed()
-        let move = drag.update(to: (x: 140, y: 112), at: 0.6)
-        XCTAssertEqual(move.characters, 8)
-        XCTAssertEqual(move.lines, 0)
-    }
-
-    func testBothAxesMoveTogether() {
-        var drag = armed()
-        let move = drag.update(to: (x: 115, y: 122), at: 0.6)
-        XCTAssertEqual(move, SpaceCursorDrag.Move(characters: 3, lines: 1))
+        XCTAssertEqual(drag.update(to: (x: 140, y: 220), at: 0.6), 8) // 40pt / 5
     }
 
     // MARK: Release
@@ -139,21 +126,23 @@ final class SpaceCursorDragTests: XCTestCase {
         XCTAssertTrue(drag.didMoveCaret)
     }
 
-    func testAVerticalOnlyMoveAlsoSuppressesTheSpace() {
+    /// Straight up or down is not a caret move, so it cannot eat the space:
+    /// hold, slide the finger vertically, release, and a space is still typed.
+    func testAVerticalOnlyDragStillTypesASpace() {
         var drag = armed()
         _ = drag.update(to: (x: 100, y: 122), at: 0.6)
-        XCTAssertTrue(drag.didMoveCaret)
+        XCTAssertFalse(drag.didMoveCaret)
     }
 
     func testNoAnchorNoMovement() {
         var drag = SpaceCursorDrag()
-        XCTAssertEqual(drag.update(to: (x: 200, y: 0), at: 1.0), .none)
+        XCTAssertEqual(drag.update(to: (x: 200, y: 0), at: 1.0), 0)
     }
 
     func testEndDisarms() {
         var drag = armed()
         drag.end()
         XCTAssertFalse(drag.isArmed)
-        XCTAssertEqual(drag.update(to: (x: 200, y: 100), at: 1.0), .none)
+        XCTAssertEqual(drag.update(to: (x: 200, y: 100), at: 1.0), 0)
     }
 }

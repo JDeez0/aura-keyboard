@@ -50,11 +50,11 @@ protocol KeyViewDelegate: AnyObject {
     /// The space bar has been held long enough to become a trackpad. Feedback
     /// and the blank-key visual belong here; no text changes.
     func keyViewDidArmCursorDrag(_ keyView: KeyView)
-    /// The user is dragging on the armed space bar. `move` carries the caret
-    /// movement owed right now — characters (positive = toward the document
-    /// end) and lines (positive = down). Only emitted for the space key when
-    /// `KeyboardView.enableSpaceCursorDrag` is on. See `SpaceCursorDrag`.
-    func keyView(_ keyView: KeyView, didDragCursor move: SpaceCursorDrag.Move)
+    /// The user is dragging on the armed space bar. `steps` is the number of
+    /// character positions owed right now (positive = toward the document end).
+    /// Only emitted for the space key when `KeyboardView.enableSpaceCursorDrag`
+    /// is on. See `SpaceCursorDrag`.
+    func keyView(_ keyView: KeyView, didDragCursorBy steps: Int)
     /// The trackpad ended — the finger lifted or the touch was cancelled.
     func keyViewDidEndCursorDrag(_ keyView: KeyView)
 }
@@ -568,8 +568,8 @@ final class KeyView: UIControl {
     private func continueCursorDrag(_ touch: UITouch) {
         let point = touch.location(in: self)
         lastTouchPoint = point
-        let move = spaceDrag.update(to: (x: Double(point.x), y: Double(point.y)),
-                                    at: touch.timestamp)
+        let steps = spaceDrag.update(to: (x: Double(point.x), y: Double(point.y)),
+                                     at: touch.timestamp)
         if spaceDrag.isArmed, holdTimer != nil {
             // The core armed itself from the clock before the timer fired.
             holdTimer?.invalidate()
@@ -577,7 +577,7 @@ final class KeyView: UIControl {
             isHighlighted = true
             delegate?.keyViewDidArmCursorDrag(self)
         }
-        if !move.isEmpty { delegate?.keyView(self, didDragCursor: move) }
+        if steps != 0 { delegate?.keyView(self, didDragCursorBy: steps) }
         // Stays lit for the whole gesture: pressed while holding, and the live
         // trackpad surface once armed.
         if !isHighlighted { isHighlighted = true }
