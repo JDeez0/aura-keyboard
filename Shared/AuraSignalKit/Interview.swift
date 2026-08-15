@@ -101,6 +101,13 @@ public enum Interview {
         public var problem: String = ""
         public var signals: Set<SignalKind> = []
         public var scales: [SignalKind: Scale] = [:]
+        /// Set on the same screen as the scale, not deferred to Settings.
+        /// Asking someone to choose between "compared to me" and "a set amount"
+        /// BEFORE showing them a number is asking them to compare two
+        /// abstractions — they cannot answer it well, and the answer they give
+        /// is not the one they would give looking at "about 600 characters,
+        /// roughly five lines".
+        public var thresholds: [SignalKind: Double] = [:]
         public var hours: HourWindow?
         public var days: Set<Int> = []
         public var combine: Combine?
@@ -127,7 +134,8 @@ public enum Interview {
         case describeProblem
         /// Pre-filled from their own words, for confirmation rather than recall.
         case confirmSignals(suggested: Set<SignalKind>)
-        case scaleFor(SignalKind)
+        /// Scale AND threshold together, on one screen with a live slider.
+        case levelFor(SignalKind)
         case whichHours
         case whichDays
         case combineHow
@@ -148,8 +156,12 @@ public enum Interview {
         }
         // Only ask about a signal that was actually chosen, and only once.
         for signal in SignalKind.allCases where state.signals.contains(signal) {
-            if scaleIsMeaningful(for: signal), state.scales[signal] == nil {
-                return .scaleFor(signal)
+            // `hostility` is deliberately absent: there is no unit a person
+            // thinks in between 0.5 and 1.0, so a slider there is a number
+            // pretending to be a question. Its level comes from the messages
+            // they paste, which is what calibration is for.
+            if needsLevelQuestion(signal), state.thresholds[signal] == nil {
+                return .levelFor(signal)
             }
         }
         if state.signals.contains(.hourOfDay), state.hours == nil { return .whichHours }
@@ -166,12 +178,53 @@ public enum Interview {
         return nil
     }
 
-    /// Time-of-day and day-of-week have no personal scale — 11pm is 11pm. Asking
-    /// would be noise, and this is what stops the loop above asking it.
+    /// Whether this signal gets a "how much?" screen.
+    ///
+    /// No for time and day, which have their own pickers — 11pm is 11pm, and a
+    /// personal scale for a clock is meaningless. No for hostility, which has no
+    /// human unit and is set by example instead. Yes for everything measured in
+    /// something a person can picture: characters, corrections, minutes.
+    public static func needsLevelQuestion(_ signal: SignalKind) -> Bool {
+        switch signal {
+        case .hourOfDay, .dayOfWeek, .hostility: return false
+        default: return true
+        }
+    }
+
+    /// Kept for `RuleConfig.from`, which still needs to know which signals carry
+    /// a scale at all.
     static func scaleIsMeaningful(for signal: SignalKind) -> Bool {
         switch signal {
         case .hourOfDay, .dayOfWeek: return false
         default: return true
+        }
+    }
+
+    /// The rule as one plain sentence, built from what THEY picked.
+    ///
+    /// Generated rather than templated, so the all/any question can be asked
+    /// about their actual choices — "only when it's long and it's harsh" reads
+    /// as a decision about their life; "should all conditions apply?" reads as a
+    /// database query.
+    public static func sentence(for state: State, joining combine: Combine? = nil) -> String {
+        let parts = SignalKind.allCases
+            .filter { state.signals.contains($0) }
+            .map(clause(for:))
+        guard !parts.isEmpty else { return "nothing yet" }
+        if parts.count == 1 { return parts[0] }
+        let joiner = (combine ?? state.combine ?? .all) == .all ? " and " : " or "
+        return parts.dropLast().joined(separator: ", ") + joiner + parts.last!
+    }
+
+    static func clause(for signal: SignalKind) -> String {
+        switch signal {
+        case .messageLength:   return "it's long"
+        case .hostility:       return "it's harsh"
+        case .hourOfDay:       return "it's late"
+        case .dayOfWeek:       return "it's the weekend"
+        case .typingSpeed:     return "you're typing fast"
+        case .correctionRate:  return "you keep rewriting it"
+        case .composeDuration: return "you've been at it a while"
         }
     }
 
@@ -264,7 +317,11 @@ public enum Interview {
     }
 
     /// Conservative starting points, chosen to under-fire rather than over-fire.
-    static func defaultThreshold(for signal: SignalKind, scale: Scale) -> Double {
+    ///
+    /// Public because the interview's sliders start here — the host app is a
+    /// different module, and a starting point the UI cannot read is a starting
+    /// point the UI has to duplicate.
+    public static func defaultThreshold(for signal: SignalKind, scale: Scale) -> Double {
         switch (signal, scale) {
         case (.hostility, .absolute):      return 0.85
         case (.messageLength, .absolute):  return 500
@@ -281,7 +338,9 @@ public enum Interview {
         switch q {
         case .describeProblem:          s.problem = "-"
         case .confirmSignals:           s.signals = [.messageLength]
-        case .scaleFor(let signal):     s.scales[signal] = .personal
+        case .levelFor(let signal):
+            s.scales[signal] = .absolute
+            s.thresholds[signal] = defaultThreshold(for: signal, scale: .absolute)
         case .whichHours:               s.hours = HourWindow(start: 23, end: 2)
         case .whichDays:                s.days = [1]
         case .combineHow:               s.combine = .all

@@ -189,8 +189,9 @@ public struct RuleConfig: Codable, Equatable, Hashable, Sendable {
             let scale = Interview.scaleIsMeaningful(for: signal)
                 ? (state.scales[signal] ?? .personal)
                 : .absolute
-            watches.append(Watch(signal: signal, scale: scale,
-                                 threshold: Interview.defaultThreshold(for: signal, scale: scale)))
+            let threshold = state.thresholds[signal]
+                ?? Interview.defaultThreshold(for: signal, scale: scale)
+            watches.append(Watch(signal: signal, scale: scale, threshold: threshold))
         }
         return RuleConfig(describedAs: state.problem,
                           watches: watches,

@@ -17,6 +17,25 @@
 //  Reachable from two places, deliberately: first run, and Settings for as long
 //  as the app is installed. Rules change as people do.
 //
+//  ON THE WRITING
+//  --------------
+//  Every question is written for the specific thing it asks, not filled into a
+//  template. `content-and-voice.md` §6 puts onboarding in the warmer register —
+//  second person, questions allowed, "I" allowed — which the rest of the product
+//  does not get, and this is the one surface where sounding like a person asking
+//  is worth more than sounding neutral.
+//
+//  Two rules held throughout:
+//
+//    * NEVER ASK AN ABSTRACT QUESTION WHERE A CONCRETE ONE FITS. "Compared to
+//      how you usually write, or over a set amount?" asks someone to compare two
+//      abstractions before they have seen a number. "How long is long?" with a
+//      live slider reading "about 600 characters, five or six lines" asks the
+//      same thing in a form they can actually answer.
+//    * THE SLIDER BELONGS TO THE QUESTION. Setting a level in Settings later
+//      means the interview produced something whose strength the user never saw.
+//      Every level is set on the screen that asks about it.
+//
 
 import SwiftUI
 import AuraSignalKit
@@ -29,6 +48,20 @@ struct InterviewView: View {
     @State private var state = Interview.State()
     @State private var problemText = ""
     @State private var regrettedText = ""
+    /// One rule is finished; ask whether there is another before leaving.
+    ///
+    /// Asking twice is deliberate. People arrive with the one thing that made
+    /// them download the app and remember the second only once the first is
+    /// written down — and someone who never gets asked again simply lives
+    /// without it. The second ask has to be genuinely easy to decline, or it is
+    /// nagging rather than an invitation.
+    ///
+    /// The "about a minute" on the button is not decoration: research on
+    /// optional onboarding steps (2026-08-15) finds that attaching a duration
+    /// estimate measurably lowers resistance, because the reason people decline
+    /// an open-ended invitation is usually that they cannot see its end.
+    @State private var finishedOne = false
+    @State private var ruleCount = 0
 
     /// Called with the finished configuration. The caller decides what to do
     /// with it — first run saves a new rule, Settings replaces an existing one.
@@ -53,7 +86,9 @@ struct InterviewView: View {
 
     var body: some View {
         Form {
-            if let question = Interview.next(after: state) {
+            if finishedOne {
+                anythingElseSection
+            } else if let question = Interview.next(after: state) {
                 content(for: question)
                 Section {
                     Text(remainingLabel)
@@ -64,6 +99,25 @@ struct InterviewView: View {
         }
         .navigationTitle("What should Aura watch for?")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var anythingElseSection: some View {
+        Section {
+            Button("There's something else \u{2014} about a minute") {
+                state = Interview.State()
+                problemText = ""
+                regrettedText = ""
+                finishedOne = false
+            }
+            Button("That's everything") { dismiss() }
+                .foregroundStyle(.secondary)
+        } header: {
+            Text(ruleCount > 1 ? "Anything else?" : "Is there anything else?")
+        } footer: {
+            Text(ruleCount > 1
+                 ? "You can keep going, or stop here and add more whenever."
+                 : "Plenty of people have a second one they only think of once the first is written down. If not, that's fine — Settings has this same conversation whenever you want it.")
+        }
     }
 
     private var remainingLabel: String {
@@ -82,16 +136,15 @@ struct InterviewView: View {
         switch question {
         case .describeProblem:
             Section {
-                TextField("The thing you'd rather not send", text: $problemText, axis: .vertical)
+                TextField("Long angry messages to my brother, usually late at night",
+                          text: $problemText, axis: .vertical)
                     .lineLimit(3...6)
-                Button("Next") {
-                    state.problem = problemText
-                }
-                .disabled(problemText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("That's it") { state.problem = problemText }
+                    .disabled(problemText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } header: {
-                Text("In your words")
+                Text("What do you keep wishing you hadn't sent?")
             } footer: {
-                Text("However you'd say it to a friend. Aura keeps this exactly as you write it, and says it back to you when it speaks up.")
+                Text("However you'd put it to a friend. I'll ask about the specifics next — this part is just so Aura can say it back to you in your own words.")
             }
 
         case .confirmSignals(let suggested):
@@ -104,99 +157,127 @@ struct InterviewView: View {
                         }))
                 }
             } header: {
-                Text("What a stranger would notice")
+                Text("When it happens, what's usually true?")
             } footer: {
                 Text(suggested.isEmpty
-                     ? "These are the only things Aura can actually see. Pick the ones that are true when it happens."
-                     : "Ticked the ones your description suggested. Change anything that's wrong.")
+                     ? "This is everything Aura can notice from the keyboard — it can't read the room, only the typing. Pick whatever fits."
+                     : "I've ticked what your description sounded like. Change anything I got wrong.")
             }
             .onAppear { if state.signals.isEmpty { state.signals = suggested } }
 
-        case .scaleFor(let signal):
-            Section {
-                Button("Compared to how I usually write") { state.scales[signal] = .personal }
-                Button("Over a set amount") { state.scales[signal] = .absolute }
-            } header: {
-                Text(Self.label(for: signal))
-            } footer: {
-                Text("Aura can learn what's normal for you, or you can name a number. Most people find the first one fits better.")
-            }
+        case .levelFor(let signal):
+            LevelSection(signal: signal,
+                         scale: Binding(get: { state.scales[signal] ?? .absolute },
+                                        set: { state.scales[signal] = $0 }),
+                         threshold: Binding(get: { state.thresholds[signal] },
+                                            set: { state.thresholds[signal] = $0 }))
 
         case .whichHours:
             HoursSection(hours: $state.hours)
 
         case .whichDays:
             Section {
+                Button("Every day") { state.days = Set(1...7) }
+                Button("Just weekends") { state.days = [1, 7] }
+                Divider()
                 ForEach(1...7, id: \.self) { day in
                     Toggle(Self.dayName(day), isOn: Binding(
                         get: { state.days.contains(day) },
                         set: { on in if on { state.days.insert(day) } else { state.days.remove(day) } }))
                 }
             } header: {
-                Text("Which days")
+                Text("Which days does it tend to be?")
+            } footer: {
+                Text("If it's not really a day thing, pick every day and let the other checks do the work.")
             }
 
         case .combineHow:
             Section {
-                Button("Only when all of them are true") { state.combine = .all }
-                Button("Whenever any of them happens") { state.combine = .any }
+                Button {
+                    state.combine = .all
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Only when \(Interview.sentence(for: state, joining: .all))")
+                        Text("Rarely. Any one of them on its own goes through.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Button {
+                    state.combine = .any
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Any time \(Interview.sentence(for: state, joining: .any))")
+                        Text("Much more often. Each one can speak up by itself.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
             } header: {
-                Text("Together, or separately?")
+                Text("Do those go together, or separately?")
             } footer: {
-                Text("All of them is much rarer, and much less likely to interrupt an ordinary message.")
+                Text("Most people mean together — it's the combination they regret, not either half.")
             }
 
         case .pasteRegrettedMessages:
             Section {
                 TextEditor(text: $regrettedText)
-                    .frame(minHeight: 140)
-                Button("Use these") {
-                    state.regretted = Self.splitMessages(regrettedText)
-                }
-                .disabled(Self.splitMessages(regrettedText).isEmpty)
-                Button("Skip this") { state.regretted = [" "] }
+                    .frame(minHeight: 150)
+                    .font(.body)
+                Button("Use these") { state.regretted = Self.splitMessages(regrettedText) }
+                    .disabled(Self.splitMessages(regrettedText).isEmpty)
+                Button("I'd rather not") { state.regretted = [" "] }
                     .foregroundStyle(.secondary)
             } header: {
-                Text("Show Aura what you mean")
+                Text("Show me one you'd take back")
             } footer: {
-                Text("Paste two or three messages you wish you hadn't sent, one per line. Aura measures them, sets its bar just under the mildest one, and then throws the text away — only the measurements are kept.")
+                Text("Two or three is plenty, one per line — old ones, or something you'd type now to make the point. Aura measures how harsh they are, puts its line just under the mildest, and deletes what you pasted. It's the difference between Aura guessing at your limit and knowing it.")
             }
 
         case .pasteAcceptableMessages:
-            // Default-accept: everything not called out is fine, so this is
-            // never actually asked. Satisfied immediately if it ever is.
-            Section { Text("") }.onAppear { state.acceptable = [" "] }
+            Section { EmptyView() }.onAppear { state.acceptable = [" "] }
 
         case .howOften:
             Section {
                 ForEach(Interview.Budget.allCases, id: \.self) { budget in
-                    Button(Self.budgetLabel(budget)) { state.budget = budget }
+                    Button {
+                        state.budget = budget
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(Self.budgetLabel(budget))
+                            Text(Self.budgetDetail(budget))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
                 }
             } header: {
-                Text("At most, how often should Aura say something?")
+                Text("How often would be too often?")
             } footer: {
-                Text("Aura works backwards from this. Ask for rarely and only your most extreme messages can possibly qualify.")
+                Text("Aura works backwards from this against how you actually write. Ask for rarely and only your genuinely extreme messages can reach the bar, whatever else is switched on.")
             }
 
         case .confirm(let rule):
             Section {
-                Text(state.problem).italic()
+                Text("\u{201C}\(state.problem)\u{201D}").italic()
+            } header: {
+                Text("What you said")
+            }
+            Section {
                 ForEach(RuleConfig.from(state).enabledWatches) { watch in
-                    Label(watch.explanation(), systemImage: "checkmark.circle")
+                    Label(watch.explanation(), systemImage: "checkmark")
                         .font(.callout)
                 }
             } header: {
-                Text("Here's what Aura will watch for")
+                Text("So Aura speaks up when \(Interview.sentence(for: state))")
             } footer: {
                 Text(FlagRuleValidation.isUsable(rule)
-                     ? "You can change any of this later in Settings."
-                     : "This would interrupt ordinary messages. Go back and add something more specific.")
+                     ? "Nothing here is permanent — it's all in Settings under \u{201C}What Aura watches for\u{201D}."
+                     : "As written, this would interrupt ordinary messages. Go back and make one of the checks stricter.")
             }
             Section {
                 Button("Start watching") {
                     state.confirmed = true
                     onFinish(RuleConfig.from(state))
-                    dismiss()
+                    ruleCount += 1
+                    finishedOne = true
                 }
                 .disabled(!FlagRuleValidation.isUsable(rule))
             }
@@ -223,9 +304,17 @@ struct InterviewView: View {
 
     static func budgetLabel(_ budget: Interview.Budget) -> String {
         switch budget {
-        case .weekly:  return "About once a week"
+        case .weekly:  return "Once a week is fine"
         case .monthly: return "About once a month"
-        case .rarely:  return "Only the really bad ones"
+        case .rarely:  return "Only when it's really bad"
+        }
+    }
+
+    static func budgetDetail(_ budget: Interview.Budget) -> String {
+        switch budget {
+        case .weekly:  return "You'll see it fairly often, and catch more."
+        case .monthly: return "A reasonable middle. Most people start here."
+        case .rarely:  return "Aura stays almost entirely out of your way."
         }
     }
 
@@ -234,6 +323,103 @@ struct InterviewView: View {
         text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
+    }
+}
+
+/// "How much?" and the slider that answers it, on one screen.
+///
+/// The alternative — asking whether to judge against yourself or against a
+/// number, and setting the number later — asks people to choose between two
+/// abstractions before either has been made concrete. Here the slider is the
+/// question: drag it and the sentence under it changes, so the level is chosen
+/// by looking at what it means rather than at where a knob sits.
+///
+/// Judging against your own writing is offered second and honestly, because it
+/// cannot work on day one — Aura has to watch for a couple of weeks first, and a
+/// setting that silently does nothing for a fortnight is worse than one that is
+/// slightly cruder and works tonight.
+private struct LevelSection: View {
+    let signal: SignalKind
+    @Binding var scale: Scale
+    @Binding var threshold: Double?
+
+    @State private var value: Double = 0
+
+    private var bounds: (lower: Double, upper: Double, step: Double) {
+        Watch(signal: signal, scale: .absolute, threshold: 0).range
+    }
+
+    var body: some View {
+        Section {
+            Slider(value: $value, in: bounds.lower...bounds.upper, step: bounds.step)
+                .accessibilityLabel(Self.question(for: signal))
+                .accessibilityValue(Self.meaning(of: value, for: signal))
+            Text(Self.meaning(of: value, for: signal))
+                .font(.callout)
+            Button("That's about right") {
+                scale = .absolute
+                threshold = value
+            }
+            Button("Actually, just learn what's normal for me") {
+                scale = .personal
+                threshold = PersonalBaseline.defaultThreshold
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        } header: {
+            Text(Self.question(for: signal))
+        } footer: {
+            Text(Self.footnote(for: signal))
+        }
+        .onAppear { if value == 0 { value = Self.startingPoint(for: signal) } }
+    }
+
+    static func question(for signal: SignalKind) -> String {
+        switch signal {
+        case .messageLength:   return "How long is long?"
+        case .typingSpeed:     return "How fast is fast?"
+        case .correctionRate:  return "How much rewriting is a lot?"
+        case .composeDuration: return "How long is a while?"
+        default:               return "How much?"
+        }
+    }
+
+    static func footnote(for signal: SignalKind) -> String {
+        switch signal {
+        case .messageLength:
+            return "Drag until it sounds like the messages you mean. If you'd rather Aura worked it out from how you actually write, it can — it just needs a couple of weeks of watching first."
+        case .typingSpeed:
+            return "Most people type around two or three characters a second. Firing something off angrily tends to run well above that."
+        case .correctionRate:
+            return "Counted per hundred characters. Everyone corrects constantly; this is about noticeably more than your usual."
+        case .composeDuration:
+            return "Time actually spent typing, not time the message sat open."
+        default:
+            return ""
+        }
+    }
+
+    static func startingPoint(for signal: SignalKind) -> Double {
+        Interview.defaultThreshold(for: signal, scale: .absolute)
+    }
+
+    /// The sentence under the slider. This is the part being answered.
+    static func meaning(of value: Double, for signal: SignalKind) -> String {
+        switch signal {
+        case .messageLength:
+            let lines = max(1, Int((value / 110).rounded()))
+            return "Longer than about \(Int(value)) characters \u{2014} roughly \(lines) line\(lines == 1 ? "" : "s")"
+        case .typingSpeed:
+            return String(format: "Faster than %.1f characters a second", value)
+        case .correctionRate:
+            return "More than \(Int(value)) corrections every hundred characters"
+        case .composeDuration:
+            let minutes = Int((value / 60).rounded())
+            return minutes <= 1 ? "Still writing after a minute"
+                                : "Still writing after about \(minutes) minutes"
+        default:
+            return ""
+        }
     }
 }
 

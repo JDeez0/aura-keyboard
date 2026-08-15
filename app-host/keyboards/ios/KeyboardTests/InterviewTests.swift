@@ -48,7 +48,7 @@ final class InterviewTests: XCTestCase {
         s.problem = "long angry messages i regret"
         s.signals = [.messageLength, .hostility]
         let asked = run(s)
-        XCTAssertTrue(asked.contains(.scaleFor(.messageLength)))
+        XCTAssertTrue(asked.contains(.levelFor(.messageLength)))
         XCTAssertTrue(asked.contains(.pasteRegrettedMessages))
         XCTAssertTrue(asked.contains(.combineHow))
         XCTAssertFalse(asked.contains(.whichHours), "no clock in this person's problem")
@@ -66,7 +66,7 @@ final class InterviewTests: XCTestCase {
         XCTAssertTrue(asked.contains(.whichDays))
         XCTAssertFalse(asked.contains(.pasteRegrettedMessages),
                        "asking for hostile examples would be nonsense here")
-        XCTAssertFalse(asked.contains(.scaleFor(.hourOfDay)),
+        XCTAssertFalse(asked.contains(.levelFor(.hourOfDay)),
                        "11pm is 11pm — a personal scale is meaningless for a clock")
     }
 
@@ -86,6 +86,7 @@ final class InterviewTests: XCTestCase {
 
         var later = blank
         later.scales = [.messageLength: .personal, .hostility: .absolute]
+        later.thresholds = [.messageLength: 3.5]
         later.combine = .all
         XCTAssertLessThan(Interview.remainingQuestions(after: later), before)
     }
@@ -95,6 +96,7 @@ final class InterviewTests: XCTestCase {
         s.problem = "long angry messages"
         s.signals = [.messageLength]
         s.scales = [.messageLength: .absolute]
+        s.thresholds = [.messageLength: 500]
         s.budget = .monthly
         s.confirmed = true
         XCTAssertNil(Interview.next(after: s))
@@ -131,6 +133,51 @@ final class InterviewTests: XCTestCase {
 
     func testAnEmptyInterviewCompilesToSilence() {
         XCTAssertEqual(Interview.compile(Interview.State()), .never)
+    }
+    // MARK: The level question is asked where a person can answer it
+
+    /// Hostility gets no slider. There is no unit anyone thinks in between 0.50
+    /// and 1.00, so a slider there is a number pretending to be a question —
+    /// its level comes from the messages they paste instead.
+    func testHostilityIsCalibratedByExampleNotBySlider() {
+        XCTAssertFalse(Interview.needsLevelQuestion(.hostility))
+        XCTAssertTrue(Interview.needsLevelQuestion(.messageLength))
+        XCTAssertFalse(Interview.needsLevelQuestion(.hourOfDay),
+                       "11pm is 11pm; a level slider for a clock is meaningless")
+    }
+
+    func testTheLevelQuestionCarriesTheThresholdNotJustTheScale() {
+        var s = Interview.State()
+        s.problem = "long messages"
+        s.signals = [.messageLength]
+        guard case .levelFor(.messageLength)? = Interview.next(after: s) else {
+            return XCTFail("expected the level question")
+        }
+        s.scales[.messageLength] = .absolute
+        s.thresholds[.messageLength] = 800
+        XCTAssertEqual(RuleConfig.from(s).watches.first?.threshold, 800,
+                       "what they set on the slider is what ships")
+    }
+
+    // MARK: The sentence the questions are asked in terms of
+
+    /// The all/any question is asked about their ACTUAL choices. "Only when it's
+    /// long and it's harsh" reads as a decision about someone's life; "should
+    /// all conditions apply?" reads as a database query.
+    func testTheRuleReadsAsASentenceBuiltFromTheirChoices() {
+        var s = Interview.State()
+        s.signals = [.messageLength, .hostility]
+        XCTAssertEqual(Interview.sentence(for: s, joining: .all), "it's long and it's harsh")
+        XCTAssertEqual(Interview.sentence(for: s, joining: .any), "it's long or it's harsh")
+
+        var drunk = Interview.State()
+        drunk.signals = [.hourOfDay, .dayOfWeek, .correctionRate]
+        XCTAssertEqual(Interview.sentence(for: drunk, joining: .all),
+                       "it's late, it's the weekend and you keep rewriting it")
+    }
+
+    func testAnEmptySelectionHasNoSentence() {
+        XCTAssertEqual(Interview.sentence(for: Interview.State()), "nothing yet")
     }
 }
 
@@ -210,4 +257,5 @@ final class PersonalCalibrationTests: XCTestCase {
         XCTAssertGreaterThan(monthly, weekly, "rarer means a higher bar")
         XCTAssertLessThanOrEqual(Double(lengths.filter { $0 >= monthly }.count) / 1000.0, 0.02)
     }
+
 }
