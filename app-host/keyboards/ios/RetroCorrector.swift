@@ -163,6 +163,32 @@ public enum RetroCorrector {
         return rule.corrected.prefix(1).uppercased() + rule.corrected.dropFirst()
     }
 
+    /// The three words the rules need, read from the document text as it stood
+    /// just BEFORE the committing space: `[... beforePrevious] previous this`.
+    ///
+    /// Lives here rather than in the controller because it decides where the
+    /// sentence starts, and two rules fire only at a sentence start. The first
+    /// version of this lived inline in AuraKeyboardController — a file no test
+    /// on this machine can even compile — and split on every non-letter, which
+    /// deleted the sentence boundary along with the punctuation. In "Hi. Were
+    /// going" it reported "Hi" as the word before "Were", so those two rules
+    /// could not fire anywhere except the opening sentence of an empty field
+    /// (founder report, 2026-08-14).
+    ///
+    /// Returns nil when there are not two words to work with.
+    public static func context(before text: String)
+        -> (beforePrevious: String?, previous: String, thisWord: String)? {
+        // A terminator ends the left context: nothing before it is evidence
+        // about a word after it.
+        let sentence = text.split(whereSeparator: { ".!?\n".contains($0) })
+            .last.map(String.init) ?? text
+        let tokens = sentence.split { !$0.isLetter && $0 != "'" && $0 != "\u{2019}" }
+        guard tokens.count >= 2 else { return nil }
+        return (beforePrevious: tokens.count >= 3 ? String(tokens[tokens.count - 3]) : nil,
+                previous: String(tokens[tokens.count - 2]),
+                thisWord: String(tokens[tokens.count - 1]))
+    }
+
     /// How many characters to delete and what to type back, to replace
     /// `previousWord` when the document ends with "previousWord nextWord ".
     ///

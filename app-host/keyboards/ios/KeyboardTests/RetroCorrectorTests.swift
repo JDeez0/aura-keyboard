@@ -115,6 +115,57 @@ final class RetroCorrectorTests: XCTestCase {
         }
     }
 
+    // MARK: Where the sentence starts
+
+    /// The bug that made the two sentence-initial rules unreachable in practice
+    /// (founder report 2026-08-14): a terminator has to reset the left context,
+    /// or "Hi. Were going" reports "Hi" as the word before "Were".
+    func testATerminatorStartsANewSentence() {
+        for text in ["Hi. Were going", "ok! Were going", "really? Were going",
+                     "first line\nWere going"] {
+            let ctx = RetroCorrector.context(before: text)
+            XCTAssertNil(ctx?.beforePrevious, "\(text) starts a sentence at Were")
+            XCTAssertEqual(fix(ctx?.previous ?? "", before: ctx?.beforePrevious,
+                               next: ctx?.thisWord ?? ""), "We're",
+                           "\(text) must correct")
+        }
+    }
+
+    /// Typing test phrases back to back in one field is exactly how this gets
+    /// tried, and without a terminator the left context is real.
+    func testNoTerminatorMeansTheLeftContextStillCounts() {
+        let ctx = RetroCorrector.context(before: "they were going")
+        XCTAssertEqual(ctx?.beforePrevious, "they")
+        XCTAssertNil(fix("were", before: "they", next: "going"))
+    }
+
+    func testContextNeedsTwoWordsInThisSentence() {
+        XCTAssertNil(RetroCorrector.context(before: "going"))
+        XCTAssertNil(RetroCorrector.context(before: "all done. going"))
+        XCTAssertNil(RetroCorrector.context(before: ""))
+    }
+
+    func testContextReadsTheLastThreeWords() {
+        let ctx = RetroCorrector.context(before: "i hope your going")
+        XCTAssertEqual(ctx?.beforePrevious, "hope")
+        XCTAssertEqual(ctx?.previous, "your")
+        XCTAssertEqual(ctx?.thisWord, "going")
+    }
+
+    func testApostrophesStayInsideWords() {
+        let ctx = RetroCorrector.context(before: "it's lets go")
+        XCTAssertEqual(ctx?.beforePrevious, "it's")
+    }
+
+    /// Sentence-initial "Lets go" after a full stop — the other half of the
+    /// same report.
+    func testLetsCorrectsAfterATerminator() {
+        let ctx = RetroCorrector.context(before: "sounds good. Lets go")
+        XCTAssertNil(ctx?.beforePrevious)
+        XCTAssertEqual(fix(ctx!.previous, before: ctx!.beforePrevious,
+                           next: ctx!.thisWord), "Let's")
+    }
+
     // MARK: The edit itself
 
     func testReplacementPlanCountsTheWholeTail() {

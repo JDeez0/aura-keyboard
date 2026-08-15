@@ -3516,12 +3516,9 @@ extension AuraKeyboardController: KeyboardViewDelegate {
     private func applyRetroCorrection(precedingBeforeSpace: String, committedWord: String) {
         guard let engine = suggestionEngine else { return }
 
-        let tokens = precedingBeforeSpace.split { !$0.isLetter && $0 != "'" && $0 != "\u{2019}" }
-        // [..., beforePrevious, previous, thisWord]
-        guard tokens.count >= 2 else { return }
-        let typedThisWord = String(tokens[tokens.count - 1])
-        let previous = String(tokens[tokens.count - 2])
-        let beforePrevious = tokens.count >= 3 ? String(tokens[tokens.count - 3]) : nil
+        // Sentence-aware, and unit-tested, in RetroCorrector.
+        guard let (beforePrevious, previous, typedThisWord) =
+                RetroCorrector.context(before: precedingBeforeSpace) else { return }
 
         guard !engine.hasUserKept(previous) else { return }
         guard let corrected = RetroCorrector.correction(previousWord: previous,
