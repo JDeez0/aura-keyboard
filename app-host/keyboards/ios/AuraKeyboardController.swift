@@ -2950,8 +2950,34 @@ final class AuraKeyboardController: UIInputViewController {
 
     // MARK: - Sampling
 
+    /// 2026-08-15: the flagging path had NO logging anywhere, which is why
+    /// "it doesn't seem to be working" took a ground-up code read to answer.
+    /// It answers itself now: one line per appearance naming every gate that
+    /// can stop a nudge, and which of them is currently shut.
+    ///
+    /// Carries no text and nothing derived from text — a Full-Access Bool, the
+    /// host's own config numbers, and the model's operating point. The score is
+    /// deliberately absent; see `emitSignal` for why precise scores do not
+    /// leave this process, and a log is further out than the App Group is.
+    private func logFlaggingReadiness() {
+        let policy = nudgePolicy
+        let line = [
+            "fullAccess=\(capabilities.hasFullAccess)",
+            "contentAnalysis=\(loadedConfig.config.isContentAnalysisEnabled)",
+            "configFromHost=\(loadedConfig.isFromHost)",
+            "minLength=\(minimumSampleLength)",
+            "threshold=\(policy.baseThreshold)",
+            "modelThreshold=\(classifier.nudgeThreshold)",
+            "fallbackModel=\(classifier.isFallback)",
+            "sustained=\(Self.sustainedSamplesRequired)",
+            "interval=\(loadedConfig.config.sampleInterval)",
+        ].joined(separator: " ")
+        log.notice("[flag] \(line, privacy: .public)")
+    }
+
     private func startSampling() {
         stopSampling()
+        logFlaggingReadiness()
         guard !Self.diagnosticQuietMode else { return }
         guard capabilities.performsContentAnalysis else { return }
         // Block form + [weak self]: the run loop retains the timer, the timer
@@ -2965,9 +2991,19 @@ final class AuraKeyboardController: UIInputViewController {
         sampleTimer = timer
     }
 
+    /// Proof the timer fired AND every switch was open, logged once per
+    /// appearance. Without it, a capture showing no `[flag]` lines after the
+    /// readiness one is ambiguous: it could mean the timer never ran, or that
+    /// it ran and the buffer was simply too short to score.
+    private var sampledAtLeastOnce = false
+    private var lastLoggedSuppression: String?
+
     private func stopSampling() {
         sampleTimer?.invalidate()
         sampleTimer = nil
+        // Per-appearance, so a second capture in the same session is readable.
+        sampledAtLeastOnce = false
+        lastLoggedSuppression = nil
     }
 
     private func sampleOnce() {
@@ -2976,6 +3012,10 @@ final class AuraKeyboardController: UIInputViewController {
         // rather than by lack of Full Access.
         guard capabilities.performsContentAnalysis,
               loadedConfig.config.isContentAnalysisEnabled else { return }
+        if !sampledAtLeastOnce {
+            sampledAtLeastOnce = true
+            log.notice("[flag] sampling live")
+        }
 
         // One atomic read: text and length can never disagree. The old code
         // called snapshot() and length() separately.
@@ -2998,6 +3038,15 @@ final class AuraKeyboardController: UIInputViewController {
             inputModePrimaryLanguage: textInputMode?.primaryLanguage
         ))
         guard decision.allowsScoring else {
+            // `telemetrySafeLabel`, never the reason itself: a histogram that
+            // separates out the crisis case is a mental-health event log with
+            // extra steps (SuppressionGates.swift). This collapses S1 into an
+            // undifferentiated "suppressed" and is the only sanctioned form.
+            if let reason = decision.suppressionReason,
+               reason.telemetrySafeLabel != lastLoggedSuppression {
+                lastLoggedSuppression = reason.telemetrySafeLabel
+                log.notice("[flag] gate=\(reason.telemetrySafeLabel, privacy: .public)")
+            }
             // Not logged, not counted, not emitted. `SuppressionReason` must not reach
             // a log or a store — a histogram that separates out the crisis case is a
             // mental-health event log with extra steps (SuppressionGates.swift).
