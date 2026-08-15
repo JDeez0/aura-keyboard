@@ -113,9 +113,12 @@ public enum Interview {
         public var combine: Combine?
         public var budget: Budget?
         /// Messages the user regrets sending. Volunteered.
+        ///
+        /// There is deliberately no `acceptable` counterpart. Default accept
+        /// means everything not called out is fine, so the contrast set is the
+        /// user's own ordinary writing and is never asked for. A field that
+        /// nothing fills is a question waiting to be re-added by accident.
         public var regretted: [String] = []
-        /// Messages they would be annoyed to be interrupted on.
-        public var acceptable: [String] = []
         public var confirmed: Bool = false
 
         public init() {}
@@ -141,7 +144,6 @@ public enum Interview {
         case combineHow
         /// Only asked when content actually matters to this person's rule.
         case pasteRegrettedMessages
-        case pasteAcceptableMessages
         case howOften
         case confirm(FlagRule)
     }
@@ -169,9 +171,17 @@ public enum Interview {
         // Nothing to combine when there is only one thing.
         if state.signals.count > 1, state.combine == nil { return .combineHow }
         // Content examples are only worth asking for if content is in the rule.
-        if state.signals.contains(.hostility) {
-            if state.regretted.isEmpty { return .pasteRegrettedMessages }
-            if state.acceptable.isEmpty { return .pasteAcceptableMessages }
+        //
+        // ONE paste question, not two. There used to be a second, asking for
+        // messages the user would NOT want interrupted, and default accept
+        // retired it — but only from the calibration, not from here. It sat on
+        // in the state machine with the UI silently satisfying it from an
+        // invisible view, and when that view turned out never to appear (an
+        // empty Section is not built, so its onAppear never fires) the whole
+        // interview stalled on a screen with nothing on it. See
+        // `testEveryQuestionIsAnsweredByItsOwnScreen`.
+        if state.signals.contains(.hostility), state.regretted.isEmpty {
+            return .pasteRegrettedMessages
         }
         if state.budget == nil { return .howOften }
         if !state.confirmed { return .confirm(compile(state)) }
@@ -345,7 +355,6 @@ public enum Interview {
         case .whichDays:                s.days = [1]
         case .combineHow:               s.combine = .all
         case .pasteRegrettedMessages:   s.regretted = ["-"]
-        case .pasteAcceptableMessages:  s.acceptable = ["-"]
         case .howOften:                 s.budget = .monthly
         case .confirm:                  s.confirmed = true
         }

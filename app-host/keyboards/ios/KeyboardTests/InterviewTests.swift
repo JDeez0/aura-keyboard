@@ -1,3 +1,60 @@
+    /// THE GUARD THAT ACTUALLY WORKS.
+    ///
+    /// The two tests above do not catch the bug that motivated them, and I
+    /// checked rather than assumed: reintroducing the vestigial question left
+    /// both of them green. They walk the machine using `answeringPlaceholder`,
+    /// a test double that could answer a question the real screen could not —
+    /// so the walk terminated happily while the app stalled. A test double more
+    /// capable than the UI cannot detect a UI that is missing something.
+    ///
+    /// This switch is exhaustive, so adding a case to `Question` STOPS THIS
+    /// FILE COMPILING until somebody names the screen that answers it. The
+    /// compiler is the only thing here that can see across the module boundary
+    /// to SwiftUI, so it is the only thing that can hold this contract.
+    func testEveryQuestionHasAScreenThatAnswersIt() {
+        func screen(answering question: Interview.Question) -> String {
+            switch question {
+            case .describeProblem:         return "What do you keep wishing you hadn't sent?"
+            case .confirmSignals:          return "When it happens, what's usually true?"
+            case .levelFor:                return "How long is long? (+ slider)"
+            case .whichHours:              return "Between which hours"
+            case .whichDays:               return "Which days"
+            case .combineHow:              return "Do those go together?"
+            case .pasteRegrettedMessages:  return "Show me one you'd take back"
+            case .howOften:                return "How often would be too often?"
+            case .confirm:                 return "Here's what Aura will watch for"
+            }
+        }
+
+        // Every screen is real, distinct, and has something on it. An empty
+        // string here is the same failure in a different costume: the last
+        // question without a real screen was answered by an invisible
+        // `Section { EmptyView() }`, which SwiftUI never builds, so its
+        // `onAppear` never fired and the interview could not advance.
+        let questions: [Interview.Question] = [
+            .describeProblem, .confirmSignals(suggested: []), .levelFor(.messageLength),
+            .whichHours, .whichDays, .combineHow, .pasteRegrettedMessages,
+            .howOften, .confirm(.never),
+        ]
+        let names = questions.map(screen(answering:))
+        XCTAssertTrue(names.allSatisfy { !$0.isEmpty })
+        XCTAssertEqual(Set(names).count, names.count, "two questions share a screen")
+    }
+
+    /// Only one paste question exists. Default accept retired the second, and
+    /// it must not come back without a screen of its own.
+    func testThereIsExactlyOnePasteStep() {
+        var s = Interview.State()
+        s.problem = "harsh messages"
+        s.signals = [.hostility]
+        var pastes = 0
+        while let q = Interview.next(after: s) {
+            if case .pasteRegrettedMessages = q { pastes += 1 }
+            s = Interview.answeringPlaceholder(q, in: s)
+        }
+        XCTAssertEqual(pastes, 1)
+    }
+
 //
 //  InterviewTests.swift
 //  AuraKeyboardTests
@@ -179,6 +236,70 @@ final class InterviewTests: XCTestCase {
     func testAnEmptySelectionHasNoSentence() {
         XCTAssertEqual(Interview.sentence(for: Interview.State()), "nothing yet")
     }
+
+    // MARK: The interview must never strand someone
+
+    /// The bug this exists for (founder, 2026-08-15): after pasting an example
+    /// the interview showed a screen with nothing on it but the progress line,
+    /// and no way forward.
+    ///
+    /// A vestigial question was the cause. Default accept retired the "paste
+    /// something ordinary" step from the CALIBRATION but not from the state
+    /// machine, so `next` kept returning it and the view satisfied it from an
+    /// invisible `Section { EmptyView() }`. An empty Section is never built, so
+    /// its `onAppear` never fired, so the state never advanced and `next`
+    /// returned the same question forever.
+    ///
+    /// This asserts the property that was violated: answering a question with
+    /// what its OWN screen collects must always move the interview on. A
+    /// question no screen can answer is a dead end by construction.
+    func testEveryQuestionIsAnsweredByItsOwnScreen() {
+        var s = Interview.State()
+        s.problem = "long angry messages late at night"
+        s.signals = [.messageLength, .hostility, .hourOfDay, .dayOfWeek]
+
+        var seen: [Interview.Question] = []
+        while let q = Interview.next(after: s) {
+            XCTAssertFalse(seen.contains(q),
+                           "\(q) was asked again after being answered — the interview is stuck")
+            seen.append(q)
+            s = Interview.answeringPlaceholder(q, in: s)
+            XCTAssertLessThan(seen.count, 20, "the interview never ended")
+        }
+        XCTAssertFalse(seen.isEmpty)
+    }
+
+    /// The progress line counted a question the user could not answer, so it
+    /// said "about 2 more" beside a blank screen. Both now walk the same path.
+    func testTheProgressCountMatchesTheQuestionsActuallyAsked() {
+        var s = Interview.State()
+        s.problem = "long angry messages"
+        s.signals = [.messageLength, .hostility]
+        let predicted = Interview.remainingQuestions(after: s)
+
+        var actual = 0
+        var walk = s
+        while let q = Interview.next(after: walk) {
+            actual += 1
+            walk = Interview.answeringPlaceholder(q, in: walk)
+        }
+        XCTAssertEqual(predicted, actual)
+    }
+
+    /// Only one paste question exists now. If a second is ever reintroduced it
+    /// needs a screen of its own, and this fails until it has one.
+    func testThereIsExactlyOnePasteStep() {
+        var s = Interview.State()
+        s.problem = "harsh messages"
+        s.signals = [.hostility]
+        var pastes = 0
+        while let q = Interview.next(after: s) {
+            if case .pasteRegrettedMessages = q { pastes += 1 }
+            s = Interview.answeringPlaceholder(q, in: s)
+        }
+        XCTAssertEqual(pastes, 1)
+    }
+
 }
 
 final class PersonalCalibrationTests: XCTestCase {

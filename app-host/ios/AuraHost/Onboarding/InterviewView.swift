@@ -232,9 +232,6 @@ struct InterviewView: View {
                 Text("Two or three is plenty, one per line — old ones, or something you'd type now to make the point. Aura measures how harsh they are, puts its line just under the mildest, and deletes what you pasted. It's the difference between Aura guessing at your limit and knowing it.")
             }
 
-        case .pasteAcceptableMessages:
-            Section { EmptyView() }.onAppear { state.acceptable = [" "] }
-
         case .howOften:
             Section {
                 ForEach(Interview.Budget.allCases, id: \.self) { budget in
