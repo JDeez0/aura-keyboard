@@ -85,7 +85,51 @@ final class AppModel: ObservableObject {
             break
         }
 
+        // BEFORE refresh(), because refresh() pushes the keyboard config and a
+        // config derived from an empty rule list switches flagging off.
+        seedStarterRuleIfNeeded()
+
         await refresh()
+    }
+
+    /// Give a new install one working rule, exactly once.
+    ///
+    /// 2026-08-15. Without this the product shipped with its headline feature
+    /// inert: `KeyboardConfig.derive(from:)` reads the ENABLED rule list, and an
+    /// empty one deliberately returns `isContentAnalysisEnabled: false`,
+    /// `minimumMessageLength: Int.max / 2` and `lowestThreshold: 1.0` — three
+    /// independent kill switches. A fresh document has no rules, nothing seeded
+    /// one, and onboarding's create-a-rule step has a Skip button, so the
+    /// default state of the app was "flagging never fires" with nothing saying
+    /// so. Measured end-to-end in FlaggingPipelineTests.
+    ///
+    /// `Rule.starter` already existed for this and its own doc comment says so
+    /// ("so a new user leaves onboarding with something real rather than an
+    /// empty list") — it was only ever offered as an editable draft, and lost
+    /// on Skip.
+    ///
+    /// EXACTLY ONCE, keyed on `starterRuleSeededAt` rather than on the rule
+    /// list being empty. Those are different questions: a fresh install and a
+    /// list the user deliberately emptied look identical, and silently
+    /// recreating a rule somebody deleted would be worse than shipping none.
+    ///
+    /// Nudge-only by construction: `Rule.starter` carries no apps, so
+    /// `ShieldConfig.isActionable` is false and nothing here can lock an app.
+    /// It sets the keyboard's operating point to `.balanced` = 0.78, which is
+    /// the model's own calibrated threshold, not a number picked here.
+    private func seedStarterRuleIfNeeded() {
+        guard document.onboarding.starterRuleSeededAt == nil else { return }
+        guard document.rules.isEmpty else {
+            // Rules already exist — an upgrade, not a fresh install. Record the
+            // marker anyway so this never runs against their list later.
+            document.onboarding.starterRuleSeededAt = deps.clock.now
+            save()
+            return
+        }
+        let now = deps.clock.now
+        document.upsert(Rule.starter(now: now))
+        document.onboarding.starterRuleSeededAt = now
+        save()
     }
 
     /// Everything that has to happen when the app comes to the foreground.

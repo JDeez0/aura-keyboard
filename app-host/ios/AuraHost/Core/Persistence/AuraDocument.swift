@@ -117,6 +117,20 @@ struct OnboardingState: Codable, Sendable, Equatable {
     /// user can revoke it in iOS Settings at any time.
     var screenTimeRequestedAt: Date?
     var firstRuleCreatedAt: Date?
+
+    /// When Aura seeded `Rule.starter` on first launch, or nil if it never has.
+    ///
+    /// This exists so seeding happens EXACTLY ONCE, and specifically so that a
+    /// user who deletes the starter rule does not get it silently recreated on
+    /// the next launch. "Are there no rules?" cannot answer that question —
+    /// a fresh install and a deliberately emptied list look identical — so the
+    /// fact of having seeded has to be recorded rather than inferred.
+    ///
+    /// Optional with no `CodingKeys` entry of its own, so an existing document
+    /// written before this field decodes as nil and seeds on next launch, which
+    /// is the desired behaviour for anyone already carrying an empty rule list.
+    var starterRuleSeededAt: Date?
+
     var completedAt: Date?
 
     /// Furthest step reached, so a killed app resumes where it left off.
@@ -129,6 +143,7 @@ struct OnboardingState: Codable, Sendable, Equatable {
         fullAccessExplainedAt: Date? = nil,
         screenTimeRequestedAt: Date? = nil,
         firstRuleCreatedAt: Date? = nil,
+        starterRuleSeededAt: Date? = nil,
         completedAt: Date? = nil,
         furthestStep: OnboardingStep = .welcome
     ) {
@@ -138,6 +153,7 @@ struct OnboardingState: Codable, Sendable, Equatable {
         self.fullAccessExplainedAt = fullAccessExplainedAt
         self.screenTimeRequestedAt = screenTimeRequestedAt
         self.firstRuleCreatedAt = firstRuleCreatedAt
+        self.starterRuleSeededAt = starterRuleSeededAt
         self.completedAt = completedAt
         self.furthestStep = furthestStep
     }
