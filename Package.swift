@@ -108,6 +108,8 @@ let package = Package(
                 "KeyboardMode.swift",
                 "NextWordPredictor.swift",
                 "FlagRule.swift",
+                "Interview.swift",
+                "PersonalCalibration.swift",
                 "PersonalBaseline.swift",
                 "ProperNouns.swift",
                 "RetroCorrector.swift",

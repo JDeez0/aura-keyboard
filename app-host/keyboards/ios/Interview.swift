@@ -1,0 +1,295 @@
+//
+//  Interview.swift
+//  AuraKeyboard
+//
+//  The onboarding conversation, as a state machine that asks as little as it can.
+//
+//  WHY IT MORPHS
+//  -------------
+//  Founder, 2026-08-15: "make sure that its built in a way that can/should morph
+//  depending on the answers of the user to fit and fine tune in a concise way".
+//
+//  A fixed six-question form is the wrong shape, because most of the questions
+//  are irrelevant to any given person. Someone whose problem is drunk texting
+//  should never be asked how long a message has to be; someone who names one
+//  signal should never be asked whether to combine it with the others, because
+//  there is nothing to combine it with. Every question that does not apply is a
+//  question that makes the user trust the result less.
+//
+//  So `next(after:)` is a function of the answers so far, and returns nil the
+//  moment the rule is complete. Four separate mechanisms keep it short:
+//
+//    1. The free-text answer PRE-SELECTS the likely signals, so step two is
+//       "these look right?" rather than a blank menu of seven.
+//    2. A signal's follow-ups are only asked if that signal was chosen — hours
+//       and days only exist for someone whose problem has a clock in it.
+//    3. One signal means no combine question.
+//    4. Absolute thresholds everywhere means no calibration period, so that
+//       whole branch of the conversation disappears.
+//
+//  CALIBRATING FROM THE USER'S OWN EXAMPLES
+//  ----------------------------------------
+//  Founder: "feel free to prompt the user to copy previously unacceptable texts".
+//
+//  This is the strongest calibration signal available and it removes the need to
+//  guess. Ask for two or three messages they regret sending, and — importantly —
+//  one or two they would be annoyed to be interrupted on. The threshold then
+//  goes BETWEEN those two sets, measured on that person's own writing.
+//
+//  It is why the earlier approach was doomed: I authored 270 example messages
+//  and calibrated to them, and the founder read the ones scoring 0.93 and called
+//  them "extremely normal". No corpus I write can locate someone else's bar. Six
+//  messages from the person themselves can.
+//
+//  PRIVACY
+//  -------
+//  These texts are volunteered, in the app, for this purpose — which the founder
+//  confirmed is the line: "it just shouldnt store text that is typed throughout
+//  the day when not setting up aura keyboard." They are used to derive numbers
+//  and may be discarded afterwards; nothing here reaches the keyboard's typing
+//  path, and the derived thresholds are what ship.
+//
+
+import Foundation
+
+public enum Interview {
+
+    // MARK: Answers so far
+
+    public enum Combine: String, Codable, Sendable { case all, any }
+
+    /// How often the user is willing to be interrupted, at most. Replaces a
+    /// sensitivity slider: thresholds are solved backwards from this against
+    /// their own distribution, so "monthly" mechanically means only their most
+    /// extreme messages can qualify.
+    public enum Budget: String, Codable, Sendable, CaseIterable {
+        case weekly, monthly, rarely
+        /// Share of a person's messages that may fire. Deliberately tiny — the
+        /// requirement is that ordinary messages are never flagged.
+        public var targetRate: Double {
+            switch self {
+            case .weekly:  return 0.010
+            case .monthly: return 0.003
+            case .rarely:  return 0.001
+            }
+        }
+    }
+
+    /// An hour-of-day window that may wrap past midnight.
+    ///
+    /// NOT `ClosedRange<Int>`: Swift traps at runtime when the upper bound is
+    /// below the lower one, so `23...2` — the single most likely answer to
+    /// "when does this happen to you?" — crashes on construction. Found by a
+    /// test crashing rather than failing, which is the only way that bug ever
+    /// announces itself before a device does.
+    public struct HourWindow: Equatable, Sendable, Codable {
+        public var start: Int
+        public var end: Int
+        public init(start: Int, end: Int) {
+            self.start = ((start % 24) + 24) % 24
+            self.end = ((end % 24) + 24) % 24
+        }
+        public var wrapsMidnight: Bool { start > end }
+        public func contains(_ hour: Double) -> Bool {
+            wrapsMidnight ? (hour >= Double(start) || hour <= Double(end))
+                          : (hour >= Double(start) && hour <= Double(end))
+        }
+    }
+
+    public struct State: Equatable, Sendable {
+        /// Their own words. Stored verbatim; every nudge quotes it.
+        public var problem: String = ""
+        public var signals: Set<SignalKind> = []
+        public var scales: [SignalKind: Scale] = [:]
+        public var hours: HourWindow?
+        public var days: Set<Int> = []
+        public var combine: Combine?
+        public var budget: Budget?
+        /// Messages the user regrets sending. Volunteered.
+        public var regretted: [String] = []
+        /// Messages they would be annoyed to be interrupted on.
+        public var acceptable: [String] = []
+        public var confirmed: Bool = false
+
+        public init() {}
+
+        /// Signals whose threshold is judged against this person rather than an
+        /// absolute number. Non-empty means a calibration period is required.
+        public var personalSignals: Set<SignalKind> {
+            Set(signals.filter { scales[$0] == .personal })
+        }
+        public var needsCalibration: Bool { !personalSignals.isEmpty }
+    }
+
+    // MARK: Questions
+
+    public enum Question: Equatable, Sendable {
+        case describeProblem
+        /// Pre-filled from their own words, for confirmation rather than recall.
+        case confirmSignals(suggested: Set<SignalKind>)
+        case scaleFor(SignalKind)
+        case whichHours
+        case whichDays
+        case combineHow
+        /// Only asked when content actually matters to this person's rule.
+        case pasteRegrettedMessages
+        case pasteAcceptableMessages
+        case howOften
+        case confirm(FlagRule)
+    }
+
+    /// The next thing to ask, or nil when there is nothing left worth asking.
+    public static func next(after state: State) -> Question? {
+        if state.problem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .describeProblem
+        }
+        if state.signals.isEmpty {
+            return .confirmSignals(suggested: suggestedSignals(from: state.problem))
+        }
+        // Only ask about a signal that was actually chosen, and only once.
+        for signal in SignalKind.allCases where state.signals.contains(signal) {
+            if scaleIsMeaningful(for: signal), state.scales[signal] == nil {
+                return .scaleFor(signal)
+            }
+        }
+        if state.signals.contains(.hourOfDay), state.hours == nil { return .whichHours }
+        if state.signals.contains(.dayOfWeek), state.days.isEmpty { return .whichDays }
+        // Nothing to combine when there is only one thing.
+        if state.signals.count > 1, state.combine == nil { return .combineHow }
+        // Content examples are only worth asking for if content is in the rule.
+        if state.signals.contains(.hostility) {
+            if state.regretted.isEmpty { return .pasteRegrettedMessages }
+            if state.acceptable.isEmpty { return .pasteAcceptableMessages }
+        }
+        if state.budget == nil { return .howOften }
+        if !state.confirmed { return .confirm(compile(state)) }
+        return nil
+    }
+
+    /// Time-of-day and day-of-week have no personal scale — 11pm is 11pm. Asking
+    /// would be noise, and this is what stops the loop above asking it.
+    static func scaleIsMeaningful(for signal: SignalKind) -> Bool {
+        switch signal {
+        case .hourOfDay, .dayOfWeek: return false
+        default: return true
+        }
+    }
+
+    /// How many questions remain, for a progress indicator that does not lie.
+    public static func remainingQuestions(after state: State) -> Int {
+        var probe = state, count = 0
+        while let q = next(after: probe), count < 24 {
+            count += 1
+            probe = answeringPlaceholder(q, in: probe)
+        }
+        return count
+    }
+
+    // MARK: Reading their own words
+
+    /// Signals a person's description hints at.
+    ///
+    /// A SUGGESTION, never a decision — it pre-ticks boxes the user then edits.
+    /// Getting it wrong costs one uncheck; not offering it costs everyone a
+    /// blank menu of seven abstractions.
+    public static func suggestedSignals(from text: String) -> Set<SignalKind> {
+        let t = text.lowercased()
+        // WORD BOUNDARIES, not substrings. A plain `contains` matched "ages"
+        // inside "mess-ages" and quietly concluded that someone writing "long
+        // angry messages" had a problem with spending ages composing. Single
+        // words are matched against the tokenised text; multi-word phrases fall
+        // back to a substring test, where the space already anchors them.
+        let words = Set(t.split(whereSeparator: { !$0.isLetter && $0 != "\'" }).map(String.init))
+        var found: Set<SignalKind> = []
+        func any(_ patterns: [String]) -> Bool {
+            patterns.contains { $0.contains(" ") ? t.contains($0) : words.contains($0) }
+        }
+
+        if any(["long", "lengthy", "essay", "paragraph", "rant", "wall of text",
+                "novel", "too much", "go on and on", "ramble"]) { found.insert(.messageLength) }
+        if any(["angry", "mean", "cruel", "abusive", "nasty", "harsh", "rage",
+                "furious", "lash out", "say things i", "horrible", "vicious",
+                "hurtful", "aggressive"]) { found.insert(.hostility) }
+        if any(["night", "late", "2am", "3am", "bed", "midnight", "am",
+                "drunk", "drinking", "wasted", "tipsy"]) { found.insert(.hourOfDay) }
+        if any(["weekend", "friday", "saturday", "sunday", "night out"]) { found.insert(.dayOfWeek) }
+        if any(["drunk", "drinking", "wasted", "tipsy", "typos", "sloppy",
+                "mistakes", "keep deleting", "retyping"]) { found.insert(.correctionRate) }
+        if any(["fast", "quickly", "fire off", "without thinking", "immediately",
+                "straight away", "knee jerk"]) { found.insert(.typingSpeed) }
+        if any(["ages", "hours", "all night", "for so long", "keep writing"]) {
+            found.insert(.composeDuration)
+        }
+        return found
+    }
+
+    // MARK: Compiling
+
+    /// Turn the answers into a rule.
+    ///
+    /// Thresholds here are the STARTING points that the calibration period and
+    /// the pasted examples then move. A rule is never shipped on these numbers
+    /// alone — `PersonalCalibration` replaces them once there is evidence.
+    public static func compile(_ state: State) -> FlagRule {
+        var parts: [FlagRule] = []
+
+        for signal in SignalKind.allCases where state.signals.contains(signal) {
+            switch signal {
+            case .hourOfDay:
+                if let hours = state.hours {
+                    let after = FlagRule.when(Condition(.hourOfDay, .absolute, .atLeast, Double(hours.start)))
+                    let before = FlagRule.when(Condition(.hourOfDay, .absolute, .atMost, Double(hours.end)))
+                    // Wrapping past midnight is a DISJUNCTION — "after 23:00 OR
+                    // before 02:00". Expressed as a conjunction it matches
+                    // nothing at all, which is a rule that silently never fires.
+                    parts.append(hours.wrapsMidnight ? .any([after, before]) : .all([after, before]))
+                }
+            case .dayOfWeek:
+                if !state.days.isEmpty {
+                    parts.append(.any(state.days.sorted().map {
+                        .all([.when(Condition(.dayOfWeek, .absolute, .atLeast, Double($0))),
+                              .when(Condition(.dayOfWeek, .absolute, .atMost, Double($0)))])
+                    }))
+                }
+            default:
+                let scale = state.scales[signal] ?? .personal
+                parts.append(.when(Condition(signal, scale, .atLeast,
+                                             defaultThreshold(for: signal, scale: scale))))
+            }
+        }
+
+        guard !parts.isEmpty else { return .never }
+        if parts.count == 1 { return parts[0] }
+        return (state.combine ?? .all) == .all ? .all(parts) : .any(parts)
+    }
+
+    /// Conservative starting points, chosen to under-fire rather than over-fire.
+    static func defaultThreshold(for signal: SignalKind, scale: Scale) -> Double {
+        switch (signal, scale) {
+        case (.hostility, .absolute):      return 0.85
+        case (.messageLength, .absolute):  return 500
+        case (.typingSpeed, .absolute):    return 6
+        case (.correctionRate, .absolute): return 12
+        case (.composeDuration, .absolute): return 300
+        default:                           return PersonalBaseline.defaultThreshold
+        }
+    }
+
+    /// Used only by `remainingQuestions` to walk the machine forward.
+    static func answeringPlaceholder(_ q: Question, in state: State) -> State {
+        var s = state
+        switch q {
+        case .describeProblem:          s.problem = "-"
+        case .confirmSignals:           s.signals = [.messageLength]
+        case .scaleFor(let signal):     s.scales[signal] = .personal
+        case .whichHours:               s.hours = HourWindow(start: 23, end: 2)
+        case .whichDays:                s.days = [1]
+        case .combineHow:               s.combine = .all
+        case .pasteRegrettedMessages:   s.regretted = ["-"]
+        case .pasteAcceptableMessages:  s.acceptable = ["-"]
+        case .howOften:                 s.budget = .monthly
+        case .confirm:                  s.confirmed = true
+        }
+        return s
+    }
+}
