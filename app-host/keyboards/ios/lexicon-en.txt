@@ -4,6 +4,14 @@
 # words in descending frequency + curated contractions inserted at a frequent
 # rank. Format: one word/line; rank = line index. See lexicon-licensing.md.
 #
+# 2026-08-15: +526 words via scripts/extend_lexicon_american.py. SymSpell's list
+# is British-leaning and this keyboard's user is American, so "favorite",
+# "theater", "catalog", "traveled", "ok", "tv", "mom" and 519 others were absent
+# — and a word absent from this file is not merely unknown, it is treated as a
+# TYPO, with the British spelling sitting right there to be "corrected" to. The
+# additions are attested by SCOWL (permissive; see NOTICE.md) and re-runnable:
+# the script is idempotent and prints what it would change with --dry-run.
+#
 the
 of
 and
@@ -302,6 +310,7 @@ black
 check
 special
 prices
+et
 website
 index
 being
@@ -755,6 +764,7 @@ net
 popular
 term
 film
+labor
 stories
 put
 computers
@@ -854,6 +864,7 @@ technical
 window
 france
 pro
+ed
 region
 island
 record
@@ -1221,6 +1232,7 @@ machine
 logo
 length
 actually
+iv
 nice
 score
 statistics
@@ -1349,6 +1361,7 @@ survey
 prior
 telephone
 sport
+oh
 ready
 feed
 animal
@@ -1678,6 +1691,7 @@ rent
 las
 remote
 dark
+programing
 programming
 external
 apple
@@ -1751,6 +1765,7 @@ workers
 farm
 fucking
 georgia
+pease
 peace
 traditional
 campus
@@ -1871,6 +1886,7 @@ gear
 lee
 difference
 allowed
+un
 correct
 charles
 nation
@@ -1899,6 +1915,7 @@ looks
 fashion
 directions
 visitors
+mm
 documentation
 monitor
 trading
@@ -1958,6 +1975,7 @@ fit
 tests
 village
 accounts
+vi
 amateur
 met
 pain
@@ -2087,6 +2105,7 @@ pocket
 saint
 rose
 freedom
+cm
 argument
 competition
 creating
@@ -2138,6 +2157,7 @@ sorted
 reporting
 essential
 myself
+mr
 tours
 platform
 load
@@ -2374,6 +2394,7 @@ brain
 sexual
 wisconsin
 powerful
+ad
 dream
 obtained
 false
@@ -2452,6 +2473,7 @@ diego
 hong
 vice
 associate
+op
 truck
 enlarge
 ray
@@ -2650,6 +2672,7 @@ samples
 davis
 daniel
 bars
+ex
 reviewed
 row
 forecast
@@ -2707,6 +2730,7 @@ intel
 utilities
 philosophy
 regulation
+se
 officers
 reduction
 aim
@@ -2796,6 +2820,7 @@ kept
 alpha
 appeal
 cruise
+ml
 bonus
 certification
 previously
@@ -2831,6 +2856,7 @@ carried
 happen
 exposure
 panasonic
+ye
 hide
 signature
 gambling
@@ -2843,6 +2869,7 @@ caused
 luxury
 babes
 frames
+cf
 viagra
 certainly
 indeed
@@ -2908,6 +2935,7 @@ bass
 prescription
 bedroom
 empty
+mg
 instance
 hole
 pets
@@ -2925,8 +2953,10 @@ ideal
 specs
 recorded
 don
+il
 pieces
 finished
+ca
 parks
 dinner
 lawyers
@@ -3015,6 +3045,7 @@ sister
 raw
 differences
 walking
+ma
 explain
 smaller
 newest
@@ -3114,6 +3145,7 @@ developers
 equivalent
 chemistry
 tony
+dna
 nevada
 kits
 thailand
@@ -3320,6 +3352,7 @@ volunteer
 tested
 rear
 democratic
+centers
 enhance
 switzerland
 exact
@@ -3512,6 +3545,7 @@ significantly
 chicken
 temporary
 attend
+usa
 shower
 alan
 sending
@@ -3556,8 +3590,10 @@ democracy
 attacks
 kim
 wallpaper
+merchandize
 merchandise
 resistance
+ch
 doors
 symptoms
 resorts
@@ -3598,6 +3634,7 @@ hollywood
 bargain
 wikipedia
 cellular
+ms
 norway
 vermont
 asking
@@ -3609,6 +3646,7 @@ diabetes
 suit
 shift
 chip
+da
 res
 sit
 bodies
@@ -3620,6 +3658,7 @@ writers
 marks
 flexible
 loved
+favorites
 favourites
 mapping
 numerous
@@ -3725,6 +3764,7 @@ holds
 router
 concrete
 editing
+colors
 poland
 folder
 completion
@@ -3793,6 +3833,7 @@ malaysia
 unsubscribe
 antique
 labels
+tv
 willing
 bio
 molecular
@@ -3800,6 +3841,7 @@ acting
 heads
 stored
 exam
+ah
 logos
 residence
 attorneys
@@ -3816,6 +3858,7 @@ statistical
 beds
 breasts
 mention
+colored
 innovation
 pcs
 employers
@@ -3887,7 +3930,9 @@ explained
 seed
 programmes
 desire
+ix
 expertise
+dr
 mechanism
 camping
 jewellery
@@ -3901,6 +3946,7 @@ driven
 measured
 bottle
 agreements
+dc
 considering
 innovative
 marshall
@@ -4010,6 +4056,7 @@ seats
 approaches
 biz
 alarm
+ft
 voltage
 anthony
 nintendo
@@ -4083,6 +4130,7 @@ crown
 par
 underground
 diagnosis
+ne
 maker
 crack
 principle
@@ -4196,6 +4244,7 @@ prove
 discovered
 wings
 breaks
+favorite
 genetic
 restrictions
 participating
@@ -4206,6 +4255,7 @@ exhibition
 prefer
 ridge
 cabinet
+neighborhood
 modem
 harris
 mph
@@ -4289,6 +4339,7 @@ championship
 arcade
 richmond
 sacramento
+ha
 impossible
 ron
 russell
@@ -4319,6 +4370,7 @@ folk
 org
 commons
 cincinnati
+km
 subsection
 fraud
 electricity
@@ -4340,6 +4392,7 @@ wallpapers
 hist
 crash
 lift
+uk
 desired
 inter
 closer
@@ -4370,11 +4423,13 @@ placement
 observations
 funded
 thompson
+behavioral
 winners
 extend
 roads
 subsequent
 pat
+rs
 dublin
 rolling
 fell
@@ -4490,14 +4545,17 @@ everybody
 couples
 nashville
 ranking
+xi
 jokes
 simpson
 sublime
 palace
+tumor
 acceptable
 satisfied
 glad
 wins
+theater
 measurements
 verify
 globe
@@ -4508,6 +4566,7 @@ rack
 medication
 warehouse
 shareware
+es
 rep
 kerry
 receipt
@@ -4662,6 +4721,7 @@ cooling
 tend
 gulf
 rick
+ing
 trucks
 mechanisms
 divorce
@@ -4707,6 +4767,7 @@ moral
 den
 catering
 aud
+ct
 finger
 keeps
 pound
@@ -4799,8 +4860,10 @@ marc
 pleased
 danger
 vitamin
+pa
 widely
 processed
+kg
 phrase
 genuine
 raising
@@ -4908,6 +4971,7 @@ achievement
 limitations
 kenya
 webcam
+fibers
 cuts
 funeral
 earrings
@@ -4935,6 +4999,7 @@ mhz
 signals
 caps
 orientation
+pp
 pill
 theft
 childhood
@@ -4960,6 +5025,7 @@ payday
 philip
 elite
 spin
+em
 holders
 believes
 swedish
@@ -5111,6 +5177,7 @@ ralph
 opposition
 container
 defendant
+er
 warner
 confirmation
 app
@@ -5120,6 +5187,7 @@ wizard
 corps
 actors
 liver
+neighbors
 peripherals
 liable
 brochure
@@ -5203,6 +5271,7 @@ verification
 fonts
 odd
 wrap
+harbor
 refers
 mood
 veterans
@@ -5261,6 +5330,7 @@ consult
 greatly
 blogging
 mask
+pi
 cycling
 midnight
 commonly
@@ -5336,6 +5406,7 @@ headquarters
 sharon
 crowd
 transfers
+lo
 surf
 olympic
 transformation
@@ -5350,6 +5421,7 @@ rainbow
 hook
 roulette
 decline
+mit
 gloves
 israeli
 medicare
@@ -5426,6 +5498,7 @@ perfume
 carol
 honest
 albany
+mi
 hazardous
 restore
 stack
@@ -5493,6 +5566,7 @@ athens
 northeast
 downloaded
 judges
+ny
 retired
 remarks
 detected
@@ -5575,6 +5649,7 @@ establishing
 farmer
 counters
 puts
+ac
 constitutional
 grew
 perfectly
@@ -5602,6 +5677,7 @@ informational
 ethical
 carriers
 mobility
+analyzed
 floral
 builders
 ties
@@ -5723,6 +5799,7 @@ optimal
 quit
 distinct
 protocols
+ho
 lung
 highlight
 substitute
@@ -5749,6 +5826,7 @@ watched
 saver
 thereof
 grill
+mom
 households
 redeem
 rogers
@@ -5865,6 +5943,7 @@ skirt
 florence
 invest
 honey
+analyzes
 analyses
 drawings
 significance
@@ -5894,6 +5973,7 @@ kingston
 sixth
 engage
 deviant
+ab
 noon
 switching
 quoted
@@ -5918,6 +5998,7 @@ crucial
 syndication
 gym
 celebration
+humor
 adjacent
 filtering
 tuition
@@ -5996,11 +6077,13 @@ attending
 emission
 pete
 spec
+tumors
 finest
 realty
 janet
 bow
 penn
+afterward
 recruiting
 apparent
 instructional
@@ -6067,6 +6150,7 @@ sunny
 delivers
 queensland
 necklace
+centered
 musicians
 leeds
 composite
@@ -6163,6 +6247,7 @@ addiction
 morocco
 chrome
 tommy
+ss
 springfield
 refused
 brake
@@ -6237,6 +6322,7 @@ chad
 electron
 loads
 friendship
+traveling
 heather
 passport
 motel
@@ -6307,6 +6393,7 @@ span
 stanford
 stockings
 joke
+ot
 respondent
 packing
 statute
@@ -6330,6 +6417,7 @@ mixture
 zoophilia
 bench
 univ
+counseling
 tub
 rider
 scheduling
@@ -6345,6 +6433,7 @@ pads
 butts
 inns
 bobby
+analyze
 impressive
 sheep
 accordingly
@@ -6509,13 +6598,16 @@ rats
 defines
 airports
 instances
+hiv
 indigenous
 begun
 brunette
 packets
+modeling
 anchor
 socks
 validation
+neighbor
 parade
 corruption
 stat
@@ -6636,6 +6728,7 @@ affects
 forecasts
 detect
 sluts
+ok
 actively
 ciao
 knee
@@ -6694,11 +6787,13 @@ perception
 minerals
 advise
 humidity
+xv
 bottles
 boxing
 bangkok
 renaissance
 pathology
+aluminum
 sara
 bra
 ordinance
@@ -6749,6 +6844,7 @@ nickname
 fiji
 technician
 inline
+nm
 executives
 enquiries
 washing
@@ -6795,6 +6891,7 @@ handed
 suffered
 intake
 informal
+os
 relevance
 incentive
 butterfly
@@ -6803,6 +6900,7 @@ mechanics
 heavily
 swingers
 fifty
+ussr
 headers
 mistakes
 numerical
@@ -6934,6 +7032,7 @@ nervous
 refuse
 extends
 fragrance
+ip
 mcdonald
 replica
 plumbing
@@ -6949,6 +7048,7 @@ trinity
 charleston
 handled
 legends
+vapor
 boom
 calm
 champions
@@ -7012,6 +7112,7 @@ sims
 confusion
 copyrighted
 tray
+rna
 inputs
 warranties
 genome
@@ -7045,6 +7146,7 @@ ignored
 polar
 fallen
 precise
+traveled
 sussex
 respiratory
 notifications
@@ -7152,6 +7254,7 @@ consortium
 dies
 terrace
 bacteria
+ins
 pts
 replied
 seafood
@@ -7221,6 +7324,7 @@ mistress
 encounter
 trustees
 watts
+hr
 duncan
 reprints
 hart
@@ -7263,6 +7367,7 @@ frederick
 medicaid
 infrared
 seventh
+pt
 gods
 welsh
 belly
@@ -7292,6 +7397,7 @@ passengers
 quantities
 petersburg
 consistently
+practiced
 powerpoint
 cons
 surplus
@@ -7320,10 +7426,12 @@ flooring
 lightweight
 ethiopia
 mighty
+mo
 athletes
 humanity
 transcription
 holmes
+cc
 complications
 scholars
 dpi
@@ -7352,6 +7460,7 @@ darwin
 ranks
 wilderness
 debut
+mt
 generations
 tournaments
 bradley
@@ -7408,6 +7517,7 @@ responded
 rim
 abstracts
 zen
+ar
 ivory
 alpine
 dis
@@ -7469,6 +7579,7 @@ emotions
 wellington
 incoming
 prospects
+po
 cleaners
 bulgarian
 hwy
@@ -7528,6 +7639,7 @@ precipitation
 marilyn
 lions
 ada
+va
 pools
 lyric
 claire
@@ -7539,6 +7651,7 @@ approximate
 rope
 carroll
 rational
+programer
 programmer
 fighters
 chambers
@@ -7582,6 +7695,7 @@ devon
 screensaver
 helena
 saves
+ut
 regarded
 valuation
 unexpected
@@ -7591,6 +7705,7 @@ characteristic
 marion
 lobby
 egyptian
+neighboring
 tunisia
 metallica
 outlined
@@ -7647,6 +7762,7 @@ wrapping
 mild
 fur
 nicaragua
+ap
 weblogs
 timeline
 tar
@@ -7698,6 +7814,7 @@ failing
 shortcuts
 retained
 pamela
+ai
 andrews
 marble
 extending
@@ -7723,7 +7840,9 @@ shed
 balloon
 moderators
 winston
+ta
 memo
+ec
 ham
 solved
 tide
@@ -7772,6 +7891,7 @@ lows
 controllers
 aqua
 chen
+ti
 emma
 consultancy
 finances
@@ -7788,6 +7908,7 @@ roughly
 sticker
 promises
 responding
+md
 reef
 physically
 divide
@@ -7829,6 +7950,7 @@ quizzes
 parliamentary
 obj
 prefix
+offense
 lucia
 savannah
 barrel
@@ -7838,6 +7960,7 @@ planets
 deficit
 boulder
 pointing
+bo
 renew
 coupled
 viii
@@ -7862,6 +7985,7 @@ identifies
 questionnaire
 qualification
 locks
+nj
 modelling
 namely
 miniature
@@ -7892,6 +8016,7 @@ uzbekistan
 indexes
 centuries
 magnitude
+um
 richardson
 hindu
 fragrances
@@ -7900,6 +8025,7 @@ licking
 earthquake
 fundraising
 markers
+aa
 weights
 albania
 geological
@@ -7931,6 +8057,7 @@ surname
 theology
 nails
 evident
+pr
 rides
 rehab
 epic
@@ -8027,6 +8154,7 @@ requesting
 courage
 verde
 scenarios
+pl
 gazette
 hitachi
 extraction
@@ -8059,12 +8187,14 @@ medicines
 flux
 derby
 peaceful
+sc
 altered
 pontiac
 regression
 doctrine
 scenic
 trainers
+analyzing
 enhancements
 renewable
 intersection
@@ -8182,11 +8312,13 @@ vietnamese
 heath
 tremendous
 ballot
+catalog
 lexus
 varying
 remedies
 validity
 trustee
+xx
 maui
 weighted
 angola
@@ -8223,6 +8355,7 @@ corners
 broader
 vegetarian
 rouge
+math
 yeast
 yale
 newfoundland
@@ -8374,6 +8507,7 @@ herb
 ate
 breach
 whale
+traveler
 traveller
 appropriations
 suspected
@@ -8441,6 +8575,7 @@ simplified
 muscles
 serum
 wrapped
+gm
 swift
 motherboard
 inbox
@@ -8463,6 +8598,7 @@ employ
 mongolia
 penguin
 magical
+ps
 influences
 inspections
 irrigation
@@ -8574,6 +8710,7 @@ investigators
 cameroon
 baking
 marijuana
+laborers
 adaptive
 computed
 needle
@@ -8603,6 +8740,7 @@ cardiac
 salvation
 dover
 adrian
+ieee
 predictions
 accompanying
 vatican
@@ -8610,6 +8748,7 @@ brutal
 learners
 selective
 arbitration
+fl
 configuring
 token
 editorials
@@ -8633,11 +8772,13 @@ grad
 malpractice
 dylan
 bras
+nato
 belts
 blacks
 educated
 rebates
 reporters
+endeavor
 burke
 proudly
 pix
@@ -8694,6 +8835,7 @@ nil
 stranger
 tragedy
 julian
+ibm
 nest
 pam
 dryer
@@ -8715,6 +8857,7 @@ nominations
 wesley
 dim
 lately
+canceled
 cancelled
 scary
 mattress
@@ -8790,6 +8933,7 @@ senators
 workout
 mali
 yugoslavia
+cu
 bleeding
 characterization
 colon
@@ -8859,6 +9003,7 @@ flashers
 subaru
 forbidden
 vanilla
+programers
 programmers
 monitored
 installations
@@ -8899,6 +9044,7 @@ survivors
 positioning
 heater
 colony
+av
 cannon
 circus
 promoted
@@ -8968,6 +9114,7 @@ paintball
 prozac
 sexually
 enclosure
+fulfillment
 dividend
 newark
 glucose
@@ -9055,6 +9202,7 @@ dts
 brave
 forwarding
 awful
+honored
 nightmare
 reductions
 southampton
@@ -9071,6 +9219,7 @@ enters
 pod
 savage
 advancement
+lb
 harassment
 willow
 resumes
@@ -9119,6 +9268,7 @@ shipments
 maldives
 stripes
 firmware
+ba
 antarctica
 cope
 shepherd
@@ -9192,6 +9342,7 @@ maiden
 simulations
 sufficiently
 examines
+ia
 viking
 myrtle
 bored
@@ -9572,10 +9723,12 @@ terminated
 expands
 lithium
 sedan
+fa
 pony
 ctr
 comprises
 leap
+wa
 bolton
 founding
 swan
@@ -9586,6 +9739,7 @@ covenant
 dropping
 calories
 airways
+archeology
 archaeology
 refill
 reagan
@@ -9595,6 +9749,7 @@ lining
 banquet
 cares
 sanctuary
+ga
 flora
 einstein
 statue
@@ -9609,6 +9764,7 @@ harness
 majors
 headsets
 manipulation
+nt
 bells
 vascular
 alongside
@@ -9723,6 +9879,7 @@ neat
 naming
 stern
 shawn
+sulfur
 lacrosse
 bentley
 bud
@@ -9816,6 +9973,7 @@ closet
 sch
 reebok
 couch
+hemorrhage
 evolved
 downs
 mfg
@@ -9841,11 +9999,13 @@ fixing
 motherboards
 gram
 blk
+vs
 hiding
 methodist
 inherent
 dye
 sits
+anesthesia
 alphabet
 shelves
 toes
@@ -9869,6 +10029,7 @@ masks
 celeb
 bust
 lateral
+airplane
 assoc
 quake
 usability
@@ -10167,6 +10328,7 @@ lodges
 dangers
 bonuses
 scam
+travelers
 travellers
 scream
 biking
@@ -11381,6 +11543,7 @@ aires
 bulls
 orion
 commercials
+councilor
 councillor
 regulators
 hurry
@@ -11425,6 +11588,7 @@ retire
 accomplishments
 emergence
 feminist
+theaters
 theatres
 apex
 crimson
@@ -11516,6 +11680,7 @@ surroundings
 proficiency
 quinn
 uranium
+honors
 honours
 consolidate
 daniels
@@ -11762,6 +11927,7 @@ symmetry
 bout
 cont
 adverts
+programed
 programmed
 salons
 olympia
@@ -11910,6 +12076,7 @@ goodies
 fluctuations
 bowie
 auth
+archeological
 archaeological
 inspect
 thrice
@@ -12152,6 +12319,7 @@ obscure
 napoleon
 registrations
 wavelength
+glamor
 glamour
 slashdot
 transvestites
@@ -12314,6 +12482,7 @@ solvent
 toggle
 luna
 amplitude
+esthetic
 aesthetic
 commercially
 dion
@@ -12968,6 +13137,7 @@ routinely
 instructed
 stole
 kirby
+armor
 armour
 summarized
 avalanche
@@ -13012,8 +13182,10 @@ randomized
 knots
 flea
 motivational
+offenses
 offences
 anton
+palls
 pals
 gerry
 celebrates
@@ -13428,6 +13600,7 @@ closeout
 kayaking
 synergy
 eta
+catalogs
 catalogues
 aspire
 harvesting
@@ -13474,6 +13647,7 @@ creators
 gears
 orbital
 musicals
+kilometers
 kilometres
 cuff
 lithuanian
@@ -14050,6 +14224,7 @@ yves
 tandem
 boil
 deliberate
+gaged
 gagged
 surprises
 abe
@@ -14391,6 +14566,7 @@ constituency
 rocker
 acknowledges
 alas
+enrollment
 enrolment
 sawyer
 maori
@@ -14810,6 +14986,7 @@ convictions
 intentional
 galactic
 sophia
+merchandizing
 merchandising
 prohibits
 ombudsman
@@ -15479,6 +15656,7 @@ haitian
 migrate
 carton
 lorraine
+councilors
 councillors
 identifiers
 hague
@@ -15902,6 +16080,7 @@ dickens
 endpoint
 juniper
 repetition
+labeling
 labelling
 siberian
 synchronous
@@ -15958,6 +16137,7 @@ filmed
 staten
 carole
 noticeable
+esthetics
 aesthetics
 schwarzenegger
 smoker
@@ -16287,6 +16467,7 @@ chit
 chaotic
 lays
 principally
+vizor
 visor
 transistor
 jarvis
@@ -16641,6 +16822,7 @@ capacitor
 outpost
 burnett
 hilfiger
+liters
 litres
 moroccan
 seville
@@ -17650,6 +17832,7 @@ imposition
 shawnee
 crowley
 ensured
+kidnaped
 kidnapped
 cereals
 outrage
@@ -17789,6 +17972,7 @@ masked
 casing
 veterinarians
 plotted
+colorful
 colourful
 grids
 sightings
@@ -18095,6 +18279,7 @@ booklets
 gluten
 narrowed
 spanked
+orthopedic
 orthopaedic
 eighteenth
 hurst
@@ -19134,6 +19319,7 @@ fro
 krone
 urgently
 exposes
+egis
 aegis
 natures
 colloquium
@@ -19354,6 +19540,7 @@ spartan
 mavericks
 dianne
 crystalline
+rumors
 rumours
 earnhardt
 famed
@@ -20201,6 +20388,7 @@ electricians
 warbler
 onward
 capricorn
+kidnaping
 kidnapping
 inducing
 dipped
@@ -20412,6 +20600,7 @@ slogans
 flashback
 trusting
 photometry
+saber
 sabre
 stigma
 abduction
@@ -20907,6 +21096,7 @@ denali
 inhibitory
 phonics
 refs
+dialogs
 dialogues
 meningitis
 motivations
@@ -21391,6 +21581,7 @@ campfire
 prospecting
 hubby
 quilted
+waled
 walled
 graphing
 biologists
@@ -22756,6 +22947,7 @@ jacquard
 assesses
 okinawa
 muster
+laborer
 labourer
 heartfelt
 pertain
@@ -22851,6 +23043,7 @@ animator
 barbra
 toned
 erred
+modeled
 modelled
 irreversible
 flanagan
@@ -22858,6 +23051,7 @@ expiring
 encyclopedias
 mabel
 whistles
+jewelers
 jewellers
 understandings
 dared
@@ -22885,6 +23079,7 @@ brutality
 gees
 fictitious
 francesca
+rumor
 rumour
 immortality
 intakes
@@ -22943,6 +23138,7 @@ cedric
 doping
 postwar
 thrombosis
+favors
 favours
 smarty
 whitley
@@ -23263,6 +23459,7 @@ egyptians
 responsibly
 slideshows
 looms
+specter
 spectre
 downright
 fantasia
@@ -23541,6 +23738,7 @@ bradbury
 babysitting
 beehive
 censor
+eon
 aeon
 leblanc
 shorty
@@ -23651,6 +23849,7 @@ enrol
 enroll
 upholstered
 evangelist
+louver
 louvre
 spurious
 gloom
@@ -23786,6 +23985,7 @@ dismal
 ranches
 cochin
 tuba
+prolog
 prologue
 encodes
 whaling
@@ -23835,6 +24035,7 @@ pau
 apathy
 briana
 mercantile
+staled
 stalled
 infused
 geronimo
@@ -24343,6 +24544,7 @@ mustangs
 enc
 catalonia
 pharmacological
+pediatric
 paediatric
 genitals
 hendricks
@@ -24492,6 +24694,7 @@ armoire
 queued
 sab
 hydroxide
+pilled
 piled
 cellulite
 twinkle
@@ -24648,6 +24851,7 @@ boz
 accelerators
 nit
 amorphous
+neighborhoods
 neighbourhoods
 tributaries
 townships
@@ -24775,6 +24979,7 @@ priv
 cholera
 antiviral
 midsummer
+coloring
 colouring
 lodi
 intoxicated
@@ -25023,6 +25228,7 @@ deepening
 repatriation
 tortilla
 dissociation
+watercolor
 watercolour
 waite
 unfairly
@@ -25344,6 +25550,7 @@ conservatories
 ruskin
 stetson
 accuses
+caliber
 calibre
 nobles
 germination
@@ -25972,6 +26179,7 @@ roadrunner
 woof
 ominous
 misfits
+parlor
 parlour
 hammocks
 quieter
@@ -26038,6 +26246,7 @@ airman
 propagated
 hardships
 neurobiology
+sabers
 sabres
 diamante
 foraging
@@ -26050,6 +26259,7 @@ fairytale
 barm
 amplitudes
 premiered
+miter
 mitre
 institutionalized
 hamm
@@ -26062,6 +26272,7 @@ continuance
 histone
 opioid
 unrecognized
+totaling
 totalling
 premieres
 affectionate
@@ -26153,6 +26364,7 @@ cognac
 wading
 characterizing
 gawker
+gaging
 gagging
 imitate
 grasping
@@ -26296,6 +26508,7 @@ invert
 pressured
 clarifications
 zionism
+vermillion
 vermilion
 grinned
 marche
@@ -26374,11 +26587,13 @@ myles
 toning
 gestational
 snowball
+travelogs
 travelogues
 ecotourism
 prematurely
 frail
 adventurer
+orthopedics
 orthopaedics
 crayons
 revamped
@@ -26584,6 +26799,7 @@ freiburg
 returnable
 ohs
 resuscitation
+canceling
 cancelling
 stratification
 regenerate
@@ -26635,6 +26851,7 @@ wanderer
 flattened
 zips
 dawkins
+spiting
 spitting
 eigenvalue
 inconvenient
@@ -26757,6 +26974,7 @@ obsidian
 unduly
 dressers
 winger
+endeavors
 endeavours
 rigged
 argonne
@@ -27166,6 +27384,7 @@ pittman
 legions
 bbl
 dona
+luster
 lustre
 sunflowers
 ecstatic
@@ -27244,6 +27463,7 @@ muff
 interoperable
 maude
 mam
+odor
 odour
 delano
 bellamy
@@ -27432,6 +27652,7 @@ psychics
 hetero
 meteorite
 purposely
+worshiped
 worshipped
 lucifer
 extruded
@@ -27636,6 +27857,7 @@ bharat
 windfall
 filaments
 jocelyn
+kilometer
 kilometre
 pastels
 companionship
@@ -27747,6 +27969,7 @@ apprenticeships
 pervert
 asymptomatic
 retails
+defenses
 defences
 humiliating
 circled
@@ -27850,6 +28073,7 @@ kangaroos
 bulimia
 intros
 ladybug
+analyzer
 analyser
 armando
 slum
@@ -27907,6 +28131,7 @@ kitchenette
 misunderstandings
 liberian
 repairers
+counselors
 counsellors
 numerology
 amis
@@ -27926,6 +28151,7 @@ sonics
 risking
 lotta
 proprietors
+archeologists
 archaeologists
 tatiana
 ingress
@@ -28011,6 +28237,7 @@ terraced
 multiplexer
 menorca
 buttermilk
+lases
 laces
 dendritic
 toil
@@ -28099,6 +28326,7 @@ cavan
 excepted
 skippy
 marginalized
+flavored
 flavoured
 marque
 texaco
@@ -28369,6 +28597,7 @@ sadr
 tuples
 gad
 pedantic
+diarrhea
 diarrhoea
 sonatas
 barbecues
@@ -28460,6 +28689,7 @@ flounder
 crept
 fibrous
 swamps
+epilog
 epilogue
 hoof
 epistle
@@ -28602,6 +28832,7 @@ trotter
 subversive
 winders
 impediments
+armored
 armoured
 breathless
 intertwined
@@ -29055,6 +29286,7 @@ puri
 battled
 karts
 orthodontic
+vizors
 visors
 obstructions
 lithography
@@ -29264,6 +29496,7 @@ concurred
 vasquez
 upsets
 northbound
+scepter
 sceptre
 cardigans
 confederacy
@@ -29586,6 +29819,7 @@ starve
 leek
 shortness
 fid
+monologs
 monologues
 subroutines
 subspecies
@@ -29642,6 +29876,7 @@ spines
 puss
 podiatry
 truffle
+amphitheater
 amphitheatre
 taka
 stupendous
@@ -29733,6 +29968,7 @@ interviewees
 foaming
 tailors
 barbarians
+splendor
 splendour
 ital
 sheriffs
@@ -29976,6 +30212,7 @@ expeditionary
 amortized
 truckee
 humanistic
+travelog
 travelogue
 triglycerides
 shotguns
@@ -30140,6 +30377,7 @@ impurity
 intracranial
 solute
 tupperware
+worshiping
 worshipping
 mumps
 chasm
@@ -30165,6 +30403,7 @@ mingling
 earnestly
 capitalizing
 scribes
+monolog
 monologue
 browsed
 vive
@@ -30492,6 +30731,7 @@ kami
 frigate
 tasha
 nikkei
+installment
 instalment
 dazed
 bicentennial
@@ -30794,12 +31034,14 @@ reeling
 birdhouse
 peacekeepers
 desertification
+riming
 rimming
 rennes
 crests
 solent
 propylene
 loafers
+fueled
 fuelled
 slapping
 horrifying
@@ -31279,6 +31521,7 @@ torturing
 toile
 sitcoms
 analogues
+leukemia
 leukaemia
 ukulele
 relentlessly
@@ -31746,6 +31989,7 @@ contraband
 bulkhead
 kain
 flagging
+wiled
 willed
 replenishment
 wounding
@@ -31761,6 +32005,7 @@ magpie
 nasser
 simp
 birthing
+robing
 robbing
 dimer
 impartiality
@@ -31894,6 +32139,7 @@ reimbursable
 exchequer
 yeltsin
 nitrates
+archeologist
 archaeologist
 mitotic
 generalised
@@ -32107,6 +32353,7 @@ affix
 opinionated
 quirk
 professed
+unrivaled
 unrivalled
 blinks
 sensuous
@@ -32531,6 +32778,7 @@ unwise
 macromolecular
 financier
 allegory
+harbors
 harbours
 acropolis
 stifle
@@ -32890,6 +33138,7 @@ bonaventure
 diastolic
 defaulted
 cesarean
+dialing
 dialling
 rescinded
 conjure
@@ -33586,6 +33835,7 @@ emeralds
 wanders
 disillusioned
 preoccupation
+gynecology
 gynaecology
 ottomans
 rodin
@@ -33729,6 +33979,7 @@ unbundled
 functioned
 comforted
 disgraceful
+worshipers
 worshippers
 abundances
 servitude
@@ -33773,6 +34024,7 @@ hydrographic
 smuggled
 scones
 punctuated
+pediatrics
 paediatrics
 blunder
 appalachia
@@ -33997,6 +34249,7 @@ sago
 inlets
 fords
 parentage
+muter
 mutter
 litters
 brothel
@@ -34189,6 +34442,7 @@ guestbooks
 aguirre
 dongs
 perspiration
+kidnapers
 kidnappers
 liquidator
 mirth
@@ -34309,10 +34563,12 @@ desirous
 exemplar
 shivers
 surefire
+snorkeling
 snorkelling
 smitten
 waterworks
 headlamps
+anesthetic
 anaesthetic
 dunstable
 rarest
@@ -34402,6 +34658,7 @@ jenner
 parkin
 wagers
 ravioli
+enrollments
 enrolments
 walling
 jointed
@@ -34459,6 +34716,7 @@ lichtenstein
 firework
 localize
 tablatures
+favorably
 favourably
 beset
 involuntarily
@@ -34720,6 +34978,7 @@ complementarity
 instinctive
 restlessness
 baptised
+staling
 stalling
 molnar
 decors
@@ -34842,6 +35101,7 @@ afoot
 oddity
 cornered
 eyeliner
+totaled
 totalled
 auspicious
 woken
@@ -34855,6 +35115,7 @@ disapproved
 interlaced
 tarrytown
 vaseline
+installments
 instalments
 strontium
 presumptive
@@ -35096,6 +35357,7 @@ pledging
 dependants
 hubris
 puddings
+partizans
 partisans
 genitalia
 mausoleum
@@ -35231,6 +35493,7 @@ brainwashed
 gridlock
 integrable
 chalkboard
+anemia
 anaemia
 trice
 jungles
@@ -36035,6 +36298,7 @@ devotes
 manet
 turmeric
 carnelian
+vigor
 vigour
 geom
 abstracting
@@ -36222,6 +36486,7 @@ dressy
 authenticator
 depositories
 godhead
+canvasing
 canvassing
 evita
 portia
@@ -36238,6 +36503,7 @@ frayed
 criminality
 culverts
 cuticle
+leveling
 levelling
 pimples
 shorted
@@ -36546,6 +36812,7 @@ damning
 cardholders
 matrimony
 humbug
+signaled
 signalled
 hyperbaric
 granulated
@@ -37043,6 +37310,7 @@ indochina
 notches
 odysseus
 unleashing
+unfavorable
 unfavourable
 crystallographic
 abject
@@ -37737,6 +38005,7 @@ lav
 redwoods
 hessian
 carriageway
+ardor
 ardour
 hing
 levant
@@ -37998,6 +38267,7 @@ homesick
 duper
 gainer
 shiv
+ocher
 ochre
 venn
 heartbreaker
@@ -38125,8 +38395,10 @@ nontrivial
 disinfected
 freda
 devilish
+rimed
 rimmed
 feedstock
+hematology
 haematology
 aristocrat
 scathing
@@ -38406,6 +38678,7 @@ rwy
 ruckus
 traverses
 seedy
+centimeters
 centimetres
 assertiveness
 raincoat
@@ -38461,6 +38734,7 @@ maharaja
 idealist
 compensates
 constables
+morns
 mourns
 solidified
 ferric
@@ -38523,6 +38797,7 @@ intensifies
 birdies
 queers
 neckties
+leveled
 levelled
 incessantly
 sorption
@@ -38909,6 +39184,7 @@ milligram
 dispatchers
 craniofacial
 hilarity
+fulfills
 fulfils
 predominance
 rufiyaa
@@ -39218,6 +39494,7 @@ sternly
 chanted
 blurs
 jonson
+savor
 savour
 stabs
 blacklight
@@ -39532,6 +39809,7 @@ rosin
 musics
 cypriots
 impersonators
+labors
 labours
 flatly
 harsher
@@ -39552,6 +39830,7 @@ whetstone
 donnell
 wilts
 microcomputers
+watercolors
 watercolours
 wellspring
 gulag
@@ -40115,6 +40394,7 @@ gest
 decibels
 calyx
 lothians
+valor
 valour
 mightily
 refurbishing
@@ -40442,6 +40722,7 @@ harpoon
 reining
 rewrites
 publicised
+somber
 sombre
 succinate
 machinations
@@ -40923,6 +41204,7 @@ parakeet
 pressman
 prospered
 shits
+savory
 savoury
 climactic
 barbecued
@@ -41121,6 +41403,7 @@ locational
 knead
 premarital
 lamas
+willful
 wilful
 twisty
 thruster
@@ -41134,6 +41417,7 @@ equalize
 prepositions
 bitchy
 tarn
+endeavored
 endeavoured
 electroplating
 enl
@@ -41153,6 +41437,7 @@ herodotus
 noreen
 harshest
 quantifier
+favoring
 favouring
 platen
 pigtails
@@ -41239,6 +41524,7 @@ alimentation
 conjures
 shapely
 rooks
+tunneling
 tunnelling
 firecracker
 bodhisattva
@@ -41372,6 +41658,7 @@ tare
 caliph
 surrogates
 issac
+analyzers
 analysers
 dysentery
 funnels
@@ -41545,6 +41832,7 @@ ascites
 gleefully
 febrile
 mercies
+parallelled
 paralleled
 entwined
 fosse
@@ -41688,6 +41976,7 @@ commemorated
 lurid
 annunciation
 herm
+rumored
 rumoured
 undemocratic
 dispensary
@@ -41943,6 +42232,7 @@ clairvoyant
 footloose
 shriek
 posits
+fecal
 faecal
 barrette
 rehabs
@@ -42021,8 +42311,10 @@ perfectionist
 percussionist
 baffin
 sociocultural
+armory
 armoury
 lambskin
+marshaling
 marshalling
 backtrack
 duds
@@ -42132,12 +42424,15 @@ lapp
 bourg
 spinoff
 jacquelyn
+pretense
 pretence
 questioner
+fueling
 fuelling
 repute
 nakedness
 scabbard
+feces
 faeces
 covet
 generalisation
@@ -42251,6 +42546,7 @@ makkah
 serially
 dispersive
 earplugs
+apprized
 apprised
 bahamanian
 cored
@@ -42490,6 +42786,7 @@ grater
 maun
 hydrogeology
 peyote
+estrogen
 oestrogen
 gyration
 caesarean
@@ -42499,6 +42796,7 @@ anorexic
 hayworth
 bushfire
 pathfinders
+rigor
 rigour
 reshuffle
 trombones
@@ -42646,6 +42944,7 @@ voltmeter
 emigrate
 houseplants
 alleluia
+arbor
 arbour
 syntactically
 accomplices
@@ -42774,6 +43073,7 @@ pathan
 ruddock
 diogenes
 koto
+remodeling
 remodelling
 ursa
 dozier
@@ -43029,6 +43329,7 @@ aught
 adjuncts
 entomol
 shorebirds
+jeweler
 jeweller
 cryptology
 scribbles
@@ -43424,6 +43725,7 @@ cardioid
 hollows
 decile
 luckiest
+reprograming
 reprogramming
 slipstream
 officiate
@@ -43553,6 +43855,7 @@ levitation
 supine
 bloodthirsty
 derailleurs
+hemoglobin
 haemoglobin
 weightings
 squint
@@ -43818,6 +44121,7 @@ trogon
 dodged
 refusals
 politicized
+refueling
 refuelling
 mutational
 impermeable
@@ -43839,6 +44143,7 @@ looses
 confiscate
 tablelands
 bloods
+odors
 odours
 restorers
 feelgood
@@ -43857,6 +44162,7 @@ impairing
 dispossessed
 brocken
 uncommitted
+meager
 meagre
 locomotor
 almanack
@@ -43880,6 +44186,7 @@ nondiscriminatory
 lessees
 benzoate
 lambswool
+honoring
 honouring
 grenadier
 turco
@@ -44723,6 +45030,7 @@ starstruck
 fuming
 tangents
 chattel
+channeled
 channelled
 wrest
 forgives
@@ -45106,6 +45414,7 @@ prescient
 instilling
 bogie
 indwelling
+parlors
 parlours
 deforest
 jaunt
@@ -45159,6 +45468,7 @@ housemate
 macedonians
 easygoing
 soundproof
+laboring
 labouring
 geckos
 bothwell
@@ -45237,6 +45547,7 @@ playgroups
 hurray
 caliphate
 xxxv
+sepulcher
 sepulchre
 tensors
 freon
@@ -45265,14 +45576,17 @@ attractors
 diffusive
 disablement
 limbic
+edema
 oedema
 dishing
 armonk
 gorse
 louse
+willfully
 wilfully
 burro
 tricycles
+paralyzed
 paralysed
 organelle
 ramakrishna
@@ -45655,6 +45969,7 @@ kampuchea
 tadpoles
 baboons
 stampings
+enameled
 enamelled
 matterhorn
 transmittance
@@ -46517,6 +46832,7 @@ peron
 banksia
 kincardine
 sterilizers
+millimeters
 millimetres
 turpentine
 ells
@@ -46589,6 +46905,7 @@ highball
 presuppositions
 neurosurgeon
 tracheostomy
+etiology
 aetiology
 reiterating
 epitaxy
@@ -47109,6 +47426,7 @@ praiseworthy
 seigneur
 gorgonzola
 wolfhound
+anesthetics
 anaesthetics
 funerary
 balaton
@@ -47126,6 +47444,7 @@ rorschach
 detracts
 trapezoidal
 cilia
+vapors
 vapours
 aude
 gorp
@@ -47388,6 +47707,7 @@ fantasize
 occluded
 squatter
 waldemar
+colorless
 colourless
 shibboleth
 salespersons
@@ -47913,6 +48233,7 @@ toyed
 lamentation
 monteith
 doormats
+extoll
 extol
 apportion
 marmara
@@ -48111,6 +48432,7 @@ berms
 clergymen
 chlorite
 dosh
+endeavoring
 endeavouring
 patentee
 troublemaker
@@ -48159,6 +48481,7 @@ herren
 grappa
 trailblazing
 redrawn
+jeweled
 jewelled
 ilocano
 tensioned
@@ -48274,6 +48597,7 @@ vindicate
 dorks
 stich
 underscoring
+channeling
 channelling
 remixing
 repelling
@@ -48377,6 +48701,7 @@ reassessed
 hyperplane
 lyophilized
 quadrilateral
+paneled
 panelled
 garonne
 pretreated
@@ -48478,6 +48803,7 @@ hypersensitive
 photosensitive
 reuniting
 ridged
+worshiper
 worshipper
 fash
 diderot
@@ -48602,6 +48928,7 @@ composted
 blanched
 vegetal
 indirection
+unequaled
 unequalled
 chrism
 deanne
@@ -48637,6 +48964,7 @@ chronicler
 ribonucleic
 settlor
 aube
+diagraming
 diagramming
 airbase
 infiltrates
@@ -48707,6 +49035,7 @@ sulfite
 embargoes
 relapses
 flexibilities
+spiraling
 spiralling
 plodding
 speedboat
@@ -48919,6 +49248,7 @@ hallow
 wharves
 tuxes
 borodin
+canvased
 canvassed
 chastisement
 quaternion
@@ -49014,6 +49344,7 @@ controllability
 mitford
 incrimination
 forethought
+paleontology
 palaeontology
 viscera
 kenyans
@@ -49441,6 +49772,7 @@ postoperatively
 mycobacteria
 meteoric
 immersing
+equaled
 equalled
 rheological
 unrepresented
@@ -49588,6 +49920,7 @@ decs
 stirrer
 tuberous
 calligraphic
+paneling
 panelling
 slumps
 bandleader
@@ -49658,6 +49991,7 @@ overstocked
 hypodermic
 segmenting
 heathers
+epicenter
 epicentre
 mugging
 wirehaired
@@ -49724,6 +50058,7 @@ plurals
 tiber
 uncertified
 psychotherapeutic
+skillfully
 skilfully
 phosphoprotein
 abolitionists
@@ -49740,6 +50075,7 @@ compactly
 lasses
 halothane
 corsage
+labored
 laboured
 netter
 enumerates
@@ -49804,6 +50140,7 @@ uninjured
 badajoz
 rivage
 hogging
+gynecological
 gynaecological
 buckthorn
 haywire
@@ -50315,6 +50652,7 @@ averting
 tapeworm
 pyre
 shallot
+parallelling
 paralleling
 faubourg
 centromere
@@ -50926,8 +51264,10 @@ epee
 saboteur
 mugshot
 truism
+esophagus
 oesophagus
 macadam
+fervor
 fervour
 babylonians
 agglutination
@@ -51098,6 +51438,7 @@ nonexempt
 interchanged
 raper
 extraterritorial
+unraveling
 unravelling
 dibs
 caus
@@ -51144,6 +51485,7 @@ imidazole
 tiro
 redrawing
 vassal
+millimeter
 millimetre
 platted
 cantos
@@ -51302,6 +51644,7 @@ nurnberg
 dakotas
 hubcap
 schizoid
+tared
 tarred
 mordred
 madelyn
@@ -51588,6 +51931,7 @@ repurchases
 differencing
 olio
 thunderbolts
+grueling
 gruelling
 hustling
 wrasse
@@ -51821,6 +52165,7 @@ pone
 annas
 logjam
 hade
+hemophilia
 haemophilia
 nihilistic
 devalue
@@ -52101,6 +52446,7 @@ charterhouse
 disobeyed
 renegotiated
 characterising
+dishonor
 dishonour
 devanagari
 phages
@@ -53044,6 +53390,7 @@ rectus
 pruner
 josefina
 lifeforms
+clamor
 clamour
 stoa
 revitalise
@@ -53234,6 +53581,7 @@ cohan
 philological
 wagtail
 ruminate
+enamored
 enamoured
 unpalatable
 shrugging
@@ -53382,6 +53730,7 @@ eakins
 degenerates
 rutile
 hemispherical
+demeanor
 demeanour
 papyri
 broadsides
@@ -53534,6 +53883,7 @@ ladles
 stree
 ambushes
 showstopper
+carburetor
 carburettor
 actuating
 jailing
@@ -53547,6 +53897,7 @@ satanist
 plait
 guttural
 dyad
+anesthetists
 anaesthetists
 carting
 caramels
@@ -53555,6 +53906,7 @@ prided
 electrostatics
 inverses
 minefields
+flavoring
 flavouring
 rewiring
 brainteasers
@@ -53725,6 +54077,7 @@ bleating
 stratagem
 squatted
 dagon
+unlabeled
 unlabelled
 substituent
 underemployment
@@ -53806,6 +54159,7 @@ uncouth
 dauber
 captaincy
 relict
+pediatrician
 paediatrician
 whimpering
 geodesics
@@ -54024,6 +54378,7 @@ angiosperms
 opines
 recency
 moxa
+kidnaper
 kidnapper
 hyacinths
 cloudscape
@@ -54102,6 +54457,7 @@ tannic
 midsection
 antiphon
 transposing
+multicolored
 multicoloured
 rerouted
 retested
@@ -54375,6 +54731,7 @@ chromatid
 rectors
 compulsions
 hankies
+beveled
 bevelled
 netherworld
 variate
@@ -54718,6 +55075,7 @@ assiduously
 nibbled
 eggheads
 cognizable
+dialed
 dialled
 ashlar
 enamelware
@@ -54813,6 +55171,7 @@ syncopated
 heterotrophic
 nectarines
 criminalizing
+reprogramed
 reprogrammed
 chardin
 singed
@@ -55003,6 +55362,7 @@ wryly
 androgenic
 sweetening
 croaker
+trialed
 trialled
 staphylococci
 blackish
@@ -55063,6 +55423,7 @@ plopped
 oligosaccharide
 contrive
 releasable
+catalyzed
 catalysed
 huguenots
 concavity
@@ -55291,7 +55652,9 @@ brawling
 goddam
 gelatinous
 windsocks
+eons
 aeons
+centimeter
 centimetre
 ironmongery
 heterochromatin
@@ -55527,6 +55890,7 @@ consumerist
 cottbus
 vaal
 righteously
+marveled
 marvelled
 resizes
 nephron
@@ -55580,6 +55944,7 @@ incorrigible
 gurdwara
 anteater
 abating
+levelers
 levellers
 moonraker
 feigning
@@ -55711,6 +56076,7 @@ incisor
 clouseau
 truthiness
 certitude
+marshaled
 marshalled
 overexposed
 ammonites
@@ -55955,6 +56321,7 @@ gadgeteer
 burkes
 repackage
 highbrow
+apprize
 apprise
 syllabic
 bobtail
@@ -55999,6 +56366,7 @@ nyquil
 phots
 justina
 unshakable
+gynecologists
 gynaecologists
 titillating
 lati
@@ -56014,12 +56382,14 @@ hammy
 superscripts
 secessionist
 matsu
+anesthetist
 anaesthetist
 riverbanks
 bronc
 cinematheque
 gainfully
 doggedly
+gonorrhea
 gonorrhoea
 premiering
 rosebuds
@@ -56056,6 +56426,7 @@ interlocutors
 plastique
 invalids
 liberec
+harboring
 harbouring
 woomera
 rhyolite
@@ -56376,6 +56747,7 @@ allegories
 mollusc
 abyssal
 rezoned
+misbehavior
 misbehaviour
 demilitarized
 zebedee
@@ -57304,6 +57676,7 @@ waitstaff
 herculaneum
 carthaginians
 resh
+lackluster
 lacklustre
 samplings
 rescinding
@@ -57416,6 +57789,7 @@ redaction
 polytheism
 maupassant
 ethnological
+revelers
 revellers
 midges
 rebuff
@@ -57483,11 +57857,13 @@ collusive
 understudy
 mlle
 chaitanya
+toweling
 towelling
 eluding
 adventitious
 lelia
 alloyed
+anesthesiology
 anaesthesiology
 interglacial
 horehound
@@ -57663,6 +58039,7 @@ recusal
 overshadowing
 antofagasta
 naif
+succor
 succour
 footway
 gyp
@@ -57765,6 +58142,7 @@ coxswain
 besant
 spats
 airframes
+counseled
 counselled
 sentries
 sadi
@@ -58020,6 +58398,7 @@ dissuaded
 malian
 wmk
 gastroenterologist
+palled
 paled
 ascribes
 benedictus
@@ -58128,6 +58507,7 @@ biped
 musial
 skiwear
 castanets
+palling
 paling
 deckchair
 dazzles
@@ -58520,6 +58900,7 @@ privatise
 rehire
 hydrofluoric
 unrepresentative
+gynecologist
 gynaecologist
 arrestor
 counterfeiters
@@ -58786,6 +59167,7 @@ missourians
 sandlot
 quieting
 tetralogy
+candor
 candour
 pacified
 lazing
@@ -58889,6 +59271,7 @@ genii
 refractors
 overpasses
 earmuffs
+dishonored
 dishonoured
 jinja
 unquestioning
@@ -59034,6 +59417,7 @@ rems
 indiscreet
 shoelace
 belloc
+dueling
 duelling
 pedantry
 santayana
@@ -59173,6 +59557,7 @@ unmolested
 bydgoszcz
 insistently
 densest
+kited
 kitted
 adjoin
 tilings
@@ -59605,6 +59990,7 @@ carbuncle
 planking
 stepsister
 blockhouse
+tricolor
 tricolour
 ploys
 subassembly
@@ -59738,6 +60124,7 @@ trippers
 erne
 pictographs
 rouges
+humors
 humours
 naturalised
 redon
@@ -59894,6 +60281,7 @@ soudan
 eclair
 clearings
 familiarizing
+saviors
 saviours
 sidetrack
 pleasantries
@@ -60143,6 +60531,7 @@ euonymus
 stargazers
 norplant
 dignitary
+wizes
 wises
 spermine
 wenches
@@ -60339,6 +60728,7 @@ twits
 flogger
 weepy
 tailgates
+trialing
 trialling
 tournai
 tetrad
@@ -60575,6 +60965,7 @@ lippe
 karakoram
 fierceness
 stovepipe
+remodeled
 remodelled
 overcooked
 ejects
@@ -60660,6 +61051,7 @@ troubleshooters
 romanticized
 leones
 mnemosyne
+demurer
 demurrer
 ripens
 enlightens
@@ -61130,11 +61522,13 @@ copycats
 liminal
 premedical
 blundering
+disheveled
 dishevelled
 diaconate
 centring
 embolden
 offprint
+exorcize
 exorcise
 scurrilous
 uncannily
@@ -61152,6 +61546,7 @@ foreland
 duero
 cycads
 anele
+rigors
 rigours
 kadar
 nutrasweet
@@ -61231,9 +61626,11 @@ arleen
 exr
 tollhouse
 dehydrating
+septicemia
 septicaemia
 agenesis
 detracted
+unraveled
 unravelled
 harangue
 redwings
@@ -61245,6 +61642,7 @@ yeomanry
 carvery
 preservationists
 chemoprophylaxis
+hemorrhoids
 haemorrhoids
 lepanto
 stochastically
@@ -61310,6 +61708,7 @@ gumshoe
 engram
 flattop
 exhaling
+equaling
 equalling
 plasticizer
 obtainment
@@ -61597,6 +61996,7 @@ mams
 webern
 reseed
 loiter
+cesium
 caesium
 requisitioned
 begot
@@ -61659,6 +62059,7 @@ maternally
 forelimb
 bandolier
 potties
+flavorings
 flavourings
 humblest
 fatwas
@@ -62198,6 +62599,7 @@ supplanting
 blockaded
 noughts
 ignominy
+odorless
 odourless
 defecate
 tempests
@@ -62384,6 +62786,7 @@ drinkability
 inanna
 superintending
 benzocaine
+specters
 spectres
 pantograph
 kinematical
@@ -62607,6 +63010,7 @@ busking
 novelette
 planarity
 hench
+armories
 armouries
 coagulase
 vltava
@@ -62674,6 +63078,7 @@ novitiate
 hyperthyroid
 sidearm
 mbabane
+humored
 humoured
 fractionally
 froebel
@@ -62769,6 +63174,7 @@ weeny
 diviner
 exuding
 macready
+discolored
 discoloured
 adversities
 gooseberries
@@ -62857,6 +63263,7 @@ incipit
 demystifies
 encouragingly
 reconstituting
+harbored
 harboured
 salivate
 maleficent
@@ -63123,6 +63530,7 @@ loppers
 needled
 entangling
 margrave
+quarreling
 quarrelling
 systematized
 conurbation
@@ -63186,11 +63594,13 @@ coalescent
 jeered
 strabo
 appenzell
+leveler
 leveller
 assignation
 essentialism
 ganging
 smutty
+nonplused
 nonplussed
 tessellations
 zodiacs
@@ -63256,6 +63666,7 @@ disproving
 campesino
 puzzlers
 demountable
+pedaling
 pedalling
 petropavlovsk
 attune
@@ -63519,6 +63930,7 @@ laypeople
 grokking
 theodoric
 indoctrinate
+barreled
 barrelled
 toucans
 endrin
@@ -63612,6 +64024,7 @@ muts
 magnums
 isobars
 bushwhacked
+louvers
 louvres
 transsexualism
 commodus
@@ -63658,6 +64071,7 @@ cookouts
 marketeer
 erythropoiesis
 essentialist
+pediatricians
 paediatricians
 dispersible
 piggybacking
@@ -63712,6 +64126,7 @@ umbrian
 travancore
 scoffs
 wussy
+unsavory
 unsavoury
 pivotally
 zephyrs
@@ -63803,6 +64218,7 @@ asthenia
 navajos
 summarizer
 spareribs
+penciled
 pencilled
 benne
 spessartite
@@ -63824,6 +64240,7 @@ hepcat
 geosphere
 deoxyribonuclease
 stela
+spirea
 spiraea
 grammarians
 tanisha
@@ -63895,7 +64312,9 @@ notarization
 godunov
 myosins
 volleyballs
+favoritism
 favouritism
+pretenses
 pretences
 unmentionable
 unimpeachable
@@ -64309,6 +64728,7 @@ ungulate
 wittering
 shipshape
 cootie
+reveling
 revelling
 mazzini
 cocci
@@ -64482,6 +64902,7 @@ purloined
 yggdrasil
 marcs
 lounged
+catalyze
 catalyse
 barnaul
 fudging
@@ -64532,6 +64953,7 @@ kalevala
 sori
 disbelieved
 babbles
+prized
 prised
 monocoque
 fibroma
@@ -64729,6 +65151,7 @@ horniest
 spurted
 chatterley
 umbral
+quarreled
 quarrelled
 beggarly
 sutured
@@ -65146,6 +65569,7 @@ misconceived
 candlemas
 seicento
 undecidability
+neighborly
 neighbourly
 perianth
 alembic
@@ -65485,6 +65909,7 @@ pouncing
 lumpen
 depute
 plasticine
+savors
 savours
 metathesis
 mansard
@@ -65538,6 +65963,7 @@ shying
 monseigneur
 scientism
 ravenously
+goiter
 goitre
 gropius
 plutocracy
@@ -65582,6 +66008,7 @@ bisect
 hyacinthus
 agranulocytosis
 brushstroke
+clamoring
 clamouring
 trouper
 attainder
@@ -65613,6 +66040,7 @@ thrawn
 lampreys
 slivered
 plastids
+swiveling
 swivelling
 blepharitis
 gelation
@@ -65756,6 +66184,7 @@ visualizers
 kanaka
 carneys
 reemployed
+anesthetized
 anaesthetized
 animosities
 waxwings
@@ -65999,6 +66428,7 @@ smoothy
 melodramas
 lungfish
 tutus
+merchandizes
 merchandises
 antabuse
 turnbuckles
@@ -66511,6 +66941,7 @@ conceits
 sylph
 beansprout
 strummed
+shriveled
 shrivelled
 anthropomorphism
 jesting
@@ -66610,6 +67041,7 @@ bankrupts
 theorizes
 blanching
 lifespans
+anemic
 anaemic
 postally
 rabidly
@@ -66653,6 +67085,7 @@ suggestively
 rhodonite
 butterbur
 quadruped
+honorably
 honourably
 unexploited
 chivalric
@@ -66738,6 +67171,7 @@ enol
 concatenates
 garrulous
 pinchbeck
+extolls
 extols
 woodcutter
 roundhead
@@ -66813,6 +67247,7 @@ casebooks
 congenitally
 untangled
 barnstorming
+amebae
 amoebae
 tuatara
 spermicides
@@ -66837,6 +67272,7 @@ insectivorous
 moated
 blitzes
 owlet
+amebic
 amoebic
 laziest
 godforsaken
@@ -66862,6 +67298,7 @@ brickbats
 pasto
 marginalizing
 maginot
+distill
 distil
 tabulator
 alioth
@@ -67015,6 +67452,7 @@ rossiya
 dramatisation
 dermoid
 centralise
+tranquillizers
 tranquillisers
 carom
 thuggish
@@ -67277,6 +67715,7 @@ memorised
 saliency
 diffident
 sportier
+hostelling
 hosteling
 affianced
 shags
@@ -67637,6 +68076,7 @@ arborvitae
 slabbed
 crumpet
 seemly
+taring
 tarring
 racketeers
 axum
@@ -67700,6 +68140,7 @@ chasity
 roeg
 allotting
 paderewski
+carburetors
 carburettors
 maidenhair
 corydalis
@@ -67735,6 +68176,7 @@ icepick
 laterite
 endearingly
 sturdiness
+savored
 savoured
 calamine
 funnest
@@ -67747,6 +68189,7 @@ sheepfold
 cedis
 cautery
 spiciness
+marveling
 marvelling
 plentifully
 patin
@@ -67928,6 +68371,7 @@ metternich
 araucaria
 fratricide
 agonizingly
+dishonorable
 dishonourable
 unprovable
 cryptographers
@@ -68048,6 +68492,7 @@ nalchik
 homogenizer
 everyway
 metapsychology
+initialed
 initialled
 goyim
 militantly
@@ -68142,6 +68587,7 @@ ampule
 dozy
 bootlegged
 dragger
+savoring
 savouring
 miscast
 palembang
@@ -68189,6 +68635,7 @@ phonies
 changeless
 sagely
 hurtled
+unfavorably
 unfavourably
 edythe
 wordsmiths
@@ -68543,6 +68990,7 @@ terming
 matzoh
 lavers
 germiston
+rivaled
 rivalled
 railhead
 prithee
@@ -68657,6 +69105,7 @@ perplexities
 ablutions
 pretentiousness
 guzzle
+diagramed
 diagrammed
 recessionary
 viols
@@ -69096,6 +69545,7 @@ daugavpils
 fireguard
 antiprotons
 breviary
+pedestrianized
 pedestrianised
 lineaments
 endgames
@@ -69146,6 +69596,7 @@ terpsichore
 congers
 seamstresses
 sonograms
+exorcized
 exorcised
 vascularity
 pyrites
@@ -69644,6 +70095,7 @@ rolaids
 fertilising
 izhevsk
 receipting
+reveled
 revelled
 blights
 mayhap
@@ -70363,6 +70815,7 @@ purchasable
 pressie
 overstayed
 jodo
+misdemeanor
 misdemeanour
 commonplaces
 tyrannizing
@@ -70462,6 +70915,7 @@ depolarized
 theophany
 harl
 melodeon
+catalyzes
 catalyses
 psychometry
 kippers
@@ -70524,6 +70978,7 @@ winterization
 clockmaker
 filmstrips
 sepoy
+stenciling
 stencilling
 priciest
 lectureships
@@ -70541,6 +70996,7 @@ sightless
 blunderbuss
 skagerak
 ivies
+chiseled
 chiselled
 skitter
 arboricultural
@@ -70556,6 +71012,7 @@ wilda
 reelect
 reconquest
 richthofen
+enameling
 enamelling
 dumbness
 hottentot
@@ -70762,6 +71219,7 @@ plainness
 wolfish
 oxtail
 restorable
+prizing
 prising
 breakfasted
 abets
@@ -70831,6 +71289,7 @@ electrocute
 perforator
 citrin
 clamshells
+arbors
 arbours
 nonpathogenic
 purling
@@ -70863,6 +71322,7 @@ suellen
 deadened
 lorinda
 carboys
+brimfull
 brimful
 wadded
 sussed
@@ -71115,6 +71575,7 @@ flatted
 subducted
 hospitalet
 snowballed
+amebas
 amoebas
 witchgrass
 baldly
@@ -71194,6 +71655,7 @@ wavebands
 palmed
 chugged
 flamethrowers
+shoveling
 shovelling
 chaconne
 hasted
@@ -71604,6 +72066,7 @@ dislocate
 predetermine
 abruptness
 defrocked
+misdemeanors
 misdemeanours
 unhealthful
 poult
@@ -71679,6 +72142,7 @@ trypanosome
 leaderless
 shiniest
 nosepiece
+disfavored
 disfavoured
 brutalities
 nebuliser
@@ -71703,6 +72167,7 @@ chronicity
 sashay
 mounding
 crouton
+paralyzing
 paralysing
 adjudicates
 rookeries
@@ -72098,6 +72563,7 @@ spinous
 sunup
 pantheistic
 epaulettes
+fuzed
 fuzzed
 catapulting
 tubercular
@@ -72171,6 +72637,7 @@ portages
 neman
 duroc
 roulade
+rivaling
 rivalling
 flatbeds
 copulating
@@ -72533,6 +73000,7 @@ encipherment
 kermanshah
 catabolite
 basidiomycetes
+exorcizing
 exorcising
 duple
 theodolites
@@ -72608,6 +73076,7 @@ elephantiasis
 magnetisation
 capuchins
 exfoliative
+aggrandized
 aggrandised
 consecrating
 tatted
@@ -72821,6 +73290,7 @@ maxes
 supervisions
 rochet
 overindulgence
+esthete
 aesthete
 spermatocytes
 emptier
@@ -73009,6 +73479,7 @@ inebriation
 disgraces
 brants
 aestheticism
+deprograming
 deprogramming
 mistranslation
 expansively
@@ -73080,6 +73551,7 @@ gondar
 ghirlandaio
 twines
 sixths
+rancor
 rancour
 contrasty
 thrum
@@ -73174,6 +73646,7 @@ whelmed
 shipwrights
 refinisher
 monck
+coifed
 coiffed
 danaus
 religieux
@@ -73353,6 +73826,7 @@ curlews
 suzann
 languorous
 assiut
+spiraled
 spiralled
 tweezing
 plutons
@@ -73371,6 +73845,7 @@ schlep
 cockamamie
 staved
 silversides
+paralyze
 paralyse
 supernaturals
 sigmas
@@ -73490,6 +73965,7 @@ underskirt
 relenting
 skittering
 wittiest
+shoed
 shooed
 squinty
 linocut
@@ -73515,7 +73991,9 @@ bedevil
 aureate
 vespertine
 aquamarines
+appall
 appal
+distills
 distils
 menadione
 balbriggan
@@ -73852,6 +74330,7 @@ prognosticators
 headmen
 stockmen
 windrows
+coloreds
 coloureds
 jewfish
 jataka
@@ -74327,6 +74806,7 @@ rechecking
 flatcar
 consulship
 dotcoms
+armorer
 armourer
 menfolk
 attis
@@ -74373,6 +74853,7 @@ chowing
 kakapo
 flannelette
 desegregated
+milliliters
 millilitres
 calderas
 waxworks
@@ -74784,6 +75265,7 @@ greisen
 relationally
 allocution
 agoras
+sepulchers
 sepulchres
 quizmaster
 extirpate
@@ -74887,6 +75369,7 @@ leonine
 quacking
 issei
 plenums
+hemorrhages
 haemorrhages
 sudeten
 haberdasher
@@ -74979,6 +75462,7 @@ refiling
 homiletic
 preclusive
 sleepwalkers
+funneled
 funnelled
 definiens
 tintypes
@@ -75144,6 +75628,7 @@ patinas
 brutalize
 kerfuffles
 brutalizing
+bellying
 belying
 knish
 anoles
@@ -75534,6 +76019,7 @@ polygynous
 logia
 handsomer
 cannibalization
+savories
 savouries
 stolons
 adverbials
@@ -75642,6 +76128,7 @@ algonkian
 lapsus
 erythroblastosis
 deontology
+colorfully
 colourfully
 cnidarians
 versification
@@ -75800,6 +76287,7 @@ completists
 seadog
 pseudepigrapha
 shimming
+armors
 armours
 devisee
 sniffled
@@ -75833,6 +76321,7 @@ apollonian
 restrictiveness
 deicer
 significances
+victualing
 victualling
 ideograms
 casualness
@@ -76282,6 +76771,7 @@ bicyclic
 dorsoventral
 reship
 haemolysis
+tunneled
 tunnelled
 detraction
 lymphoblast
@@ -76996,6 +77486,7 @@ rewarming
 titanite
 rootlets
 everglade
+paleontologists
 palaeontologists
 fainthearted
 obsequies
@@ -77075,6 +77566,7 @@ kitwe
 uprate
 pongee
 antiparticles
+catalyzing
 catalysing
 warpaint
 tunability
@@ -77161,6 +77653,7 @@ quirt
 moppet
 manoeuvrable
 jaunted
+yodeling
 yodelling
 affectively
 brandishes
@@ -77331,6 +77824,7 @@ alertly
 mudlark
 hypothecated
 ablate
+disfavor
 disfavour
 genially
 bisectors
@@ -77600,6 +78094,7 @@ lionized
 forwardness
 drawling
 vamping
+merchandized
 merchandised
 intuited
 goatfish
@@ -77702,6 +78197,7 @@ stogie
 reroutes
 skywriting
 tibiae
+milliliter
 millilitre
 partings
 enunciating
@@ -77776,6 +78272,7 @@ herminia
 showery
 babas
 mainstreams
+humorless
 humourless
 honecker
 derelicts
@@ -77798,12 +78295,14 @@ thousandfold
 telophase
 feints
 protectionists
+sniveling
 snivelling
 commensurable
 casemaker
 deodorize
 browband
 precipitately
+paralyzes
 paralyses
 buzzkill
 unceremonious
@@ -77859,6 +78358,7 @@ vortical
 foregut
 libidinal
 invt
+enrolls
 enrols
 cyclopropane
 loges
@@ -77943,6 +78443,7 @@ bailable
 birdlike
 tlaloc
 meataxe
+imperiled
 imperilled
 droving
 governorships
@@ -78250,6 +78751,7 @@ unfaithfully
 nonoperative
 radicalisation
 hookworms
+neighborliness
 neighbourliness
 potshot
 classist
@@ -78399,6 +78901,7 @@ lacunar
 unemancipated
 lowness
 bucovina
+fuzing
 fuzzing
 idiotically
 sherries
@@ -78491,6 +78994,7 @@ dissuasive
 pilchards
 photopia
 cloudier
+barreling
 barrelling
 hydras
 geminate
@@ -78595,6 +79099,7 @@ scribers
 basophil
 unarguably
 bugleweed
+pummeled
 pummelled
 greasepaint
 grunion
@@ -78800,10 +79305,12 @@ pianola
 loanda
 forbore
 signets
+bedeviled
 bedevilled
 trobriand
 regraded
 yseult
+graveled
 gravelled
 surplusage
 patisseries
@@ -78862,6 +79369,7 @@ skywriter
 fidgets
 ransoms
 repass
+prologs
 prologues
 imprudently
 mutualistic
@@ -78930,6 +79438,7 @@ knobbed
 sententious
 spates
 switchman
+reconnoiter
 reconnoitre
 eatables
 ascendants
@@ -78975,6 +79484,7 @@ restartable
 soundlessly
 mannerist
 lambrusco
+stenciled
 stencilled
 phylloquinone
 complaisance
@@ -80082,6 +80592,7 @@ capstans
 pastiches
 perfectibility
 tomboys
+swiveled
 swivelled
 sensillum
 panaceas
@@ -80122,6 +80633,7 @@ evasively
 extemporaneously
 ecuadorians
 pamphleteer
+discolor
 discolour
 slippages
 serialism
@@ -80403,6 +80915,7 @@ pharisaic
 megohms
 titillated
 preachings
+shoveled
 shovelled
 minims
 connoting
@@ -80512,6 +81025,7 @@ pones
 bucker
 plateful
 brookite
+hemorrhaging
 haemorrhaging
 raffish
 portended
@@ -81060,7 +81574,9 @@ aristocracies
 hexameter
 untruthfulness
 rowdiness
+hemophiliacs
 haemophiliacs
+deputizing
 deputising
 transmutes
 joyriding
@@ -81075,6 +81591,7 @@ seriatim
 spinels
 volcanically
 glabella
+amphitheaters
 amphitheatres
 stovepipes
 parricide
@@ -81196,6 +81713,7 @@ sympathiser
 unctions
 kelter
 chandragupta
+relabeling
 relabelling
 puckish
 succinctness
@@ -81278,6 +81796,7 @@ faqir
 outspend
 masquer
 categorisations
+parceled
 parcelled
 disillusioning
 cubbyhole
@@ -81457,6 +81976,7 @@ pedicured
 anile
 uncommercial
 alderwoman
+pedaled
 pedalled
 artillerymen
 pessimistically
@@ -81469,6 +81989,7 @@ shushing
 parametrised
 frigga
 expatriated
+deputize
 deputise
 refection
 semiprofessional
@@ -81867,6 +82388,7 @@ cogwheel
 debarking
 absconder
 protuberant
+clamored
 clamoured
 perfunctorily
 latinate
@@ -81945,6 +82467,7 @@ ammoniac
 smacker
 bigamous
 manxman
+pummeling
 pummelling
 draggy
 catechetics
@@ -82014,6 +82537,7 @@ unmusical
 icarian
 deadpanned
 polytheist
+willfulness
 wilfulness
 eyespot
 xanthippe
@@ -82149,6 +82673,7 @@ misspells
 waistcloth
 scholastically
 magnetostriction
+empaneled
 empanelled
 eclectically
 outdistanced
@@ -82174,6 +82699,7 @@ vicissitude
 blunter
 brazenness
 incitements
+funneling
 funnelling
 gainsaid
 djebel
@@ -82215,6 +82741,7 @@ improvidently
 backhander
 disassociating
 gluey
+calibers
 calibres
 zingaro
 baliol
@@ -82263,6 +82790,7 @@ schrieffer
 mongooses
 flashiest
 goodhearted
+apprizing
 apprising
 commonalty
 lunchrooms
@@ -82336,6 +82864,7 @@ legalist
 elastoplast
 archpriest
 architraves
+refueled
 refuelled
 pretreat
 vitta
@@ -82396,6 +82925,7 @@ tremulously
 incomers
 horsed
 hemlines
+armoring
 armouring
 savviest
 dramaturgical
@@ -82629,6 +83159,7 @@ surcharging
 imposable
 belike
 areopagite
+saltpeter
 saltpetre
 forborne
 quoins
@@ -82676,8 +83207,10 @@ denumerable
 lifebuoy
 scudding
 delousing
+esthetes
 aesthetes
 houseboys
+anesthesiologist
 anaesthesiologist
 lightener
 biddable
@@ -82817,6 +83350,7 @@ engager
 busboys
 flouring
 antedated
+enthrall
 enthral
 distributary
 jocose
