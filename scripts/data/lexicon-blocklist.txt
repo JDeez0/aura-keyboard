@@ -1,0 +1,62 @@
+# Words removed from lexicon-en.txt.
+#
+# WHY REMOVAL RATHER THAN A SPECIAL CASE
+# --------------------------------------
+# Being in the lexicon does two things, and for these words both are harmful:
+#
+#   1. It PROTECTS the word from correction. The absolute rule says a real word
+#      is never corrected to another, so "kike" typed for "like" — k and l are
+#      adjacent keys — is left standing in the message. The keyboard silently
+#      leaves a slur in someone's text.
+#   2. It makes the word a correction TARGET. A garbled "look" or "good" can be
+#      resolved to "gook", which is the keyboard putting a slur into a message
+#      nobody typed.
+#
+# Removing the entry fixes both at once: the word becomes out-of-vocabulary, so
+# it corrects to its common neighbour and can never be corrected to.
+#
+# Several of these are one edit from a very common word, which is what makes
+# them typo traps rather than merely present:
+#
+#     kike  <- like        gook   <- look, good, took, book
+#     chink <- think       coon   <- soon
+#     wop   <- top         retard <- regard
+#     fag   <- far, fig
+#
+# This list is deliberately conservative and covers unambiguous slurs. It is not
+# a profanity filter — ordinary swearing stays, because people mean it and
+# correcting it away would be the keyboard editing someone's voice. The entries
+# below are words whose presence can only produce harm the user did not intend.
+#
+# Adding a line here and re-running scripts/extend_lexicon_american.py removes it.
+
+kike
+kikes
+spic
+spics
+wop
+wops
+chink
+chinks
+dago
+dagos
+coon
+coons
+gook
+gooks
+kaffir
+kaffirs
+jap
+japs
+negro
+negroes
+negros
+faggot
+faggots
+fag
+fags
+tranny
+trannies
+retard
+retards
+retarded

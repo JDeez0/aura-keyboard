@@ -62,6 +62,7 @@ KBD = os.path.join(REPO, "app-host", "keyboards", "ios")
 LEXICON = os.path.join(KBD, "lexicon-en.txt")
 UNIGRAM = os.path.join(KBD, "unigram-en.txt")
 SCOWL = "/usr/share/dict/american-english"
+BLOCKLIST = os.path.join(REPO, "scripts", "data", "lexicon-blocklist.txt")
 
 # American -> British rewrites, applied to a candidate American word to look for
 # a British source form already in the lexicon. Deliberately generous: a rule
@@ -213,6 +214,24 @@ def main():
         sys.exit(f"missing {SCOWL} — install the Debian package `wamerican`")
 
     header, words = read_lexicon(LEXICON)
+
+    # REMOVALS FIRST, so nothing below can re-add one and so the counts printed
+    # describe the finished list. See scripts/data/lexicon-blocklist.txt for why
+    # these do damage in both directions — protected from correction AND
+    # reachable as a correction target.
+    blocked = set()
+    if os.path.exists(BLOCKLIST):
+        with open(BLOCKLIST, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    blocked.add(line.lower())
+    removed = [w for w in words if w in blocked]
+    if removed:
+        words = [w for w in words if w not in blocked]
+        print(f"removed {len(removed)} blocked words: {', '.join(removed[:8])}"
+              + (" ..." if len(removed) > 8 else ""))
+
     known = set(words)
 
     # RESERVED: the apostrophe-stripped form of every contraction in the
@@ -239,7 +258,7 @@ def main():
             continue
         if len(word) == 2 and word not in TWO_LETTER_KEEP:
             continue
-        if word not in scowl or word in reserved:
+        if word not in scowl or word in reserved or word in blocked:
             continue
         frequency_gap.append((word, rank))
 
@@ -248,6 +267,8 @@ def main():
     spelling_gap = []
     for american in sorted(scowl):
         if american in known or american in added_b or american in reserved:
+            continue
+        if american in blocked:
             continue
         if not american.isalpha() or len(american) < 3:
             continue

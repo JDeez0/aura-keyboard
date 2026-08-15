@@ -228,4 +228,50 @@ final class LexiconCoverageTests: XCTestCase {
                          "\(unit) is a trap: rare in messages, one edit from something common")
         }
     }
+
+    // MARK: Slurs are neither protected nor reachable
+
+    /// "kike" typed for "like" — k and l are adjacent — was left standing,
+    /// because the word was in the lexicon and the absolute rule protects a real
+    /// word from correction. The keyboard was silently leaving a slur in
+    /// someone's message (founder report, 2026-08-15).
+    func testSlursCorrectAwayRatherThanStanding() throws {
+        let (lexicon, _) = try realData()
+        // "kike" -> "like" is the founder's exact case and is pinned exactly.
+        XCTAssertNil(lexicon.rank(of: "kike"))
+        XCTAssertEqual(try result("kike"), "like")
+
+        // For the rest the requirement is weaker and more honest: they must not
+        // survive, and what replaces them must be ordinary. Asserting a specific
+        // target would pin a ranking that is allowed to move — "gook" lands on
+        // "took" rather than "look", and both are fine answers.
+        for slur in ["gook", "chink", "coon", "wop"] {
+            XCTAssertNil(lexicon.rank(of: slur),
+                         "\(slur) is in the lexicon, so the absolute rule protects it")
+            let corrected = try result(slur)
+            XCTAssertNotEqual(corrected, slur, "\(slur) was left standing in the message")
+            XCTAssertNotNil(lexicon.rank(of: corrected.lowercased()),
+                            "\(slur) became \(corrected), which is not a word")
+        }
+    }
+
+    /// The other direction, which is worse: a garbled word must never RESOLVE to
+    /// a slur. Out-of-vocabulary means unreachable as a target.
+    func testNoTypoCanBeCorrectedIntoASlur() throws {
+        let (lexicon, _) = try realData()
+        for slur in ["kike", "gook", "chink", "coon", "wop", "fag", "spic", "retard"] {
+            XCTAssertNil(lexicon.rank(of: slur), "\(slur) is reachable as a correction target")
+        }
+        // A garbled neighbour of several of them lands somewhere ordinary.
+        for typo in ["lok", "goood", "thinl"] {
+            let out = try result(typo).lowercased()
+            XCTAssertFalse(["gook", "chink", "kike"].contains(out), "\(typo) resolved to \(out)")
+        }
+    }
+
+    /// Not a profanity filter. Ordinary swearing is what people mean, and
+    /// correcting it away would be the keyboard editing someone's voice.
+    func testOrdinarySwearingIsUntouched() throws {
+        try assertUntouched(["damn", "hell", "crap"])
+    }
 }
