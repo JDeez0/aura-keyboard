@@ -146,6 +146,60 @@ public struct Evidence: Equatable, Sendable {
     public func value(_ signal: SignalKind, _ scale: Scale) -> Double? {
         scale == .absolute ? absolute[signal] : personal[signal]
     }
+
+    /// Everything the keyboard knows about the message being typed, assembled in
+    /// one place.
+    ///
+    /// THIS LIVES HERE, AND NOT IN THE KEYBOARD CONTROLLER, FOR ONE REASON. The
+    /// controller is UIKit, so it is excluded from the Linux build and no test
+    /// can reach it (`Package.swift`). Evidence assembly is the contract the
+    /// whole rule language rests on — a signal missing here is a rule condition
+    /// that silently evaluates to `.unknown` forever — and a contract nothing
+    /// can test is a contract nothing is holding. That is not hypothetical:
+    /// `hostility` was omitted from the controller's version, which made every
+    /// `.all` rule mentioning harshness permanently unable to fire, and no test
+    /// in the repo could see it.
+    ///
+    /// Every parameter is optional because unknown is a real answer here, and a
+    /// deliberately different one from zero: a fresh install has no length
+    /// baseline, and a message nobody has typed into yet has no compose
+    /// duration. `nil` in means the signal is absent from the evidence, which
+    /// the rule language reads as `.unknown` and stays quiet about.
+    ///
+    /// There is deliberately no typing-rate parameter. See `ComposeMetrics`.
+    public static func forSample(
+        hostility: Double?,
+        hostilityDeviation: Double? = nil,
+        messageLength: Int?,
+        lengthDeviation: Double?,
+        now: Date,
+        calendar: Calendar = .current,
+        correctionRate: Double?,
+        composeDuration: TimeInterval?
+    ) -> Evidence {
+        var absolute: [SignalKind: Double] = [:]
+        var personal: [SignalKind: Double] = [:]
+
+        if let hostility { absolute[.hostility] = hostility }
+        if let hostilityDeviation { personal[.hostility] = hostilityDeviation }
+        if let messageLength { absolute[.messageLength] = Double(messageLength) }
+        if let lengthDeviation { personal[.messageLength] = lengthDeviation }
+
+        let parts = calendar.dateComponents([.hour, .minute, .weekday], from: now)
+        if let hour = parts.hour {
+            // Fractional, so "until 2am" includes 02:30 rather than snapping to
+            // the hour and cutting half of it off.
+            absolute[.hourOfDay] = Double(hour) + Double(parts.minute ?? 0) / 60.0
+        }
+        if let weekday = parts.weekday { absolute[.dayOfWeek] = Double(weekday) }
+
+        if let correctionRate { absolute[.correctionRate] = correctionRate }
+        if let composeDuration { absolute[.composeDuration] = composeDuration }
+
+        return absolute.isEmpty && personal.isEmpty
+            ? Evidence()
+            : Evidence(absolute: absolute, personal: personal)
+    }
 }
 
 // MARK: - Condition

@@ -160,4 +160,58 @@ final class FlagRuleTests: XCTestCase {
         let decoded = try JSONDecoder().decode(FlagRule.self, from: nested)
         XCTAssertFalse(decoded.fires(evidence(personalLength: 99, hostility: 1.0)))
     }
+
+    // MARK: Evidence assembly — the contract the whole language rests on
+
+    /// EVERY SIGNAL A RULE CAN ASK ABOUT MUST BE SUPPLIABLE.
+    ///
+    /// A signal the keyboard never puts into the evidence is not a degraded
+    /// condition, it is a permanently `.unknown` one — and `.all` turns one
+    /// unknown into a rule that can never fire. `hostility` was missing for
+    /// exactly this reason and nothing caught it, because assembly lived in the
+    /// UIKit controller that the Linux build excludes.
+    ///
+    /// Exhaustive on purpose: a new `SignalKind` fails this until it is wired.
+    func testEverySignalCanBeSupplied() {
+        let full = Evidence.forSample(
+            hostility: 0.9,
+            hostilityDeviation: 3.0,
+            messageLength: 400,
+            lengthDeviation: 2.5,
+            now: Date(),
+            correctionRate: 12,
+            composeDuration: 90
+        )
+        for signal in SignalKind.allCases {
+            XCTAssertNotNil(full.value(signal, .absolute),
+                            "\(signal) has no absolute value — any rule using it can never fire")
+        }
+        // The two that a person can be compared against themselves on. The rest
+        // have no personal scale (`Interview.needsLevelQuestion`), so their
+        // absence here is correct rather than an omission.
+        XCTAssertNotNil(full.value(.hostility, .personal))
+        XCTAssertNotNil(full.value(.messageLength, .personal))
+    }
+
+    /// The specific regression: a rule about harshness must fire on a harsh
+    /// message, and must stay quiet — not fire — when nothing scored it.
+    func testAHostilityRuleFiresOnlyWhenSomethingActuallyScoredTheMessage() {
+        let harsh = FlagRule.all([
+            .when(Condition(.hostility, .absolute, .atLeast, 0.8)),
+            .when(Condition(.messageLength, .absolute, .atLeast, 60)),
+        ])
+
+        let scored = Evidence.forSample(
+            hostility: 0.95, messageLength: 200, lengthDeviation: nil,
+            now: Date(), correctionRate: nil, composeDuration: nil)
+        XCTAssertTrue(harsh.fires(scored), "a harsh, long message is exactly what this rule is for")
+
+        let unscored = Evidence.forSample(
+            hostility: nil, messageLength: 200, lengthDeviation: nil,
+            now: Date(), correctionRate: nil, composeDuration: nil)
+        XCTAssertEqual(harsh.evaluate(unscored), .unknown,
+                       "unknown, not no — and `fires` is false either way, which is why "
+                       + "omitting hostility disabled the rule silently instead of loudly")
+        XCTAssertFalse(harsh.fires(unscored))
+    }
 }

@@ -3060,6 +3060,13 @@ final class AuraKeyboardController: UIInputViewController {
         // n-grams and is not trustworthy, which is the dominant mid-typing false
         // positive. Treated exactly like the too-short guard above: no signal
         // emitted, streak reset, silence.
+        let scored = classifier.scoredSample(text: sample.text)
+        guard scored.hasEnoughEvidence else {
+            nudge.consecutiveHighSamples = 0
+            return
+        }
+        let score = scored.score
+
         // The user's OWN rule, when they have answered the interview.
         //
         // This is the personalised half of the decision and it is a GATE, not a
@@ -3069,22 +3076,29 @@ final class AuraKeyboardController: UIInputViewController {
         // not interrupted by a short furious one, however the model scores it —
         // which is the entire correction the founder made to this system.
         //
+        // SCORING COMES FIRST, and that ordering is the fix for the flagging
+        // that never fired. Hostility IS the classifier's score, so a rule
+        // asking about harshness cannot be evaluated before the message has
+        // been scored. This ran the other way round and passed no hostility at
+        // all, so every such condition evaluated to `.unknown` — and `.all`
+        // turns one unknown into a rule that can never fire. The interview
+        // suggests harshness to anyone who describes their problem with words
+        // like "angry", and recommends "all", so this was most finished
+        // interviews.
+        //
+        // It costs nothing to score first: the generic path below needs the
+        // score on every sample anyway, so nothing is computed here that was
+        // not already being computed a few lines later.
+        //
         // Absent rule means absent gate, so a user who has not answered the
         // interview keeps exactly the previous behaviour.
         if let rule = loadedConfig.config.flagRule {
-            let evidence = currentEvidence(sampleLength: sample.count)
+            let evidence = currentEvidence(sampleLength: sample.count, hostility: score)
             guard rule.fires(evidence) else {
                 nudge.consecutiveHighSamples = 0
                 return
             }
         }
-
-        let scored = classifier.scoredSample(text: sample.text)
-        guard scored.hasEnoughEvidence else {
-            nudge.consecutiveHighSamples = 0
-            return
-        }
-        let score = scored.score
 
         // The user's own words. Matched here because it can only be matched here — the
         // host never sees typed text (§A-1). The result is one Bool; which cue matched
@@ -3142,32 +3156,23 @@ final class AuraKeyboardController: UIInputViewController {
     /// and is computed below, after this gate has already decided the message is
     /// worth the cost — scoring text is the expensive step, and a rule about
     /// time of day must not pay for it.
-    private func currentEvidence(sampleLength: Int) -> Evidence {
-        var absolute: [SignalKind: Double] = [:]
-        var personal: [SignalKind: Double] = [:]
+    /// Assembly proper lives in `Evidence.forSample`, in AuraSignalKit, where a
+    /// test can reach it — this file is UIKit and the Linux build excludes it,
+    /// which is exactly how a missing `hostility` went unnoticed. All this does
+    /// is read the controller's own state and hand it over.
+    ///
+    /// No typing speed: characters per second is keystroke timing, which is
+    /// biometric (R30, and the note in `ComposeMetrics`).
+    private func currentEvidence(sampleLength: Int, hostility: Double?) -> Evidence {
         let now = Date()
-
-        absolute[.messageLength] = Double(sampleLength)
-        if let z = lengthBaseline.unusualness(of: sampleLength) {
-            personal[.messageLength] = z
-        }
-
-        let parts = Calendar.current.dateComponents([.hour, .minute, .weekday], from: now)
-        if let hour = parts.hour {
-            // Fractional, so "until 2am" includes 02:30 rather than snapping to
-            // the hour and cutting half of it off.
-            absolute[.hourOfDay] = Double(hour) + Double(parts.minute ?? 0) / 60.0
-        }
-        if let weekday = parts.weekday { absolute[.dayOfWeek] = Double(weekday) }
-
-        // No typing speed. Characters per second is keystroke timing, which is
-        // biometric — planning/04-risk-register.md R30, and the note in
-        // ComposeMetrics.swift where the measurement used to be.
-        if let rate = composeMetrics.correctionRate() { absolute[.correctionRate] = rate }
-        if let duration = composeMetrics.composeDuration(now: now) {
-            absolute[.composeDuration] = duration
-        }
-        return Evidence(absolute: absolute, personal: personal)
+        return Evidence.forSample(
+            hostility: hostility,
+            messageLength: sampleLength,
+            lengthDeviation: lengthBaseline.unusualness(of: sampleLength),
+            now: now,
+            correctionRate: composeMetrics.correctionRate(),
+            composeDuration: composeMetrics.composeDuration(now: now)
+        )
     }
 
     /// The one thing that leaves this process — **and the point at which the precise
