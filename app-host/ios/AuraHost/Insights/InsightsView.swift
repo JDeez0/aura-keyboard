@@ -16,55 +16,53 @@ struct InsightsView: View {
     private var insights: Insights { model.insights }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if !insights.hasAnything {
-                    ContentUnavailableView(
-                        "Nothing to count yet",
-                        systemImage: "chart.bar",
-                        description: Text("Once a rule steps in, the tallies show up here.")
-                    )
+        List {
+            if !insights.hasAnything {
+                ContentUnavailableView(
+                    "Nothing to count yet",
+                    systemImage: "chart.bar",
+                    description: Text("Once a rule steps in, the tallies show up here.")
+                )
+            }
+
+            if insights.hasAnything {
+                Section("This week") {
+                    LabeledContent("Times a rule stepped in", value: "\(insights.thisWeek)")
+                    LabeledContent("Last week", value: "\(insights.lastWeek)")
                 }
 
-                if insights.hasAnything {
-                    Section("This week") {
-                        LabeledContent("Times a rule stepped in", value: "\(insights.thisWeek)")
-                        LabeledContent("Last week", value: "\(insights.lastWeek)")
-                    }
+                Section("All time") {
+                    LabeledContent("Total", value: "\(insights.totalReflections)")
+                    LabeledContent("Apps were held", value: "\(insights.lockoutsApplied)")
+                    LabeledContent("Nudge only", value: "\(insights.nudgeOnly)")
+                    LabeledContent("You ended early", value: "\(insights.endedEarly)")
+                    LabeledContent("You marked wrong", value: "\(insights.markedMisfire)")
+                }
 
-                    Section("All time") {
-                        LabeledContent("Total", value: "\(insights.totalReflections)")
-                        LabeledContent("Apps were held", value: "\(insights.lockoutsApplied)")
-                        LabeledContent("Nudge only", value: "\(insights.nudgeOnly)")
-                        LabeledContent("You ended early", value: "\(insights.endedEarly)")
-                        LabeledContent("You marked wrong", value: "\(insights.markedMisfire)")
-                    }
-
-                    if let note = insights.misfireNote {
-                        Section {
-                            Text(note)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    Section("By rule") {
-                        ForEach(insights.perRule) { row in
-                            LabeledContent(row.name.value, value: "\(row.count)")
-                        }
-                    }
-
+                if let note = insights.misfireNote {
                     Section {
-                        HourHistogram(counts: insights.byHour)
-                    } header: {
-                        Text("By hour")
-                    } footer: {
-                        Text("A tally of when rules stepped in. Aura doesn't draw conclusions from it — that's yours to do.")
+                        Text(note)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
+                }
+
+                Section("By rule") {
+                    ForEach(insights.perRule) { row in
+                        LabeledContent(row.name.value, value: "\(row.count)")
+                    }
+                }
+
+                Section {
+                    HourHistogram(counts: insights.byHour)
+                } header: {
+                    Text("By hour")
+                } footer: {
+                    Text("A tally of when rules stepped in. Aura doesn't draw conclusions from it — that's yours to do.")
                 }
             }
-            .navigationTitle("Counts")
         }
+        .navigationTitle("Counts")
     }
 }
 

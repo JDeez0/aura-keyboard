@@ -12,65 +12,63 @@ struct RuleListView: View {
     @State private var isCreating = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                if model.document.rules.isEmpty {
-                    ContentUnavailableView {
-                        Label("No rules yet", systemImage: "slider.horizontal.3")
-                    } description: {
-                        Text("A rule says: when this happens, hold these apps for this long, and say this to me.")
-                    } actions: {
-                        Button("Create your first rule") { isCreating = true }
-                            .buttonStyle(.borderedProminent)
-                    }
+        List {
+            if model.document.rules.isEmpty {
+                ContentUnavailableView {
+                    Label("No rules yet", systemImage: "slider.horizontal.3")
+                } description: {
+                    Text("A rule says: when this happens, hold these apps for this long, and say this to me.")
+                } actions: {
+                    Button("Create your first rule") { isCreating = true }
+                        .buttonStyle(.borderedProminent)
                 }
+            }
 
-                ForEach(model.document.rules) { rule in
-                    Button {
-                        editing = rule
+            ForEach(model.document.rules) { rule in
+                Button {
+                    editing = rule
+                } label: {
+                    RuleSummaryCard(rule: rule)
+                }
+                .buttonStyle(.plain)
+                .swipeActions {
+                    Button(role: .destructive) {
+                        model.deleteRule(id: rule.id)
                     } label: {
-                        RuleSummaryCard(rule: rule)
+                        Label("Delete", systemImage: "trash")
                     }
-                    .buttonStyle(.plain)
-                    .swipeActions {
-                        Button(role: .destructive) {
-                            model.deleteRule(id: rule.id)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                        Button {
-                            model.setRuleEnabled(id: rule.id, enabled: !rule.isEnabled)
-                        } label: {
-                            Label(rule.isEnabled ? "Turn off" : "Turn on",
-                                  systemImage: rule.isEnabled ? "pause" : "play")
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Rules")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
                     Button {
-                        isCreating = true
+                        model.setRuleEnabled(id: rule.id, enabled: !rule.isEnabled)
                     } label: {
-                        Label("New rule", systemImage: "plus")
+                        Label(rule.isEnabled ? "Turn off" : "Turn on",
+                              systemImage: rule.isEnabled ? "pause" : "play")
                     }
                 }
             }
-            .sheet(item: $editing) { rule in
-                NavigationStack {
-                    RuleEditorView(rule: rule) { saved in
-                        model.upsert(saved)
-                        editing = nil
-                    }
+        }
+        .navigationTitle("Rules")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    isCreating = true
+                } label: {
+                    Label("New rule", systemImage: "plus")
                 }
             }
-            .sheet(isPresented: $isCreating) {
-                NavigationStack {
-                    RuleEditorView(rule: model.newRuleDraft()) { saved in
-                        model.upsert(saved)
-                        isCreating = false
-                    }
+        }
+        .sheet(item: $editing) { rule in
+            NavigationStack {
+                RuleEditorView(rule: rule) { saved in
+                    model.upsert(saved)
+                    editing = nil
+                }
+            }
+        }
+        .sheet(isPresented: $isCreating) {
+            NavigationStack {
+                RuleEditorView(rule: model.newRuleDraft()) { saved in
+                    model.upsert(saved)
+                    isCreating = false
                 }
             }
         }

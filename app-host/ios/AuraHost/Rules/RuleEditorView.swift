@@ -38,6 +38,7 @@ struct RuleEditorView: View {
     var body: some View {
         Form {
             nameSection
+            watchSection
             triggerSection
             appsSection
             durationSection
@@ -60,6 +61,38 @@ struct RuleEditorView: View {
     }
 
     // MARK: Sections
+
+    /// What Aura watches for, from the interview.
+    ///
+    /// This lived in Settings, which split one idea across two screens: a rule
+    /// has always claimed to be "when this happens, do this", and the interview
+    /// defines the WHEN. Editing it two taps from the rule it belongs to, in a
+    /// different tab, is the kind of split that makes people believe there are
+    /// two features when there is one.
+    @ViewBuilder
+    private var watchSection: some View {
+        Section {
+            if draft.watchConfig != nil {
+                NavigationLink {
+                    WatchListView(
+                        config: Binding(
+                            get: { draft.watchConfig ?? RuleConfig() },
+                            set: { draft.watchConfig = $0 }),
+                        baseline: nil,
+                        anchors: CalibrationAnchors())
+                } label: {
+                    Label("What Aura watches for", systemImage: "eye")
+                }
+            } else {
+                Label("Set up in Settings", systemImage: "eye.slash")
+                    .foregroundStyle(.secondary)
+            }
+        } footer: {
+            Text(draft.watchConfig != nil
+                 ? "The answers you gave, as toggles and sliders."
+                 : "This rule came from the editor rather than the setup questions, so there is nothing here to tune.")
+        }
+    }
 
     private var nameSection: some View {
         Section("Name") {

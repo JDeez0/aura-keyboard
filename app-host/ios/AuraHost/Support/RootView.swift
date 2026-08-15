@@ -44,25 +44,27 @@ struct MainTabView: View {
     @EnvironmentObject private var model: AppModel
     @State private var selection: Tab = .home
 
-    enum Tab: Hashable { case home, rules, reflections, insights, settings }
+    enum Tab: Hashable { case home, settings }
 
+    /// TWO TABS, not five.
+    ///
+    /// A tab bar is for places you move BETWEEN inside one session. This app has
+    /// none of those: the keyboard is the daily surface, and the app is opened
+    /// occasionally, to set something up or to see what happened. Rules,
+    /// Reflections and Counts were never parallel destinations — Home already
+    /// summarised all three, which made them a second route to a place the user
+    /// had just been shown, and made the tab bar advertise five rooms in a
+    /// building with one door.
+    ///
+    /// So Home is the hub and those three are drilled into from it, in the order
+    /// someone actually wants them: is it working, what does it do, what has it
+    /// done. Settings keeps a tab because it is genuinely a different mode —
+    /// not "look at Aura" but "change Aura".
     var body: some View {
         TabView(selection: $selection) {
             HomeView()
                 .tabItem { Label("Home", systemImage: "circle.hexagongrid") }
                 .tag(Tab.home)
-
-            RuleListView()
-                .tabItem { Label("Rules", systemImage: "slider.horizontal.3") }
-                .tag(Tab.rules)
-
-            ReflectionListView()
-                .tabItem { Label("Reflections", systemImage: "text.bubble") }
-                .tag(Tab.reflections)
-
-            InsightsView()
-                .tabItem { Label("Counts", systemImage: "chart.bar") }
-                .tag(Tab.insights)
 
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
@@ -110,6 +112,7 @@ struct HomeView: View {
                     }
                 }
 
+                // Is it working? Pure status, nothing to open.
                 Section("Status") {
                     StatusRow(
                         title: "Keyboard",
@@ -121,23 +124,51 @@ struct HomeView: View {
                         value: shieldStatusText,
                         isGood: model.shieldAvailability.isAvailable
                     )
-                    StatusRow(
-                        title: "Rules",
-                        value: "\(model.document.enabledRules.count) on, \(model.document.rules.count) total",
-                        isGood: !model.document.enabledRules.isEmpty
-                    )
                     if model.isPaused {
                         Button("Resume Aura") { model.resumeAura() }
                     }
                 }
 
-                if let latest = model.document.reflections.last {
-                    Section("Latest") {
+                // What does it do? The rules count was a dead-end row showing a
+                // number with no way to reach the thing it counted.
+                Section {
+                    NavigationLink {
+                        RuleListView()
+                    } label: {
+                        StatusRow(
+                            title: "Rules",
+                            value: "\(model.document.enabledRules.count) on, \(model.document.rules.count) total",
+                            isGood: !model.document.enabledRules.isEmpty
+                        )
+                    }
+                } header: {
+                    Text("What Aura watches for")
+                } footer: {
+                    Text(model.document.rules.isEmpty
+                         ? "Nothing yet. Settings has the setup questions whenever you want them."
+                         : "")
+                }
+
+                // What has it done?
+                Section("What happened") {
+                    if let latest = model.document.reflections.last {
                         NavigationLink {
                             ReflectionDetailView(entryID: latest.id)
                         } label: {
                             ReflectionRow(entry: latest)
                         }
+                    }
+                    NavigationLink {
+                        ReflectionListView()
+                    } label: {
+                        StatusRow(title: "Notes",
+                                  value: "\(model.document.reflections.count)",
+                                  isGood: true)
+                    }
+                    NavigationLink {
+                        InsightsView()
+                    } label: {
+                        StatusRow(title: "Counts", value: "", isGood: true)
                     }
                 }
 

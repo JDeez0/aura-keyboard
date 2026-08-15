@@ -13,28 +13,26 @@ struct ReflectionListView: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        NavigationStack {
-            List {
-                if model.document.reflections.isEmpty {
-                    ContentUnavailableView(
-                        "Nothing yet",
-                        systemImage: "text.bubble",
-                        description: Text("When a rule steps in, the conversation shows up here.")
-                    )
-                }
+        List {
+            if model.document.reflections.isEmpty {
+                ContentUnavailableView(
+                    "Nothing yet",
+                    systemImage: "text.bubble",
+                    description: Text("When a rule steps in, the conversation shows up here.")
+                )
+            }
 
-                ForEach(model.document.reflections.reversed()) { entry in
-                    NavigationLink {
-                        ReflectionDetailView(entryID: entry.id)
-                    } label: {
-                        ReflectionRow(entry: entry)
-                    }
+            ForEach(model.document.reflections.reversed()) { entry in
+                NavigationLink {
+                    ReflectionDetailView(entryID: entry.id)
+                } label: {
+                    ReflectionRow(entry: entry)
                 }
             }
-            .navigationTitle("Reflections")
-            .navigationDestination(item: $model.latestEntryID) { id in
-                ReflectionDetailView(entryID: id)
-            }
+        }
+        .navigationTitle("Reflections")
+        .navigationDestination(item: $model.latestEntryID) { id in
+            ReflectionDetailView(entryID: id)
         }
     }
 }
