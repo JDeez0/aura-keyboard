@@ -197,6 +197,14 @@ struct SettingsView: View {
             Text("Aura is a wellness tool. It doesn't diagnose anything, and it isn't a substitute for talking to someone.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            // Subtle on purpose. The obligation is that the notices are
+            // reachable and legible, not that they are advertised — so this is
+            // the last row of the last section, in the same quiet type as the
+            // disclaimer above it. Nobody needs to find this; the people who
+            // come looking will look exactly here.
+            NavigationLink("Acknowledgements") { AcknowledgementsView() }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 
