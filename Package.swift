@@ -110,6 +110,7 @@ let package = Package(
                 "FlagRule.swift",
                 "Interview.swift",
                 "PersonalCalibration.swift",
+                "RuleConfig.swift",
                 "PersonalBaseline.swift",
                 "ProperNouns.swift",
                 "RetroCorrector.swift",

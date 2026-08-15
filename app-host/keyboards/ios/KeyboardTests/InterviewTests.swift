@@ -135,70 +135,78 @@ final class InterviewTests: XCTestCase {
 
 final class PersonalCalibrationTests: XCTestCase {
 
-    /// The founder's exact complaint: my scale said 0.93 was extreme, he said it
-    /// was ordinary. Given his own examples, the threshold lands above his
-    /// ordinary messages rather than above my idea of them.
-    func testTheThresholdLandsAboveWhatTheUserCallsOrdinary() {
-        let r = PersonalCalibration.threshold(regretted: [0.97, 0.99, 0.98],
-                                              acceptable: [0.88, 0.93, 0.91])!
-        XCTAssertGreaterThan(r.threshold, 0.93, "0.93 is ordinary for this person")
-        XCTAssertLessThan(r.threshold, 0.97, "and every regretted message must still be caught")
+    /// Someone's ordinary writing: mostly short, occasionally a paragraph.
+    private let ordinary: [Double] = (0..<400).map { i in
+        Double(i % 97) / 97.0 * 0.55        // 0.00 … 0.55, nothing extreme
+    }
+
+    /// The founder's complaint, restated as a test: my scale called 0.93
+    /// extreme, he called it ordinary. Given HIS called-out messages and HIS
+    /// distribution, the threshold lands where he'd put it.
+    func testTheThresholdClearsOrdinaryWritingAndCatchesEverythingCalledOut() {
+        let r = PersonalCalibration.threshold(regretted: [0.94, 0.97, 0.99],
+                                              ordinary: ordinary,
+                                              budget: .monthly)!
+        XCTAssertEqual(r.caught, 3, "every message they named must be caught")
+        XCTAssertEqual(r.falseAlarms, 0, "and nothing ordinary may be")
         XCTAssertTrue(r.separates)
-        XCTAssertEqual(r.caught, 3)
-        XCTAssertEqual(r.falseAlarms, 0)
+        XCTAssertLessThan(r.threshold, 0.94)
+        XCTAssertGreaterThan(r.threshold, 0.55, "above everything they write normally")
     }
 
-    /// Deliberately not the midpoint. An interrupted ordinary message is what
-    /// gets the feature switched off; a missed catch is a disappointment.
-    func testItSitsNearerTheAcceptableSetThanTheMiddle() {
-        let r = PersonalCalibration.threshold(regretted: [0.90], acceptable: [0.10, 0.20])
-        XCTAssertNil(r, "one example is not enough to calibrate from")
-
-        let ok = PersonalCalibration.threshold(regretted: [0.90, 0.95],
-                                                acceptable: [0.10, 0.20])!
-        XCTAssertLessThan(ok.threshold, 0.55, "well below the midpoint of 0.55")
-        XCTAssertGreaterThan(ok.threshold, 0.20)
+    /// Nobody is asked to paste an ordinary message any more — default accept.
+    /// Called-out examples alone are enough to place a starting threshold.
+    func testCalledOutMessagesAloneAreEnough() {
+        let r = PersonalCalibration.threshold(regretted: [0.80, 0.90])!
+        XCTAssertEqual(r.caught, 2)
+        XCTAssertLessThan(r.threshold, 0.80)
+        XCTAssertFalse(r.conflicts)
     }
 
-    /// Overlapping sets mean this signal cannot express what the person is
-    /// describing. Saying so is more useful than shipping a rule that can't work.
-    func testItReportsWhenNoThresholdSeparatesTheSets() {
-        let r = PersonalCalibration.threshold(regretted: [0.60, 0.80],
-                                              acceptable: [0.70, 0.90])!
+    /// The honest failure. If their ordinary writing already reaches the level
+    /// they called out, no threshold is both rare and complete — and saying so
+    /// is more useful than quietly picking one.
+    func testItReportsWhenNoThresholdIsBothRareAndComplete() {
+        let overlapping: [Double] = (0..<400).map { _ in 0.9 }
+        let r = PersonalCalibration.threshold(regretted: [0.85, 0.88],
+                                              ordinary: overlapping,
+                                              budget: .monthly)!
+        XCTAssertTrue(r.conflicts)
         XCTAssertFalse(r.separates)
-        XCTAssertLessThan(r.margin, 0)
     }
 
-    func testWithNoContrastExamplesItCatchesEverythingTheyGave() {
-        let r = PersonalCalibration.threshold(regretted: [0.70, 0.85, 0.92], acceptable: [])!
-        XCTAssertEqual(r.caught, 3)
-        XCTAssertLessThan(r.threshold, 0.70)
+    /// A stricter budget cannot make the threshold looser.
+    func testARarerBudgetNeverLowersTheBar() {
+        let weekly = PersonalCalibration.threshold(regretted: [0.95], ordinary: ordinary,
+                                                   budget: .weekly)!
+        let rarely = PersonalCalibration.threshold(regretted: [0.95], ordinary: ordinary,
+                                                   budget: .rarely)!
+        XCTAssertGreaterThanOrEqual(rarely.threshold, weekly.threshold)
     }
 
-    /// Pasted lengths become modified z-scores, so a threshold learnt from a few
-    /// messages is in the same units the live detector uses.
+    /// Pasted lengths become modified z-scores against the person's own
+    /// baseline, and the baseline itself supplies the ordinary side.
     func testPastedLengthsCalibrateAgainstTheirOwnBaseline() {
         var baseline = PersonalBaseline()
         for n in [12, 18, 25, 31, 9, 44, 22, 16, 38, 27, 14, 52, 20, 33, 11,
                   29, 41, 17, 24, 36, 13, 48, 21, 30, 15, 26, 39, 19, 23, 35,
                   28, 42, 16, 31, 20] { baseline.record(length: n) }
         let r = PersonalCalibration.personalThreshold(regretted: [1400, 900, 1100],
-                                                       acceptable: [30, 45, 60],
                                                        baseline: baseline)!
         XCTAssertTrue(r.separates)
         XCTAssertTrue(baseline.isUnusuallyLong(900, threshold: r.threshold))
         XCTAssertFalse(baseline.isUnusuallyLong(45, threshold: r.threshold))
+        XCTAssertFalse(baseline.isUnusuallyLong(52, threshold: r.threshold),
+                       "their longest ordinary message must stay quiet")
     }
 
-    /// "At most once a month" with no labels at all — only their distribution.
-    func testAFrequencyBudgetSolvesAThresholdWithoutLabels() {
+    func testAFrequencyBudgetSolvesAThresholdWithoutAnyExamples() {
         let lengths = (1...1000).map { Double($0 % 120 + 10) }
         let monthly = PersonalCalibration.thresholdForRate(
             Interview.Budget.monthly.targetRate, in: lengths)!
         let weekly = PersonalCalibration.thresholdForRate(
             Interview.Budget.weekly.targetRate, in: lengths)!
         XCTAssertGreaterThan(monthly, weekly, "rarer means a higher bar")
-        let over = lengths.filter { $0 >= monthly }.count
-        XCTAssertLessThanOrEqual(Double(over) / 1000.0, 0.02)
+        XCTAssertLessThanOrEqual(Double(lengths.filter { $0 >= monthly }.count) / 1000.0, 0.02)
     }
 }

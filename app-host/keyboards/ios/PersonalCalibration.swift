@@ -47,11 +47,25 @@ public enum PersonalCalibration {
         /// How many of the regretted examples this threshold would catch.
         public var caught: Int
         /// How many acceptable examples it would wrongly interrupt. Should be 0.
+        /// How many of their ORDINARY messages it would interrupt. The number
+        /// the whole design is trying to keep at zero.
         public var falseAlarms: Int
-        public var separates: Bool { falseAlarms == 0 && caught > 0 }
+        /// True when no threshold is both rare enough and complete enough —
+        /// their ordinary writing already reaches the level they called out.
+        public var conflicts: Bool
+        public var separates: Bool { !conflicts && caught > 0 }
+
+        public init(threshold: Double, margin: Double, caught: Int,
+                    falseAlarms: Int, conflicts: Bool = false) {
+            self.threshold = threshold
+            self.margin = margin
+            self.caught = caught
+            self.falseAlarms = falseAlarms
+            self.conflicts = conflicts
+        }
     }
 
-    /// Smallest number of examples worth calibrating from.
+    /// Kept for callers that still contrast two explicit sets.
     ///
     /// Two of each is enough to place a threshold and not enough to be confident
     /// in it, which is why a calibration result is a starting point that the
@@ -63,48 +77,78 @@ public enum PersonalCalibration {
     /// errors cost the most.
     public static let clearance = 0.25
 
-    /// Place a threshold from scored examples.
+    /// Place a threshold from the messages a user called out, against the
+    /// assumption that everything else they write is fine.
+    ///
+    /// DEFAULT ACCEPT (founder, 2026-08-15): "assume that literally everything
+    /// is acceptable except things that have been called out in the
+    /// onboarding/settings." So nobody is asked to paste an ordinary message —
+    /// a strange request that made people justify their own normal writing.
+    /// Their whole distribution is the acceptable set, which is both a larger
+    /// and a more honest sample than three sentences they picked deliberately.
+    ///
+    /// Two forces set the threshold and they can disagree:
+    ///
+    ///   * the CALLED-OUT messages pull it down — every one must be caught, so
+    ///     it can be no higher than the mildest of them;
+    ///   * the ORDINARY distribution and the frequency budget push it up — it
+    ///     must be rare against how this person actually writes.
+    ///
+    /// When they conflict — catching everything they named would mean firing far
+    /// more often than they agreed to — this reports it rather than silently
+    /// picking a side. That conflict is real information: it means the messages
+    /// they regret are not distinguishable, on this signal, from the ones they
+    /// send happily, and the honest response is to offer a different signal.
     ///
     /// - Parameters:
-    ///   - regretted: scores of messages the user wishes they hadn't sent.
-    ///   - acceptable: scores of messages they would not want interrupted.
-    public static func threshold(regretted: [Double], acceptable: [Double]) -> Result? {
-        guard regretted.count >= minimumExamples else { return nil }
-
+    ///   - regretted: scores of messages the user called out.
+    ///   - ordinary: scores from their own ordinary writing. May be empty on day
+    ///     one, in which case only the called-out messages constrain it.
+    ///   - budget: the most often they agreed to be interrupted.
+    public static func threshold(regretted: [Double],
+                                 ordinary: [Double] = [],
+                                 budget: Interview.Budget = .monthly) -> Result? {
+        guard !regretted.isEmpty else { return nil }
         let lowestRegret = regretted.min()!
-        // With nothing to contrast against, sit just under the mildest thing
-        // they called unacceptable — every example they gave should be caught.
-        guard let highestAcceptable = acceptable.max(), acceptable.count >= minimumExamples else {
-            let t = lowestRegret * 0.98
-            return Result(threshold: t, margin: .infinity,
-                          caught: regretted.filter { $0 >= t }.count, falseAlarms: 0)
+
+        // Just under the mildest called-out message: everything they named is
+        // caught. `clearance` of the gap is added back below when there is a
+        // distribution to measure the gap against.
+        var threshold = lowestRegret * (1 - clearance * 0.1)
+        var margin = Double.infinity
+        var conflicts = false
+
+        if let rateFloor = thresholdForRate(budget.targetRate, in: ordinary) {
+            margin = lowestRegret - rateFloor
+            if rateFloor >= lowestRegret {
+                // Their ordinary writing already reaches the level they called
+                // out. No threshold is both rare and complete.
+                conflicts = true
+                threshold = rateFloor.nextUp
+            } else {
+                // Sit above the budget floor but still below everything named.
+                threshold = min(threshold, rateFloor + margin * clearance)
+            }
         }
 
-        let margin = lowestRegret - highestAcceptable
-        // Overlapping sets: no threshold separates them. Report the best
-        // available and let the caller see `separates == false`.
-        guard margin > 0 else {
-            let t = highestAcceptable.nextUp
-            return Result(threshold: t, margin: margin,
-                          caught: regretted.filter { $0 >= t }.count,
-                          falseAlarms: acceptable.filter { $0 >= t }.count)
-        }
-        let t = highestAcceptable + margin * clearance
-        return Result(threshold: t, margin: margin,
-                      caught: regretted.filter { $0 >= t }.count,
-                      falseAlarms: acceptable.filter { $0 >= t }.count)
+        return Result(threshold: threshold,
+                      margin: margin,
+                      caught: regretted.filter { $0 >= threshold }.count,
+                      falseAlarms: ordinary.filter { $0 >= threshold }.count,
+                      conflicts: conflicts)
     }
 
     /// The same, for a signal judged against the person's own baseline: the
     /// examples are converted to modified z-scores first, so a threshold learnt
     /// from six pasted messages is expressed in the same units the live detector
     /// uses.
-    public static func personalThreshold(regretted: [Int], acceptable: [Int],
-                                         baseline: PersonalBaseline) -> Result? {
+    public static func personalThreshold(regretted: [Int],
+                                         baseline: PersonalBaseline,
+                                         budget: Interview.Budget = .monthly) -> Result? {
         guard baseline.isReady else { return nil }
-        let r = regretted.compactMap { baseline.unusualness(of: $0) }
-        let a = acceptable.compactMap { baseline.unusualness(of: $0) }
-        return threshold(regretted: r, acceptable: a)
+        let called = regretted.compactMap { baseline.unusualness(of: $0) }
+        let ordinary = baseline.observations.compactMap { baseline.unusualness(of: $0) }
+        return threshold(regretted: called, ordinary: ordinary, budget: budget)
     }
 
     /// Solve a threshold from a frequency budget instead of examples: the value
