@@ -265,15 +265,66 @@ public enum TapAwareCorrector {
             return (.autocorrect(split), [.init(word: split, cost: 0)])
         }
 
-        // ABSOLUTE RULE (founder, 2026-08-12, after "Fable"→"table"): a real
-        // word is NEVER auto-corrected to another word. Not by frequency, not
-        // by context, not by a neighbouring key. Alternatives may sit in the
-        // bar as tappable suggestions — space never overrules a valid word.
-        // (This supersedes the earlier fat-finger exception that let
-        // "mire"→"more" auto-commit; "mire" now stays and "more" is offered.)
+        // THE VALID-WORD RULE, AND WHY IT SURVIVED BEING CHALLENGED.
+        //
+        // 2026-08-15, founder: this should not be treated as absolute, because
+        // "kike" typed for "like" was left standing purely on the grounds that
+        // the word technically exists. That was right, and the objection was
+        // taken seriously enough to try removing this entirely.
+        //
+        // It does not work, and the measurement is worth keeping so nobody
+        // spends the afternoon on it again. Without this rule, on the shipped
+        // lexicon, with the frequency-scaled `literalGuard` left to decide:
+        //
+        //     ok      after "the"  ->  on      margin  4.17     BREAKS
+        //     usa     after "the"  ->  use     margin  5.01     BREAKS
+        //     fable   after "a"    ->  table   margin 13.54     BREAKS
+        //     ans                  ->  and     margin 13.80     wanted
+        //     mire                 ->  more    margin 14.50     wanted
+        //     hae                  ->  had     margin 15.17     wanted
+        //
+        // "fable" sits at 13.54, INSIDE the band of the corrections the change
+        // was for. No margin threshold separates them — 14 would save "fable"
+        // by a quarter of a point and lose "ans", which is not a design, it is a
+        // coincidence. And the founder's requirement is explicit: "i still want
+        // most uncommon words to still be good like i want to be able to type
+        // fable".
+        //
+        // The reported bug was fixed at its actual cause instead: `kike` was
+        // removed from the lexicon, along with 22 other slurs, because a word
+        // in the lexicon is both protected from correction AND reachable as a
+        // correction target, and for those words both directions do harm. See
+        // scripts/data/lexicon-blocklist.txt. That fix is narrow, complete, and
+        // costs no valid word anywhere.
         if literalIsKnownWord, case let .autocorrect(word) = decision {
             return (.suggest(word), ranked)
         }
+
+        // A CAPITAL MID-SENTENCE IS A NAME, even when the word is unknown.
+        //
+        // The rule above only ever protected words in the lexicon, so "Deen",
+        // "Priya" or "Ngozi" — the names of the people someone actually texts —
+        // were corrected as freely as any typo. That is the real lesson of
+        // "Fable" → "table", which the blanket rule addressed only by accident:
+        // what made "Fable" wrong to touch was the capital, not the dictionary.
+        // ConfusionSetCorrector and ContextSlipCorrector have both had this
+        // guard for months; this path never did.
+        if literal.first?.isUppercase == true, previousWord != nil {
+            if case let .autocorrect(word) = decision { return (.suggest(word), ranked) }
+        }
+
+        // CARRY THE CASE ACROSS. Lexicon entries are lower case, so correcting a
+        // capitalised word returned a lower-case one: "Teh cat" became "the cat"
+        // and the sentence lost its capital. The apostrophe-restoration path a
+        // hundred lines above has always used `matchCase` for exactly this; the
+        // main path never did.
+        if case let .autocorrect(word) = decision {
+            let cased = LexiconSuggestionEngine.matchCase(of: literal, to: word)
+            if cased != word {
+                return (.autocorrect(cased), ranked)
+            }
+        }
+
         return (decision, ranked)
     }
 

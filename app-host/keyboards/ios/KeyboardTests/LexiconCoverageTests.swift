@@ -76,7 +76,8 @@ final class LexiconCoverageTests: XCTestCase {
 
     func testEverydayInformalWordsSurvive() throws {
         try assertUntouched(["ok", "tv", "uk", "usa", "oh", "ha", "um", "mom",
-                             "math", "mr", "ms", "dr", "vs"])
+                             "math", "mr", "ms", "dr", "vs", "def", "lol", "omg",
+                             "idk", "yeah", "nah", "hey"])
     }
 
     func testAmericanOrEndingsSurvive() throws {
@@ -273,5 +274,26 @@ final class LexiconCoverageTests: XCTestCase {
     /// correcting it away would be the keyboard editing someone's voice.
     func testOrdinarySwearingIsUntouched() throws {
         try assertUntouched(["damn", "hell", "crap"])
+    }
+
+    // MARK: A capital mid-sentence is a name
+
+    /// The valid-word rule only ever protected words in the LEXICON, so the
+    /// names of the people someone actually texts were corrected as freely as a
+    /// typo. That is the real lesson of "Fable" -> "table", which the blanket
+    /// rule only caught by accident: what made it wrong to touch was the
+    /// capital, not the dictionary.
+    func testCapitalisedNamesMidSentenceAreLeftAlone() throws {
+        for name in ["Deen", "Priya", "Ngozi", "Sarai", "Bex", "Kaya"] {
+            XCTAssertEqual(try result(name, after: "with"), name,
+                           "\(name) was corrected — a capital mid-sentence is a name")
+        }
+    }
+
+    /// But a capital at the START of a sentence carries no such signal: it is
+    /// just how sentences begin, so an ordinary typo there must still correct.
+    func testACapitalAtTheStartOfASentenceStillCorrects() throws {
+        XCTAssertEqual(try result("Teh"), "The")
+        XCTAssertEqual(try result("Recieve"), "Receive")
     }
 }
