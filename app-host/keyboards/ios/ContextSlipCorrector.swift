@@ -86,7 +86,24 @@ public enum ContextSlipCorrector {
         guard let evidence = model as? ContextEvidenceProviding else { return nil }
 
         let lowered = literal.lowercased()
-        guard lowered.count >= 2, lowered.allSatisfy({ $0.isLetter }) else { return nil }
+        // THREE LETTERS, not two. One substitution in a two-letter word changes
+        // HALF of it, which is not "a finger landed a millimetre off" — it is a
+        // different word. The measurement that set this: "id" after "i" became
+        // "is" (founder report, 2026-08-15). Every guard passed honestly — d and
+        // s are neighbours, "i id" is absent from the bigram table, "i is" is
+        // not, "is" is far commoner — and the result was still a real word
+        // silently replaced by another real word, which is the one thing this
+        // product does not do. The two-letter vocabulary is almost entirely
+        // function words a single substitution walks between ("on"/"in",
+        // "as"/"at", "of"/"or", "he"/"be"), so there is no safe version of this
+        // at that length.
+        //
+        // Same reasoning as the lone-letter rule in TapAwareCorrector, one step
+        // less extreme: at length 1 edit distance carries no information at all;
+        // at length 2 it carries half a word's worth, which is still too little
+        // to overrule what someone actually typed. "van" -> "can", the case this
+        // corrector exists for, is three.
+        guard lowered.count >= 3, lowered.allSatisfy({ $0.isLetter }) else { return nil }
 
         // A capital mid-sentence is a name. Same guard as everywhere else.
         if literal.first?.isUppercase == true { return nil }

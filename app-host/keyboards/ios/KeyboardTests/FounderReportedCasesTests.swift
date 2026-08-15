@@ -198,4 +198,30 @@ final class FounderReportedCasesTests: XCTestCase {
         XCTAssertEqual(adjacent, 1.0, accuracy: 0.01)
         XCTAssertGreaterThan(across, 5.0)
     }
+
+    /// "id" after "i" autocorrected to "is" — a real word silently replaced by
+    /// another real word, which is the one thing this product does not do
+    /// (founder report, 2026-08-15).
+    ///
+    /// Every ContextSlipCorrector guard passed honestly: d and s are adjacent,
+    /// "i id" is absent from the bigram table, "i is" is not, and "is" is far
+    /// commoner. The guard that was missing was length — one substitution in a
+    /// two-letter word changes half of it. See ContextSlipCorrector.
+    func testTwoLetterRealWordsAreNeverSlipped() throws {
+        XCTAssertEqual(try result("id", after: "i"), "id")
+        XCTAssertEqual(try result("id", after: "the"), "id")
+        XCTAssertEqual(try result("id"), "id")
+        // The neighbours a two-letter slip would otherwise walk between.
+        for (word, previous) in [("on", "i"), ("as", "it"), ("of", "a"),
+                                 ("he", "and"), ("in", "we"), ("am", "i")] {
+            XCTAssertEqual(try result(word, after: previous), word,
+                           "\(word) after \(previous) was slipped to another word")
+        }
+    }
+
+    /// And the case the corrector exists for still fires — the length floor is
+    /// three, not "off".
+    func testTheThreeLetterSlipStillWorks() throws {
+        XCTAssertEqual(try result("van", after: "i"), "can")
+    }
 }
