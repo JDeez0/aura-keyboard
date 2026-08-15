@@ -145,4 +145,43 @@ final class FlaggingPipelineTests: XCTestCase {
                                             inputModePrimaryLanguage: "en-US")),
                        .suppress(.notAuthoredHere))
     }
+
+    // MARK: The evidence floor
+
+    /// The model ships `scoring.min_matched_features: 60`, and until 2026-08-15
+    /// only `nudge(text:)` honoured it while the shipping path sampled through
+    /// `score(text:)`. `scoredSample` is what the live path calls now.
+    func testScoredSampleAppliesTheModelsEvidenceFloor() throws {
+        let classifier = try shippedClassifier()
+        XCTAssertEqual(classifier.model.minMatchedFeatures, 60)
+
+        // Long enough to clear it, and the score must match `score(text:)`
+        // exactly — this is a gate, not a different scorer.
+        let real = "you are being completely unreasonable and i am done with this conversation"
+        let sample = classifier.scoredSample(text: real)
+        XCTAssertTrue(sample.hasEnoughEvidence)
+        XCTAssertEqual(sample.score, classifier.score(text: real), accuracy: 1e-12)
+
+        // A fragment with too little evidence to trust.
+        let fragment = "you are"
+        XCTAssertLessThan(classifier.features(fragment).reduce(0) { $0 + $1.weight },
+                          classifier.model.minMatchedFeatures)
+        XCTAssertFalse(classifier.scoredSample(text: fragment).hasEnoughEvidence)
+    }
+
+    /// A detector with no declared floor is unaffected — the default keeps
+    /// `StubClassifier` scoring exactly as before.
+    func testADetectorWithNoFloorAlwaysHasEnoughEvidence() {
+        let stub = StubClassifier()
+        let sample = stub.scoredSample(text: "hi")
+        XCTAssertTrue(sample.hasEnoughEvidence)
+        XCTAssertEqual(sample.score, stub.score(text: "hi"), accuracy: 1e-12)
+    }
+
+    private func shippedClassifier() throws -> AuraClassifier {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("nb_v0.json")
+        return try AuraClassifier(data: try Data(contentsOf: url))
+    }
 }

@@ -800,6 +800,22 @@ struct ClassificationResult {
 protocol EscalationDetecting {
     /// Nudge score. For `AuraClassifier` this is in (0, 1) with 0.5 = no evidence.
     func score(text: String) -> Double
+
+    /// The score, plus whether there was enough evidence to trust it.
+    ///
+    /// The model declares `scoring.min_matched_features`, and `nudge(text:)`
+    /// has always honoured it — but the SHIPPING path samples through
+    /// `score(text:)`, which does not, so the floor the model ships was never
+    /// applied to a single real nudge (found 2026-08-15). Either the floor
+    /// matters, in which case the live path must use it, or it does not, in
+    /// which case shipping it is noise. It matters: its whole purpose is to
+    /// stop short and half-typed texts producing confident scores from a
+    /// handful of features, which is the dominant mid-typing false positive.
+    ///
+    /// One featurisation, not two — the reason this returns a pair instead of
+    /// exposing a separate `meetsEvidenceFloor(text:)`. This runs on the main
+    /// thread of a memory-capped extension every few seconds.
+    func scoredSample(text: String) -> (score: Double, hasEnoughEvidence: Bool)
     /// Goes straight into `AuraSignal.ruleID`.
     var ruleID: String { get }
     /// True when this detector is NOT the trained model.
@@ -809,6 +825,12 @@ protocol EscalationDetecting {
 }
 
 extension EscalationDetecting {
+    /// A detector that declares no evidence floor always has enough of it.
+    /// `StubClassifier` scores from length alone and has nothing to count.
+    func scoredSample(text: String) -> (score: Double, hasEnoughEvidence: Bool) {
+        (score(text: text), true)
+    }
+
     var ruleID: String { "unknown" }
     var isFallback: Bool { false }
     var nudgeThreshold: Double { 0.60 }
@@ -978,6 +1000,22 @@ final class AuraClassifier: EscalationDetecting {
 
     func score(text: String) -> Double {
         classify(text).score
+    }
+
+    /// See `EscalationDetecting.scoredSample`. Features are computed once and
+    /// used for both the floor and the score — `nudge(text:)` featurises twice
+    /// because it predates this and is kept as the parity mirror of `nb.py`.
+    ///
+    /// `binary` is true in the shipped config, so every weight is 1 and the sum
+    /// equals the count; the sum is used anyway, because that is what `nb.py`
+    /// compares and a future non-binary model would otherwise diverge silently.
+    func scoredSample(text: String) -> (score: Double, hasEnoughEvidence: Bool) {
+        let feats = features(text)
+        guard model.minMatchedFeatures > 0 else {
+            return (classify(features: feats).score, true)
+        }
+        let matched = feats.reduce(0) { $0 + $1.weight }
+        return (classify(features: feats).score, matched >= model.minMatchedFeatures)
     }
 
     /// `InferenceModel.raw_score` — the uncalibrated score, for diagnostics and for

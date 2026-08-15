@@ -3063,7 +3063,19 @@ final class AuraKeyboardController: UIInputViewController {
         // damage did not stay local. `planning/06-classifier-design.md` §6.3 asks for
         // the opposite operation anyway: "longer message → slightly lower **threshold**".
         // The modulators now move the comparison point; see `NudgePolicy`.
-        let score = classifier.score(text: sample.text)
+        // The model's own declared evidence floor (`scoring.min_matched_features`),
+        // applied on the LIVE path for the first time — until 2026-08-15 only
+        // `AuraClassifier.nudge(text:)` honoured it and nothing shipping called
+        // that. Too few matched features means the score came from a handful of
+        // n-grams and is not trustworthy, which is the dominant mid-typing false
+        // positive. Treated exactly like the too-short guard above: no signal
+        // emitted, streak reset, silence.
+        let scored = classifier.scoredSample(text: sample.text)
+        guard scored.hasEnoughEvidence else {
+            nudge.consecutiveHighSamples = 0
+            return
+        }
+        let score = scored.score
 
         // The user's own words. Matched here because it can only be matched here — the
         // host never sees typed text (§A-1). The result is one Bool; which cue matched
