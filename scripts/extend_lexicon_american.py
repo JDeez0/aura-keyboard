@@ -88,6 +88,28 @@ AMERICAN_TO_BRITISH = [
 # happens before a specific suffix, not anywhere in the word.
 DOUBLING_SUFFIXES = ["ed", "ing", "er", "ers", "or", "ors"]
 
+# TWO-LETTER TOKENS ARE ALMOST ALL TRAPS.
+#
+# The first run of this script added about ninety of them, and nearly every one
+# is a single edit from a very common word — so each one silently switched OFF
+# the correction of a real typo, because a word in the lexicon is protected by
+# the absolute rule. `ti` blocked `to`, `ot` blocked `of`, `ta` blocked `to`,
+# `ne` blocked `be`/`he`/`we`. The founder hit it within a day: "it's crazy ti
+# code" would not correct, and `ti` was in the lexicon because SCOWL attests the
+# musical note.
+#
+# The test that separates the keepers is not "is it a word" — SCOWL already said
+# yes to all of them. It is: IS THIS STRING MORE OFTEN INTENDED AS ITSELF THAN AS
+# A MISTYPING OF SOMETHING COMMON? "ok" and "tv" pass easily. "ti", "ec" and "xv"
+# do not, whatever the dictionary says.
+#
+# Units (kg, cm, ml, ft) are real and are still dropped: they are rare in
+# ordinary messages and `ft` blocking `it` costs more than `ft` earns.
+#
+# Same shape of judgement as TITLE_CASE_ABBREVIATIONS below — a short hand-checked
+# list, because no property of the data distinguishes these.
+TWO_LETTER_KEEP = {"ok", "tv", "uk", "oh", "ha", "um", "mr", "ms", "dr", "vs"}
+
 # The one place a curated list is unavoidable, so it is small and it says why.
 #
 # The case filter in `read_scowl` rejects title-case-only entries, because those
@@ -214,6 +236,8 @@ def main():
         if word in known or word in dict(frequency_gap):
             continue
         if not word.isalpha() or len(word) < 2:
+            continue
+        if len(word) == 2 and word not in TWO_LETTER_KEEP:
             continue
         if word not in scowl or word in reserved:
             continue

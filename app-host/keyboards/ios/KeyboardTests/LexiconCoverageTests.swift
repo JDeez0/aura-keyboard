@@ -192,4 +192,40 @@ final class LexiconCoverageTests: XCTestCase {
         XCTAssertEqual(try result("ebay"), "eBay")
         XCTAssertEqual(try result("youtube"), "YouTube")
     }
+
+    // MARK: Two-letter tokens are almost all traps
+
+    /// A self-inflicted regression, found by the founder within a day: "it's
+    /// crazy ti code" would not correct, because the 2026-08-15 lexicon pass
+    /// added `ti` — SCOWL attests the musical note — and a word in the lexicon
+    /// is protected by the absolute rule.
+    ///
+    /// About ninety two-letter entries went in, and nearly every one is a single
+    /// edit from a very common word, so each silently switched off the
+    /// correction of a real typo. The test that separates the keepers is not "is
+    /// it a word", which SCOWL already answered yes to for all of them, but
+    /// whether the string is more often INTENDED than mistyped.
+    func testTwoLetterTyposStillCorrect() throws {
+        let cases = [("ti", "crazy", "to"), ("ta", "go", "to"),
+                     ("ne", "i", "be"), ("se", "i", "see")]
+        for (typo, previous, _) in cases {
+            let (lexicon, _) = try realData()
+            XCTAssertNil(lexicon.rank(of: typo),
+                         "\(typo) is in the lexicon, so the absolute rule protects it from correction")
+            XCTAssertNotEqual(try result(typo, after: previous), typo,
+                              "\(typo) after \(previous) was left alone")
+        }
+    }
+
+    /// The ten that earn their place: more often typed on purpose than by
+    /// accident. Units (kg, cm, ft) are real words and are deliberately absent —
+    /// they are rare in messages, and `ft` blocking `it` costs more than it earns.
+    func testTheTwoLetterWordsWorthKeepingAreKept() throws {
+        try assertUntouched(["ok", "tv", "uk", "oh", "ha", "um", "mr", "ms", "dr", "vs"])
+        let (lexicon, _) = try realData()
+        for unit in ["kg", "cm", "ml", "mg", "ft", "lb"] {
+            XCTAssertNil(lexicon.rank(of: unit),
+                         "\(unit) is a trap: rare in messages, one edit from something common")
+        }
+    }
 }

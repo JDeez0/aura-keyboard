@@ -71,8 +71,53 @@ Also note `ana` IS a word in some lexicons, so this may interact with the
 American-spellings additions from 2026-08-15. Check what `ana` resolves to
 before building anything.
 
+### Misplaced spaces, generally
+*Noted 2026-08-15, founder. The `ti` half is FIXED; the split half is not.*
+
+Two reports of the same family:
+
+    "an awesome" -> "ana wesome"   (space one character late)
+    "crazy to"   -> "crazy ti"     (adjacent-key slip on a two-letter word)
+
+The second is fixed — see Fixed below — and was a self-inflicted lexicon bug
+rather than a missing capability.
+
+The first is a real gap. `SplitWordCorrector` handles one long token that should
+be two; nothing looks at a PAIR of adjacent words and asks whether the boundary
+between them sits one character off. The shape generalises:
+
+    an awesome -> ana wesome      the reason -> ther eason
+    my phone   -> myp hone        i think    -> it hink
+
+The mechanism would be a REJOIN-AND-RESPLIT on the last two words: take
+`w1 + w2`, try every split point, and take a different one only if it wins by a
+wide margin. The margin has to be wide because the same operation that fixes
+"ana wesome" would turn a deliberate "to gether" into "together" and "at tack"
+into "attack". The safety signal is that BOTH halves being real words means
+leave it alone — `ana` is not a word, which is exactly what makes that case
+tractable, and `to`/`gether` is not, which is what makes it dangerous.
+
+Worth checking before building: what the rejoin does to hyphenation, to
+deliberate spacing for emphasis ("n o"), and to the founder's own habit of long
+messages where a rejoin scan runs on every space.
+
 ---
 
 ## Fixed
+
+### `ti` never corrected to `to`
+*Noted and fixed 2026-08-15.*
+
+"it's crazy ti code" left `ti` alone. Cause: the 2026-08-15 American-spellings
+pass added about ninety two-letter entries from SCOWL, including `ti` (the
+musical note), and a word in the lexicon is protected by the absolute rule.
+Nearly every one of those ninety is a single edit from a very common word, so
+each had silently switched off the correction of a real typo — `ot` blocked
+`of`, `ta` blocked `to`, `ne` blocked `be`.
+
+Fixed by restricting two-letter additions to ten that are more often intended
+than mistyped (ok, tv, uk, oh, ha, um, mr, ms, dr, vs). Units like `kg` and `ft`
+are real words and stay out: rare in messages, and `ft` blocking `it` costs more
+than it earns. Pinned in `LexiconCoverageTests`.
 
 *(move entries here with the commit that fixed them)*

@@ -4,14 +4,6 @@
 # words in descending frequency + curated contractions inserted at a frequent
 # rank. Format: one word/line; rank = line index. See lexicon-licensing.md.
 #
-# 2026-08-15: +526 words via scripts/extend_lexicon_american.py. SymSpell's list
-# is British-leaning and this keyboard's user is American, so "favorite",
-# "theater", "catalog", "traveled", "ok", "tv", "mom" and 519 others were absent
-# — and a word absent from this file is not merely unknown, it is treated as a
-# TYPO, with the British spelling sitting right there to be "corrected" to. The
-# additions are attested by SCOWL (permissive; see NOTICE.md) and re-runnable:
-# the script is idempotent and prints what it would change with --dry-run.
-#
 the
 of
 and
@@ -310,7 +302,6 @@ black
 check
 special
 prices
-et
 website
 index
 being
@@ -864,7 +855,6 @@ technical
 window
 france
 pro
-ed
 region
 island
 record
@@ -1232,7 +1222,6 @@ machine
 logo
 length
 actually
-iv
 nice
 score
 statistics
@@ -1886,7 +1875,6 @@ gear
 lee
 difference
 allowed
-un
 correct
 charles
 nation
@@ -1915,7 +1903,6 @@ looks
 fashion
 directions
 visitors
-mm
 documentation
 monitor
 trading
@@ -1975,7 +1962,6 @@ fit
 tests
 village
 accounts
-vi
 amateur
 met
 pain
@@ -2105,7 +2091,6 @@ pocket
 saint
 rose
 freedom
-cm
 argument
 competition
 creating
@@ -2394,7 +2379,6 @@ brain
 sexual
 wisconsin
 powerful
-ad
 dream
 obtained
 false
@@ -2473,7 +2457,6 @@ diego
 hong
 vice
 associate
-op
 truck
 enlarge
 ray
@@ -2672,7 +2655,6 @@ samples
 davis
 daniel
 bars
-ex
 reviewed
 row
 forecast
@@ -2730,7 +2712,6 @@ intel
 utilities
 philosophy
 regulation
-se
 officers
 reduction
 aim
@@ -2820,7 +2801,6 @@ kept
 alpha
 appeal
 cruise
-ml
 bonus
 certification
 previously
@@ -2856,7 +2836,6 @@ carried
 happen
 exposure
 panasonic
-ye
 hide
 signature
 gambling
@@ -2869,7 +2848,6 @@ caused
 luxury
 babes
 frames
-cf
 viagra
 certainly
 indeed
@@ -2935,7 +2913,6 @@ bass
 prescription
 bedroom
 empty
-mg
 instance
 hole
 pets
@@ -2953,10 +2930,8 @@ ideal
 specs
 recorded
 don
-il
 pieces
 finished
-ca
 parks
 dinner
 lawyers
@@ -3045,7 +3020,6 @@ sister
 raw
 differences
 walking
-ma
 explain
 smaller
 newest
@@ -3593,7 +3567,6 @@ wallpaper
 merchandize
 merchandise
 resistance
-ch
 doors
 symptoms
 resorts
@@ -3646,7 +3619,6 @@ diabetes
 suit
 shift
 chip
-da
 res
 sit
 bodies
@@ -3841,7 +3813,6 @@ acting
 heads
 stored
 exam
-ah
 logos
 residence
 attorneys
@@ -3930,7 +3901,6 @@ explained
 seed
 programmes
 desire
-ix
 expertise
 dr
 mechanism
@@ -3946,7 +3916,6 @@ driven
 measured
 bottle
 agreements
-dc
 considering
 innovative
 marshall
@@ -4056,7 +4025,6 @@ seats
 approaches
 biz
 alarm
-ft
 voltage
 anthony
 nintendo
@@ -4130,7 +4098,6 @@ crown
 par
 underground
 diagnosis
-ne
 maker
 crack
 principle
@@ -4370,7 +4337,6 @@ folk
 org
 commons
 cincinnati
-km
 subsection
 fraud
 electricity
@@ -4429,7 +4395,6 @@ extend
 roads
 subsequent
 pat
-rs
 dublin
 rolling
 fell
@@ -4545,7 +4510,6 @@ everybody
 couples
 nashville
 ranking
-xi
 jokes
 simpson
 sublime
@@ -4566,7 +4530,6 @@ rack
 medication
 warehouse
 shareware
-es
 rep
 kerry
 receipt
@@ -4767,7 +4730,6 @@ moral
 den
 catering
 aud
-ct
 finger
 keeps
 pound
@@ -4860,10 +4822,8 @@ marc
 pleased
 danger
 vitamin
-pa
 widely
 processed
-kg
 phrase
 genuine
 raising
@@ -4999,7 +4959,6 @@ mhz
 signals
 caps
 orientation
-pp
 pill
 theft
 childhood
@@ -5025,7 +4984,6 @@ payday
 philip
 elite
 spin
-em
 holders
 believes
 swedish
@@ -5177,7 +5135,6 @@ ralph
 opposition
 container
 defendant
-er
 warner
 confirmation
 app
@@ -5330,7 +5287,6 @@ consult
 greatly
 blogging
 mask
-pi
 cycling
 midnight
 commonly
@@ -5406,7 +5362,6 @@ headquarters
 sharon
 crowd
 transfers
-lo
 surf
 olympic
 transformation
@@ -5498,7 +5453,6 @@ perfume
 carol
 honest
 albany
-mi
 hazardous
 restore
 stack
@@ -5566,7 +5520,6 @@ athens
 northeast
 downloaded
 judges
-ny
 retired
 remarks
 detected
@@ -5649,7 +5602,6 @@ establishing
 farmer
 counters
 puts
-ac
 constitutional
 grew
 perfectly
@@ -5799,7 +5751,6 @@ optimal
 quit
 distinct
 protocols
-ho
 lung
 highlight
 substitute
@@ -5973,7 +5924,6 @@ kingston
 sixth
 engage
 deviant
-ab
 noon
 switching
 quoted
@@ -6247,7 +6197,6 @@ addiction
 morocco
 chrome
 tommy
-ss
 springfield
 refused
 brake
@@ -6393,7 +6342,6 @@ span
 stanford
 stockings
 joke
-ot
 respondent
 packing
 statute
@@ -6787,7 +6735,6 @@ perception
 minerals
 advise
 humidity
-xv
 bottles
 boxing
 bangkok
@@ -6844,7 +6791,6 @@ nickname
 fiji
 technician
 inline
-nm
 executives
 enquiries
 washing
@@ -6891,7 +6837,6 @@ handed
 suffered
 intake
 informal
-os
 relevance
 incentive
 butterfly
@@ -7032,7 +6977,6 @@ nervous
 refuse
 extends
 fragrance
-ip
 mcdonald
 replica
 plumbing
@@ -7324,7 +7268,6 @@ mistress
 encounter
 trustees
 watts
-hr
 duncan
 reprints
 hart
@@ -7367,7 +7310,6 @@ frederick
 medicaid
 infrared
 seventh
-pt
 gods
 welsh
 belly
@@ -7426,12 +7368,10 @@ flooring
 lightweight
 ethiopia
 mighty
-mo
 athletes
 humanity
 transcription
 holmes
-cc
 complications
 scholars
 dpi
@@ -7460,7 +7400,6 @@ darwin
 ranks
 wilderness
 debut
-mt
 generations
 tournaments
 bradley
@@ -7517,7 +7456,6 @@ responded
 rim
 abstracts
 zen
-ar
 ivory
 alpine
 dis
@@ -7579,7 +7517,6 @@ emotions
 wellington
 incoming
 prospects
-po
 cleaners
 bulgarian
 hwy
@@ -7639,7 +7576,6 @@ precipitation
 marilyn
 lions
 ada
-va
 pools
 lyric
 claire
@@ -7695,7 +7631,6 @@ devon
 screensaver
 helena
 saves
-ut
 regarded
 valuation
 unexpected
@@ -7762,7 +7697,6 @@ wrapping
 mild
 fur
 nicaragua
-ap
 weblogs
 timeline
 tar
@@ -7814,7 +7748,6 @@ failing
 shortcuts
 retained
 pamela
-ai
 andrews
 marble
 extending
@@ -7840,9 +7773,7 @@ shed
 balloon
 moderators
 winston
-ta
 memo
-ec
 ham
 solved
 tide
@@ -7891,7 +7822,6 @@ lows
 controllers
 aqua
 chen
-ti
 emma
 consultancy
 finances
@@ -7908,7 +7838,6 @@ roughly
 sticker
 promises
 responding
-md
 reef
 physically
 divide
@@ -7960,7 +7889,6 @@ planets
 deficit
 boulder
 pointing
-bo
 renew
 coupled
 viii
@@ -7985,7 +7913,6 @@ identifies
 questionnaire
 qualification
 locks
-nj
 modelling
 namely
 miniature
@@ -8025,7 +7952,6 @@ licking
 earthquake
 fundraising
 markers
-aa
 weights
 albania
 geological
@@ -8057,7 +7983,6 @@ surname
 theology
 nails
 evident
-pr
 rides
 rehab
 epic
@@ -8154,7 +8079,6 @@ requesting
 courage
 verde
 scenarios
-pl
 gazette
 hitachi
 extraction
@@ -8187,7 +8111,6 @@ medicines
 flux
 derby
 peaceful
-sc
 altered
 pontiac
 regression
@@ -8318,7 +8241,6 @@ varying
 remedies
 validity
 trustee
-xx
 maui
 weighted
 angola
@@ -8575,7 +8497,6 @@ simplified
 muscles
 serum
 wrapped
-gm
 swift
 motherboard
 inbox
@@ -8598,7 +8519,6 @@ employ
 mongolia
 penguin
 magical
-ps
 influences
 inspections
 irrigation
@@ -8748,7 +8668,6 @@ brutal
 learners
 selective
 arbitration
-fl
 configuring
 token
 editorials
@@ -8933,7 +8852,6 @@ senators
 workout
 mali
 yugoslavia
-cu
 bleeding
 characterization
 colon
@@ -9044,7 +8962,6 @@ survivors
 positioning
 heater
 colony
-av
 cannon
 circus
 promoted
@@ -9219,7 +9136,6 @@ enters
 pod
 savage
 advancement
-lb
 harassment
 willow
 resumes
@@ -9268,7 +9184,6 @@ shipments
 maldives
 stripes
 firmware
-ba
 antarctica
 cope
 shepherd
@@ -9342,7 +9257,6 @@ maiden
 simulations
 sufficiently
 examines
-ia
 viking
 myrtle
 bored
@@ -9723,12 +9637,10 @@ terminated
 expands
 lithium
 sedan
-fa
 pony
 ctr
 comprises
 leap
-wa
 bolton
 founding
 swan
@@ -9749,7 +9661,6 @@ lining
 banquet
 cares
 sanctuary
-ga
 flora
 einstein
 statue
@@ -9764,7 +9675,6 @@ harness
 majors
 headsets
 manipulation
-nt
 bells
 vascular
 alongside
@@ -16822,7 +16732,6 @@ capacitor
 outpost
 burnett
 hilfiger
-liters
 litres
 moroccan
 seville
@@ -34251,6 +34160,7 @@ fords
 parentage
 muter
 mutter
+liters
 litters
 brothel
 rive
