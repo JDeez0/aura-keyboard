@@ -200,6 +200,8 @@ targets:
         embed: true
       - target: AuraSafetyKit
         embed: true
+      - target: AuraClassifierKit
+        embed: true
       - target: AuraKeyboard
       - target: AuraDeviceActivityMonitor
       - target: AuraShieldConfiguration
@@ -253,6 +255,16 @@ targets:
   # Keyboard extension
   # =====================================================================================
 
+  AuraClassifierKit:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Shared/AuraClassifierKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura.classifierkit
+        SKIP_INSTALL: NO
+
   AuraKeyboard:
     type: app-extension
     platform: iOS
@@ -295,6 +307,8 @@ targets:
       - target: AuraSignalKit
         embed: false
       - target: AuraSafetyKit
+        embed: false
+      - target: AuraClassifierKit
         embed: false
 
   # =====================================================================================

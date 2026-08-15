@@ -62,6 +62,15 @@ struct InterviewView: View {
     /// an open-ended invitation is usually that they cannot see its end.
     @State private var finishedOne = false
     @State private var ruleCount = 0
+    /// What the pasted messages measured, so the confirmation screen can say
+    /// what they did. A calibration whose result the user never sees is
+    /// indistinguishable from one that did not run.
+    @State private var calibration: PersonalCalibration.Result?
+
+    /// Thresholds the pasted examples produced, folded in when the rule is
+    /// built. Kept separate from `state` so the interview's own answers and what
+    /// was measured from examples never overwrite each other silently.
+    @State private var calibratedThresholds: [SignalKind: Double] = [:]
 
     /// Called with the finished configuration. The caller decides what to do
     /// with it — first run saves a new rule, Settings replaces an existing one.
@@ -118,6 +127,15 @@ struct InterviewView: View {
                  ? "You can keep going, or stop here and add more whenever."
                  : "Plenty of people have a second one they only think of once the first is written down. If not, that's fine — Settings has this same conversation whenever you want it.")
         }
+    }
+
+    private func calibrationText(_ r: PersonalCalibration.Result) -> String {
+        if !r.separates {
+            return "Those read as close to how you usually write, so Aura can't reliably tell them apart. The other checks will be doing the work."
+        }
+        return r.caught == 1
+            ? "Aura's bar is set just under the one you gave it."
+            : "Aura's bar is set just under the mildest of the \(r.caught) you gave it."
     }
 
     private var remainingLabel: String {
@@ -222,7 +240,18 @@ struct InterviewView: View {
                 TextEditor(text: $regrettedText)
                     .frame(minHeight: 150)
                     .font(.body)
-                Button("Use these") { state.regretted = Self.splitMessages(regrettedText) }
+                Button("Use these") {
+                    let messages = Self.splitMessages(regrettedText)
+                    state.regretted = messages
+                    // Measure them NOW, while the text is in memory, then let it
+                    // go — CalibrationAnchor's whole design is that the numbers
+                    // survive and the messages do not.
+                    var draft = RuleConfig.from(state)
+                    calibration = ExampleScorer.calibrate(&draft, from: messages)
+                    calibratedThresholds = Dictionary(uniqueKeysWithValues:
+                        draft.watches.map { ($0.signal, $0.threshold) })
+                    regrettedText = ""
+                }
                     .disabled(Self.splitMessages(regrettedText).isEmpty)
                 Button("I'd rather not") { state.regretted = [" "] }
                     .foregroundStyle(.secondary)
@@ -257,6 +286,16 @@ struct InterviewView: View {
             } header: {
                 Text("What you said")
             }
+            if let calibration {
+                Section {
+                    Label(calibrationText(calibration), systemImage:
+                            calibration.separates ? "checkmark" : "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(calibration.separates ? Color.secondary : Color.orange)
+                } header: {
+                    Text("From the messages you showed me")
+                }
+            }
             Section {
                 ForEach(RuleConfig.from(state).enabledWatches) { watch in
                     Label(watch.explanation(), systemImage: "checkmark")
@@ -272,7 +311,13 @@ struct InterviewView: View {
             Section {
                 Button("Start watching") {
                     state.confirmed = true
-                    onFinish(RuleConfig.from(state))
+                    var finished = RuleConfig.from(state)
+                    for index in finished.watches.indices {
+                        if let measured = calibratedThresholds[finished.watches[index].signal] {
+                            finished.watches[index].threshold = measured
+                        }
+                    }
+                    onFinish(finished)
                     ruleCount += 1
                     finishedOne = true
                 }

@@ -47,6 +47,7 @@
 import UIKit
 import OSLog
 import AuraSignalKit
+import AuraClassifierKit
 
 final class AuraKeyboardController: UIInputViewController {
 

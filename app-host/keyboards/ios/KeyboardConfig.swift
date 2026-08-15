@@ -43,6 +43,7 @@
 //
 
 import Foundation
+import AuraClassifierKit
 import AuraSignalKit
 
 // MARK: - What was loaded

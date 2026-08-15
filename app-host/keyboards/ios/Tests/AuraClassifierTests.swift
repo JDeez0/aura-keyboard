@@ -44,6 +44,7 @@ import CryptoKit
 // compiled into the same target as AuraClassifier.swift, in which case no import is needed.
 #if canImport(AuraKeyboard)
 @testable import AuraKeyboard
+@testable import AuraClassifierKit
 #endif
 
 // MARK: - Fixture decoding

@@ -33,6 +33,7 @@ let package = Package(
     products: [
         .library(name: "AuraSignalKit", targets: ["AuraSignalKit"]),
         .library(name: "AuraSafetyKit", targets: ["AuraSafetyKit"]),
+        .library(name: "AuraClassifierKit", targets: ["AuraClassifierKit"]),
         .library(name: "AuraKeyboard", targets: ["AuraKeyboard"]),
         .library(name: "AuraHost", targets: ["AuraHost"]),
     ],
@@ -60,6 +61,19 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
 
+        // MARK: - The escalation classifier
+        //
+        // Its own module for the same reason AuraSafetyKit is: two processes need
+        // the identical thing and there must be exactly one of it. The keyboard
+        // scores what is being typed; the HOST scores the example messages a user
+        // pastes during setup, so their own bar can be measured rather than
+        // guessed. Pure Foundation — no UIKit, no keyboard types.
+        .target(
+            name: "AuraClassifierKit",
+            path: "Shared/AuraClassifierKit",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+
         // MARK: - Keyboard extension, pure-logic subset
         //
         // Every file below is UIKit-free by its own file header, verified against
@@ -70,7 +84,7 @@ let package = Package(
         // already sit behind `#if canImport(os)`.
         .target(
             name: "AuraKeyboard",
-            dependencies: ["AuraSignalKit", "AuraSafetyKit"],
+            dependencies: ["AuraSignalKit", "AuraSafetyKit", "AuraClassifierKit"],
             path: "app-host/keyboards/ios",
             exclude: [
                 "README.md",
@@ -92,7 +106,6 @@ let package = Package(
             ],
             sources: [
                 "AlwaysCapitalized.swift",
-                "AuraClassifier.swift",
                 "Autocorrect.swift",
                 "CaretStep.swift",
                 "ContextLanguageModel.swift",
@@ -134,7 +147,7 @@ let package = Package(
         // are Foundation-only and are covered by AuraHostTests, so they come along.
         .target(
             name: "AuraHost",
-            dependencies: ["AuraSignalKit", "AuraSafetyKit"],
+            dependencies: ["AuraSignalKit", "AuraSafetyKit", "AuraClassifierKit"],
             path: "app-host/ios/AuraHost",
             // Everything below imports SwiftUI, UIKit, FamilyControls, ManagedSettings,
             // DeviceActivity or UserNotifications. See docs/swift-on-linux.md.
@@ -173,21 +186,21 @@ let package = Package(
 
         .testTarget(
             name: "AuraKeyboardTests",
-            dependencies: ["AuraKeyboard", "AuraSignalKit", "AuraSafetyKit"],
+            dependencies: ["AuraKeyboard", "AuraSignalKit", "AuraSafetyKit", "AuraClassifierKit"],
             path: "app-host/keyboards/ios/KeyboardTests",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
 
         .testTarget(
             name: "AuraClassifierTests",
-            dependencies: ["AuraKeyboard"],
+            dependencies: ["AuraKeyboard", "AuraClassifierKit"],
             path: "app-host/keyboards/ios/Tests",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
 
         .testTarget(
             name: "AuraHostTests",
-            dependencies: ["AuraHost", "AuraSignalKit", "AuraSafetyKit"],
+            dependencies: ["AuraHost", "AuraSignalKit", "AuraSafetyKit", "AuraClassifierKit"],
             path: "app-host/ios/AuraHostTests",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),

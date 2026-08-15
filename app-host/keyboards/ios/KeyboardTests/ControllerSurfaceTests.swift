@@ -17,6 +17,7 @@
 
 import XCTest
 @testable import AuraKeyboard
+@testable import AuraClassifierKit
 import AuraSignalKit
 
 final class ControllerSurfaceTests: XCTestCase {

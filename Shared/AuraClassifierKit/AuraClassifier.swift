@@ -166,7 +166,7 @@ func auraPythonSum(_ values: [Double]) -> Double {
 /// keys in a Python `dict`. With `String` keys the Swift feature table would silently
 /// merge counts that Python keeps apart, and would hit `fll` entries Python would miss.
 /// Byte keys eliminate the whole class of bug, and avoid a `String` allocation per n-gram.
-typealias AuraFeatureKey = [UInt8]
+public typealias AuraFeatureKey = [UInt8]
 
 // MARK: - Featurizer
 
@@ -177,14 +177,14 @@ typealias AuraFeatureKey = [UInt8]
 /// Python `dict` is insertion-ordered and `InferenceModel.log_scores` accumulates
 /// `s += ll * w` in that order; reproducing the order makes the accumulated double sum
 /// bit-identical rather than merely close.
-enum AuraFeaturizer {
+public enum AuraFeaturizer {
 
     /// The featurizer parameters this file implements literally. Checked against the
     /// model's `feature_config` at load time.
-    static let tokenPattern = "[a-z0-9']+"
-    static let charNGrams   = [3, 4, 5]
-    static let wordNGrams   = [1, 2]
-    static let padChar      = " "
+    public static let tokenPattern = "[a-z0-9']+"
+    public static let charNGrams   = [3, 4, 5]
+    public static let wordNGrams   = [1, 2]
+    public static let padChar      = " "
     /// `featurize.FEATURE_SCHEMA_VERSION`. A model trained with a newer featurizer than
     /// this build implements must be rejected, not scored.
     ///
@@ -194,7 +194,7 @@ enum AuraFeaturizer {
     /// Features` just emits keys absent from that model's vocabulary, dropped by closed-
     /// vocab filtering like any other OOV feature. The rejected direction is the other one —
     /// see the `unsupportedFeatureConfig` check in `AuraNBModel.init`.
-    static let schemaVersion = 3
+    public static let schemaVersion = 3
 
     /// Hard ceiling on input size in Unicode scalars; longer input is truncated to its
     /// first `maxInputScalars` scalars before featurization.
@@ -207,7 +207,7 @@ enum AuraFeaturizer {
     ///
     /// Truncation is by scalar, not by grapheme, so it is deterministic and is mirrored in
     /// tools/parity/swift_reference.py. It does not affect parity.
-    static let maxInputScalars = 4096
+    public static let maxInputScalars = 4096
 
     /// Python `re`'s `\s` for `str` patterns, enumerated (29 code points). Verified equal
     /// to `str.isspace()` over the entire scalar range by
@@ -217,7 +217,7 @@ enum AuraFeaturizer {
     /// This is NOT `CharacterSet.whitespacesAndNewlines` (which omits U+001C–U+001F).
     /// Do not substitute Foundation's set here.
     @inline(__always)
-    static func isPythonWhitespace(_ v: UInt32) -> Bool {
+    public static func isPythonWhitespace(_ v: UInt32) -> Bool {
         switch v {
         case 0x09, 0x0A, 0x0B, 0x0C, 0x0D,
              0x1C, 0x1D, 0x1E, 0x1F,
@@ -237,17 +237,17 @@ enum AuraFeaturizer {
     /// `CharacterSet.punctuationCharacters`, which contains U+0027, so "i'm" became
     /// ["i", "m"] where Python keeps "i'm". Non-ASCII letters are not tokens in either.)
     @inline(__always)
-    static func isWordScalar(_ v: UInt32) -> Bool {
+    public static func isWordScalar(_ v: UInt32) -> Bool {
         (v >= 0x61 && v <= 0x7A) || (v >= 0x30 && v <= 0x39) || v == 0x27
     }
 
     /// U+0020, built through the non-failable `Unicode.Scalar(UInt8)` initializer:
     /// `Unicode.Scalar(0x20)!` is ambiguous between the failable UInt32/UInt16 overloads
     /// and the non-failable UInt8 one.
-    static let space = Unicode.Scalar(UInt8(0x20))
+    public static let space = Unicode.Scalar(UInt8(0x20))
 
     @inline(__always)
-    static func appendUTF8(_ scalar: Unicode.Scalar, to out: inout [UInt8]) {
+    public static func appendUTF8(_ scalar: Unicode.Scalar, to out: inout [UInt8]) {
         UTF8.encode(scalar) { out.append($0) }
     }
 
@@ -269,7 +269,7 @@ enum AuraFeaturizer {
     /// door, the exact defect closed-vocab scoring exists to prevent (a score that drifts
     /// with input length/presence alone rather than with matched content). See nb.py's
     /// `test_out_of_vocabulary_text_does_not_drift_with_length`.
-    static func structuralFeatures(_ text: String) -> [AuraFeatureKey] {
+    public static func structuralFeatures(_ text: String) -> [AuraFeatureKey] {
         var feats: [AuraFeatureKey] = []
         let cps = Array(text.unicodeScalars)
 
@@ -347,7 +347,7 @@ enum AuraFeaturizer {
     ///
     /// - Parameter binary: `feature_config.binary`. When true every weight is 1
     ///   (presence), matching `featurize(text, binary=True)`.
-    static func featurize(_ text: String, binary: Bool) -> [(key: AuraFeatureKey, weight: Int)] {
+    public static func featurize(_ text: String, binary: Bool) -> [(key: AuraFeatureKey, weight: Int)] {
         var order: [AuraFeatureKey] = []
         var counts: [Int] = []
         var index: [AuraFeatureKey: Int] = [:]
@@ -468,7 +468,7 @@ enum AuraFeaturizer {
 
     /// Debug/test view with `String` keys. Used only for comparing against Python
     /// fixtures — never for scoring (see `AuraFeatureKey`).
-    static func featurizeStrings(_ text: String, binary: Bool) -> [(key: String, weight: Int)] {
+    public static func featurizeStrings(_ text: String, binary: Bool) -> [(key: String, weight: Int)] {
         featurize(text, binary: binary).map {
             (key: String(decoding: $0.key, as: UTF8.self), weight: $0.weight)
         }
@@ -477,7 +477,7 @@ enum AuraFeaturizer {
 
 // MARK: - Load errors
 
-enum AuraModelLoadError: Error, Equatable, CustomStringConvertible {
+public enum AuraModelLoadError: Error, Equatable, CustomStringConvertible {
     case resourceNotFound(name: String)
     case unreadable(reason: String)
     case malformedJSON(reason: String)
@@ -497,7 +497,7 @@ enum AuraModelLoadError: Error, Equatable, CustomStringConvertible {
     case scoringClassesUnresolvable(neutral: String, risk: [String], classes: [String])
     case unknown
 
-    var description: String {
+    public var description: String {
         switch self {
         case .resourceNotFound(let n):
             return "resourceNotFound(\(n))"
@@ -536,39 +536,39 @@ enum AuraModelLoadError: Error, Equatable, CustomStringConvertible {
 /// Decoded, inference-ready model. Parallel arrays indexed by class position, in the
 /// order `classes` appears in the JSON — that order is Python's `sorted()` order and is
 /// what `InferenceModel` iterates, so preserving it keeps float accumulation identical.
-struct AuraNBModel {
+public struct AuraNBModel {
 
     /// Highest `schema_version` this build understands. v0 files carry no version.
-    static let maxSchemaVersion = 2
-    static let scoringMethod = "length_normalized_logodds"
-    static let calibrationMethod = "platt_logit"
+    public static let maxSchemaVersion = 2
+    public static let scoringMethod = "length_normalized_logodds"
+    public static let calibrationMethod = "platt_logit"
 
-    let classNames: [String]
-    let logPrior: [Double]
-    let defaultLL: [Double]
-    let fll: [[AuraFeatureKey: Double]]
-    let vocabSize: Int
+    public let classNames: [String]
+    public let logPrior: [Double]
+    public let defaultLL: [Double]
+    public let fll: [[AuraFeatureKey: Double]]
+    public let vocabSize: Int
 
     /// `feature_config.binary` — presence features rather than raw counts.
-    let binary: Bool
+    public let binary: Bool
     /// `feature_config.closed_vocab` — drop features absent from every class's `fll`.
-    let closedVocab: Bool
+    public let closedVocab: Bool
     /// Union of every class's `fll` keys. Only populated when `closedVocab` is true.
-    let vocab: Set<AuraFeatureKey>
+    public let vocab: Set<AuraFeatureKey>
 
     /// Resolved index of `scoring.neutral_class` in `classNames`.
-    let neutralIndex: Int
+    public let neutralIndex: Int
     /// Resolved indices of `scoring.risk_classes`, in the order the JSON lists them.
-    let riskIndices: [Int]
+    public let riskIndices: [Int]
     /// `scoring.threshold` — the nudge operating point. Read it; do not hardcode one.
-    let threshold: Double
+    public let threshold: Double
     /// `scoring.calibration` — Platt-in-logit-space parameters. (1, 0) is identity.
-    let calibrationA: Double
-    let calibrationB: Double
+    public let calibrationA: Double
+    public let calibrationB: Double
     /// `scoring.min_matched_features` — evidence floor. Texts producing fewer matched
     /// features than this never nudge, regardless of score. 0 (the default for models that
     /// predate the field) disables the floor. See the classifier false-positive report.
-    let minMatchedFeatures: Int
+    public let minMatchedFeatures: Int
 
     // MARK: JSON shape
 
@@ -642,7 +642,7 @@ struct AuraNBModel {
 
     // MARK: Load
 
-    init(data: Data) throws {
+    public init(data: Data) throws {
         let raw: Raw
         do {
             raw = try JSONDecoder().decode(Raw.self, from: data)
@@ -770,23 +770,23 @@ struct AuraNBModel {
 // MARK: - Result
 
 /// Full inference output. `logScores` and `probabilities` are parallel to `classes`.
-struct ClassificationResult {
-    let classes: [String]
-    let logScores: [Double]
-    let probabilities: [Double]
+public struct ClassificationResult {
+    public let classes: [String]
+    public let logScores: [Double]
+    public let probabilities: [Double]
     /// argmax over probabilities.
-    let predictedClass: String
+    public let predictedClass: String
     /// Max posterior probability. NB posteriors saturate badly on long text — prefer
     /// `score` for any decision. See tools/parity/README.md.
-    let confidence: Double
+    public let confidence: Double
     /// Uncalibrated nudge score in (0, 1). 0.5 means "no in-vocabulary evidence".
-    let rawScore: Double
+    public let rawScore: Double
     /// Calibrated nudge score in (0, 1) — this is `AuraSignal.escalationScore`.
-    let score: Double
+    public let score: Double
     /// Number of features retained after the closed-vocabulary filter.
-    let featureCount: Int
+    public let featureCount: Int
 
-    func probability(of cls: String) -> Double {
+    public func probability(of cls: String) -> Double {
         guard let i = classes.firstIndex(of: cls) else { return 0.0 }
         return probabilities[i]
     }
@@ -797,7 +797,7 @@ struct ClassificationResult {
 /// Implemented by both the real classifier and the fallback so the host and tests can tell
 /// which one is running. `AuraKeyboardController` currently infers this with
 /// `classifier is StubClassifier`; `ruleID` / `isFallback` make it explicit.
-protocol EscalationDetecting {
+public protocol EscalationDetecting {
     /// Nudge score. For `AuraClassifier` this is in (0, 1) with 0.5 = no evidence.
     func score(text: String) -> Double
 
@@ -827,38 +827,38 @@ protocol EscalationDetecting {
 extension EscalationDetecting {
     /// A detector that declares no evidence floor always has enough of it.
     /// `StubClassifier` scores from length alone and has nothing to count.
-    func scoredSample(text: String) -> (score: Double, hasEnoughEvidence: Bool) {
+    public func scoredSample(text: String) -> (score: Double, hasEnoughEvidence: Bool) {
         (score(text: text), true)
     }
 
-    var ruleID: String { "unknown" }
-    var isFallback: Bool { false }
-    var nudgeThreshold: Double { 0.60 }
+    public var ruleID: String { "unknown" }
+    public var isFallback: Bool { false }
+    public var nudgeThreshold: Double { 0.60 }
 }
 
 // MARK: - Classifier
 
 /// Port of `nb.InferenceModel`. The four steps below are reproduced in the same order and
 /// with the same arithmetic as the Python.
-final class AuraClassifier: EscalationDetecting {
+public final class AuraClassifier: EscalationDetecting {
 
-    let model: AuraNBModel
+    public let model: AuraNBModel
 
-    var ruleID: String { "nb-v0" }
-    var isFallback: Bool { false }
-    var nudgeThreshold: Double { model.threshold }
+    public var ruleID: String { "nb-v0" }
+    public var isFallback: Bool { false }
+    public var nudgeThreshold: Double { model.threshold }
 
-    init(model: AuraNBModel) {
+    public init(model: AuraNBModel) {
         self.model = model
     }
 
-    convenience init(data: Data) throws {
+    public convenience init(data: Data) throws {
         let decoded = try AuraNBModel(data: data)
         self.init(model: decoded)
         auraDiag(.modelLoaded)
     }
 
-    convenience init(contentsOf url: URL) throws {
+    public convenience init(contentsOf url: URL) throws {
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -872,7 +872,7 @@ final class AuraClassifier: EscalationDetecting {
     /// `resource` and `extension` deliberately have NO default values: a defaulted
     /// `init(bundle:) throws` would be ambiguous against the failable `init?(bundle:)`
     /// below at every call site.
-    convenience init(bundle: Bundle, resource: String, extension ext: String) throws {
+    public convenience init(bundle: Bundle, resource: String, extension ext: String) throws {
         guard let url = bundle.url(forResource: resource, withExtension: ext) else {
             throw AuraModelLoadError.resourceNotFound(name: "\(resource).\(ext)")
         }
@@ -885,7 +885,7 @@ final class AuraClassifier: EscalationDetecting {
     /// NOTE: nothing on `self` is touched before delegation. The previous revision called
     /// `os_log(…, log: log, …)` — an instance property — *before* `self.init`, which is a
     /// hard compile error ("'self' used before 'self.init' call").
-    convenience init?(bundle: Bundle = Bundle.main) {
+    public convenience init?(bundle: Bundle = Bundle.main) {
         do {
             try self.init(bundle: bundle, resource: "nb_v0", extension: "json")
         } catch {
@@ -899,7 +899,7 @@ final class AuraClassifier: EscalationDetecting {
     /// `InferenceModel.features`: featurize, then (closed vocab) drop anything absent from
     /// every class's `fll`. Order is preserved throughout, as Python's dict comprehension
     /// preserves it.
-    func features(_ text: String) -> [(key: AuraFeatureKey, weight: Int)] {
+    public func features(_ text: String) -> [(key: AuraFeatureKey, weight: Int)] {
         let feats = AuraFeaturizer.featurize(text, binary: model.binary)
         guard model.closedVocab else { return feats }
         return feats.filter { model.vocab.contains($0.key) }
@@ -907,11 +907,11 @@ final class AuraClassifier: EscalationDetecting {
 
     // MARK: Steps 2–4 — log-scores, posterior, nudge score
 
-    func classify(_ text: String) -> ClassificationResult {
+    public func classify(_ text: String) -> ClassificationResult {
         classify(features: features(text))
     }
 
-    func classify(features feats: [(key: AuraFeatureKey, weight: Int)]) -> ClassificationResult {
+    public func classify(features feats: [(key: AuraFeatureKey, weight: Int)]) -> ClassificationResult {
         let n = model.classNames.count
 
         // --- log_scores ---
@@ -998,7 +998,7 @@ final class AuraClassifier: EscalationDetecting {
 
     // MARK: EscalationDetecting
 
-    func score(text: String) -> Double {
+    public func score(text: String) -> Double {
         classify(text).score
     }
 
@@ -1009,7 +1009,7 @@ final class AuraClassifier: EscalationDetecting {
     /// `binary` is true in the shipped config, so every weight is 1 and the sum
     /// equals the count; the sum is used anyway, because that is what `nb.py`
     /// compares and a future non-binary model would otherwise diverge silently.
-    func scoredSample(text: String) -> (score: Double, hasEnoughEvidence: Bool) {
+    public func scoredSample(text: String) -> (score: Double, hasEnoughEvidence: Bool) {
         let feats = features(text)
         guard model.minMatchedFeatures > 0 else {
             return (classify(features: feats).score, true)
@@ -1020,7 +1020,7 @@ final class AuraClassifier: EscalationDetecting {
 
     /// `InferenceModel.raw_score` — the uncalibrated score, for diagnostics and for
     /// re-fitting calibration.
-    func rawScore(text: String) -> Double {
+    public func rawScore(text: String) -> Double {
         classify(text).rawScore
     }
 
@@ -1030,7 +1030,7 @@ final class AuraClassifier: EscalationDetecting {
     /// features are present, returns `false` regardless of score. This mirrors `nb.py`'s
     /// `InferenceModel.nudge` and stops short/prefix texts from producing unreliable high
     /// scores on very few features — the dominant cause of mid-typing false positives.
-    func nudge(text: String, threshold: Double? = nil) -> Bool {
+    public func nudge(text: String, threshold: Double? = nil) -> Bool {
         // Evidence floor: short texts with few matched features cannot be scored reliably.
         if model.minMatchedFeatures > 0 {
             let feats = features(text)
@@ -1044,7 +1044,7 @@ final class AuraClassifier: EscalationDetecting {
     /// any input — including "" — succeeds. The previous revision returned `nil` for empty
     /// features and `score()` mapped that to 0.0, silently reporting "not escalating"
     /// for a state that is really "no evidence".
-    func classifyDetails(_ text: String) -> (cls: String, confidence: Double, score: Double) {
+    public func classifyDetails(_ text: String) -> (cls: String, confidence: Double, score: Double) {
         let r = classify(text)
         return (r.predictedClass, r.confidence, r.score)
     }
@@ -1058,27 +1058,27 @@ final class AuraClassifier: EscalationDetecting {
 /// test to detect it — the only tell was an os_log line that was itself wrong ("model not
 /// found in bundle" when the file was present but the wrong schema). That is KNOWN-1's
 /// second half: a silent substitution. `failureReason` makes it observable.
-enum AuraDetectorLoad {
+public enum AuraDetectorLoad {
     case model(AuraClassifier)
     case fallback(StubClassifier, reason: AuraModelLoadError)
 
-    var detector: EscalationDetecting {
+    public var detector: EscalationDetecting {
         switch self {
         case .model(let c):       return c
         case .fallback(let s, _): return s
         }
     }
 
-    var isFallback: Bool {
+    public var isFallback: Bool {
         if case .fallback = self { return true }
         return false
     }
 
     /// Feed straight into `AuraSignal.ruleID` so analytics can never confuse stub output
     /// with model output.
-    var ruleID: String { detector.ruleID }
+    public var ruleID: String { detector.ruleID }
 
-    var failureReason: AuraModelLoadError? {
+    public var failureReason: AuraModelLoadError? {
         if case .fallback(_, let r) = self { return r }
         return nil
     }
@@ -1087,7 +1087,7 @@ enum AuraDetectorLoad {
 extension AuraClassifier {
     /// Preferred entry point for the keyboard: always returns a working detector AND the
     /// reason the real one could not be used.
-    static func load(bundle: Bundle = Bundle.main,
+    public static func load(bundle: Bundle = Bundle.main,
                      resource: String = "nb_v0",
                      extension ext: String = "json") -> AuraDetectorLoad {
         do {
@@ -1112,11 +1112,13 @@ extension AuraClassifier {
 /// characteristics do not shift while KNOWN-1 is being closed. Its heuristics are
 /// over-broad and its score is on a different scale from `AuraClassifier.score`
 /// (0 = neutral here, 0.5 = neutral there) — see the issues filed with this change.
-struct StubClassifier: EscalationDetecting {
+public struct StubClassifier: EscalationDetecting {
 
-    var ruleID: String { "stub-v0" }
-    var isFallback: Bool { true }
-    var nudgeThreshold: Double { 0.60 }
+    public init() {}
+
+    public var ruleID: String { "stub-v0" }
+    public var isFallback: Bool { true }
+    public var nudgeThreshold: Double { 0.60 }
 
     private static let highRiskPatterns = [
         "never forgive", "hate you forever", "wish you were dead",
@@ -1130,7 +1132,7 @@ struct StubClassifier: EscalationDetecting {
         "every time", "why can't you", "i'm tired of"
     ]
 
-    func score(text: String) -> Double {
+    public func score(text: String) -> Double {
         // Named `haystack`, not `lowercased`: a local named after a method it calls is the
         // shape of bug that broke the previous revision of this file.
         let haystack = text.lowercased()
