@@ -55,13 +55,45 @@ public struct Watch: Codable, Equatable, Hashable, Sendable, Identifiable {
 
     public var id: String { signal.rawValue }
 
-    public init(signal: SignalKind, isEnabled: Bool = true, scale: Scale = .personal,
+    public init(signal: SignalKind, isEnabled: Bool = true, scale: Scale = .absolute,
                 comparison: Comparison = .atLeast, threshold: Double) {
         self.signal = signal
         self.isEnabled = isEnabled
-        self.scale = scale
         self.comparison = comparison
-        self.threshold = threshold
+        (self.scale, self.threshold) = Watch.answerable(signal: signal, scale: scale,
+                                                        threshold: threshold)
+    }
+
+    /// Stored rules are repaired on the way in, not just new ones.
+    ///
+    /// Every rule already saved on a phone was written with the old default and
+    /// holds an unanswerable harshness condition. Fixing only the code that
+    /// builds new watches would leave those users exactly as broken as before,
+    /// with nothing to tell them why, so the decoder normalises too.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let signal = try c.decode(SignalKind.self, forKey: .signal)
+        self.signal = signal
+        self.isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        self.comparison = try c.decodeIfPresent(Comparison.self, forKey: .comparison) ?? .atLeast
+        (self.scale, self.threshold) = Watch.answerable(
+            signal: signal,
+            scale: try c.decodeIfPresent(Scale.self, forKey: .scale) ?? .absolute,
+            threshold: try c.decode(Double.self, forKey: .threshold))
+    }
+
+    /// Force a watch onto a scale the keyboard can actually answer.
+    ///
+    /// The threshold cannot come along. A personal threshold is measured in
+    /// standard deviations and an absolute one in the signal's own units, so
+    /// carrying 3.5 across would read as "harsher than 3.5" on a scale that
+    /// stops at 1.0 — silence again, by a different route. The default for the
+    /// corrected scale is the honest replacement, and for harshness the pasted
+    /// examples reset it the moment the interview is run again.
+    static func answerable(signal: SignalKind, scale: Scale,
+                           threshold: Double) -> (Scale, Double) {
+        guard scale == .personal, !signal.hasPersonalBaseline else { return (scale, threshold) }
+        return (.absolute, Interview.defaultThreshold(for: signal, scale: .absolute))
     }
 
     public var condition: Condition {
@@ -181,8 +213,16 @@ public struct RuleConfig: Codable, Equatable, Hashable, Sendable {
     public static func from(_ state: Interview.State) -> RuleConfig {
         var watches: [Watch] = []
         for signal in SignalKind.allCases where state.signals.contains(signal) {
+            // `?? .absolute`, and the difference is the whole bug. Harshness is
+            // deliberately never given a level screen — its bar comes from the
+            // examples someone pastes — so nothing ever writes `state.scales`
+            // for it, and the old `?? .personal` therefore made EVERY harshness
+            // watch personal-scale. There is no harshness baseline, so that
+            // condition could never be evaluated and no nudge could ever fire.
+            // The fallback belongs to signals nobody was asked about, and for
+            // those the answerable scale is the absolute one.
             let scale = Interview.scaleIsMeaningful(for: signal)
-                ? (state.scales[signal] ?? .personal)
+                ? (state.scales[signal] ?? .absolute)
                 : .absolute
             let threshold = state.thresholds[signal]
                 ?? Interview.defaultThreshold(for: signal, scale: scale)

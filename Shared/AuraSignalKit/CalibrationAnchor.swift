@@ -86,6 +86,26 @@ public struct CalibrationAnchor: Codable, Equatable, Sendable {
 }
 
 extension SignalKind {
+    /// Whether Aura can ever say "unusual FOR YOU" about this signal.
+    ///
+    /// Only message length can. It is the one signal with a baseline anywhere in
+    /// the product (`PersonalBaseline`, filled from completed messages in the
+    /// keyboard), and a personal threshold without a baseline behind it is not a
+    /// stricter rule or a looser one — it is a condition that can never be
+    /// evaluated, because the keyboard has no number to compare against. The
+    /// rule language reads that as `unknown`, `all` turns one unknown into an
+    /// unknown, and the rule silently never fires.
+    ///
+    /// That is not hypothetical: harshness defaulted to the personal scale and
+    /// this is why no nudge ever appeared. Anything that builds a `Watch`
+    /// consults this, so an unanswerable condition cannot be constructed.
+    public var hasPersonalBaseline: Bool {
+        switch self {
+        case .messageLength: return true
+        case .hostility, .hourOfDay, .dayOfWeek, .correctionRate, .composeDuration: return false
+        }
+    }
+
     /// Whether a model produces this signal, and therefore whether its stored
     /// values expire when the model changes.
     public var isModelDerived: Bool {

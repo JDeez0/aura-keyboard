@@ -496,12 +496,20 @@ private struct LevelSection: View {
                 scale = .absolute
                 threshold = value
             }
-            Button("Actually, just learn what's normal for me") {
-                scale = .personal
-                threshold = PersonalBaseline.defaultThreshold
+            // Offered only where a baseline exists to make it true, which today
+            // is message length alone. It was offered for corrections and for
+            // how long you have been writing as well, and picking it there
+            // produced a condition the keyboard has no number for — so the rule
+            // went quiet permanently, with the screen having just promised the
+            // opposite. An option that cannot work is worse than no option.
+            if signal.hasPersonalBaseline {
+                Button("Actually, just learn what's normal for me") {
+                    scale = .personal
+                    threshold = PersonalBaseline.defaultThreshold
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
         } header: {
             Text(Self.question(for: signal))
         } footer: {
