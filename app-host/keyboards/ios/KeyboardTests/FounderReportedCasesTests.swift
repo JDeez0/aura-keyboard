@@ -116,6 +116,25 @@ final class FounderReportedCasesTests: XCTestCase {
         XCTAssertEqual(try result("adn"), "and")
     }
 
+    /// "awesome" came out as "are one" (founder report 2026-08-14). Splitting
+    /// must be rare and confident: a mistyped long word is a mistyped long
+    /// word, not a sentence.
+    func testMistypedLongWordsAreNeverSplit() throws {
+        for typo in ["awesone", "awexome", "awdsome", "aqesome", "awrsome", "awesime", "aweosme"] {
+            XCTAssertEqual(try result(typo), "awesome", "\(typo) must not be split")
+        }
+        // And the correctly-spelled word is untouched, despite containing
+        // "awe" + "some".
+        XCTAssertEqual(try result("awesome"), "awesome")
+    }
+
+    /// ...while the genuine cases still split, including both halves misspelled.
+    func testGenuineSplitsSurviveTheTightening() throws {
+        XCTAssertEqual(try result("thisworking"), "this working")
+        XCTAssertEqual(try result("thisnworking"), "this working")
+        XCTAssertEqual(try result("thsinworkign"), "this working")
+    }
+
     /// Key distance is graded, not binary: "o" and "e" are six keys apart.
     func testKeyDistanceIsGeometricNotBinary() {
         let adjacent = QWERTYAdjacency.keyDistance(from: "r", to: "t") ?? 0

@@ -38,6 +38,20 @@ public enum SplitWordCorrector {
     /// ordinary typo — "theend" is plausible, but so is a two-edit word.
     public static let minimumLiteralLength = 7
 
+    /// A half that had to be CORRECTED must be at least this long. Three
+    /// letters plus one edit is not evidence of anything: dozens of common
+    /// three-letter words sit one edit apart, which is how "awdsome" became
+    /// "and some" and "aqesome" became "are some" (founder report 2026-08-14,
+    /// reporting "are one"). Exact halves may still be three letters, because
+    /// there the user's own characters vouch for them.
+    public static let minimumFuzzyPartLength = 4
+
+    /// Both halves must be at least this common. Splitting is a claim about
+    /// what someone MEANT to type, and a rare word on either side means the
+    /// claim is weak — "awesome" exact-splits into "awe some", and "awe" is
+    /// rank 14,680 against "some" at 95.
+    public static let maximumPartRank: Int32 = 10_000
+
     public struct Split: Equatable, Sendable {
         public let text: String
         /// Combined frequency rank of the two halves; lower is better.
@@ -69,11 +83,12 @@ public enum SplitWordCorrector {
         // `cut` is the number of characters in the left half.
         for cut in minimumPartLength...(chars.count - minimumPartLength) {
             let left = String(chars[0..<cut])
-            guard let leftRank = lexicon.rank(of: left) else { continue }
+            guard let leftRank = lexicon.rank(of: left), leftRank <= maximumPartRank else { continue }
 
             // (a) The space was simply missed: every character is kept.
             let whole = String(chars[cut...])
-            if whole.count >= minimumPartLength, let rightRank = lexicon.rank(of: whole) {
+            if whole.count >= minimumPartLength, let rightRank = lexicon.rank(of: whole),
+               rightRank <= maximumPartRank {
                 consider(Split(text: left + " " + whole,
                                rank: leftRank &+ rightRank,
                                droppedCharacter: false))
@@ -83,7 +98,7 @@ public enum SplitWordCorrector {
             let dropStart = cut + 1
             guard chars.count - dropStart >= minimumPartLength else { continue }
             let dropped = String(chars[dropStart...])
-            if let rightRank = lexicon.rank(of: dropped) {
+            if let rightRank = lexicon.rank(of: dropped), rightRank <= maximumPartRank {
                 consider(Split(text: left + " " + dropped,
                                rank: leftRank &+ rightRank,
                                droppedCharacter: true))
@@ -104,8 +119,11 @@ public enum SplitWordCorrector {
     /// on each side and `maxTotalEdits` across both — since every extra edit
     /// allowed multiplies the number of readings that "work" and a wrong split
     /// mangles two words instead of one.
-    public static let maxEditsPerPart = 2
-    public static let maxTotalEdits = 3
+    /// One edit, on one side, total. Two independent guesses about two
+    /// different words is not a correction, it is a sentence someone else
+    /// wrote: "awexome" fuzzy-split to "awe one" under the old budget.
+    public static let maxEditsPerPart = 1
+    public static let maxTotalEdits = 2
 
     public static func fuzzySplit(literal: String, lexicon: Lexicon) -> Split? {
         let chars = Array(literal.lowercased())
@@ -114,13 +132,15 @@ public enum SplitWordCorrector {
         /// Best real word for a half: itself when known, else its nearest
         /// neighbour within the per-part edit budget.
         func resolve(_ part: String) -> (word: String, rank: Int32, edits: Int)? {
-            if let rank = lexicon.rank(of: part) { return (part, rank, 0) }
-            guard part.count >= minimumPartLength else { return nil }
-            // A 3-letter half may only be off by one; two edits on three
-            // letters is not a typo, it is a different word.
-            let budget = part.count <= 4 ? 1 : maxEditsPerPart
-            let neighbours = lexicon.neighbours(of: part, maxDistance: budget, limit: 4)
-            guard let best = neighbours.min(by: {
+            // An exact half is vouched for by the user's own characters.
+            if let rank = lexicon.rank(of: part) {
+                return rank <= maximumPartRank ? (part, rank, 0) : nil
+            }
+            // Correcting a half is a second guess stacked on the split itself,
+            // so it takes a longer half to earn it.
+            guard part.count >= minimumFuzzyPartLength else { return nil }
+            let neighbours = lexicon.neighbours(of: part, maxDistance: maxEditsPerPart, limit: 4)
+            guard let best = neighbours.filter({ $0.rank <= maximumPartRank }).min(by: {
                 ($0.distance, $0.rank) < ($1.distance, $1.rank)
             }) else { return nil }
             return (best.word, best.rank, best.distance)
