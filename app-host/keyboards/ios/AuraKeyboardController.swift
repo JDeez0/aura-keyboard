@@ -3400,7 +3400,50 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         return text.replacingOccurrences(of: "'", with: "\u{2019}")
     }
 
+    /// Apply the correction the bar has been previewing to the word in front of
+    /// the caret, and retire the taps that described it.
+    ///
+    /// Shared by space and by word-ending punctuation, which must behave
+    /// identically — the whole point of the founder's report is that they did
+    /// not. Returns what the word actually became (the correction if one was
+    /// applied, otherwise the literal), which the caller cannot find out by
+    /// re-reading the proxy.
+    @discardableResult
+    private func commitPendingWord(before: String, mayAssist: Bool) -> String? {
+        var committedWord: String?
+        if mayAssist, let engine = suggestionEngine {
+            let word = TextEditing.currentWord(before: before)
+            if !word.isEmpty {
+                if Self.useContextCorrector {
+                    committedWord = applyContextCorrection(for: word, before: before,
+                                                           engine: engine) ?? word
+                } else if let correction = engine.autocorrection(for: word),
+                          correction.isDefault {
+                    let corrected = LexiconSuggestionEngine.matchCase(of: word, to: correction.text)
+                    if replaceCurrentWord(with: corrected) {
+                        pendingRevertibleCorrection = (literal: word, corrected: corrected)
+                    }
+                }
+            }
+        }
+        // The word is committed; its taps no longer describe the next word.
+        if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
+        return committedWord
+    }
+
     private func insertCharacter(_ text: String) {
+        // A period, comma or question mark finishes the word in front of it
+        // just as surely as a space does, so it commits the pending correction
+        // the same way — otherwise a sentence ending in a typo keeps the typo
+        // purely because it was the last word (founder report, 2026-08-14).
+        // Runs BEFORE the mark is inserted: the correction rewrites the word,
+        // and the mark has to land after the finished word, not inside it.
+        if TextEditing.commitsPendingWord(text) {
+            let before = textDocumentProxy.documentContextBeforeInput ?? ""
+            let mayAssist = fieldTraits.permitsTextAssistance && !hasNonEmptySelection
+            commitPendingWord(before: before, mayAssist: mayAssist)
+        }
+
         modeMachine.handle(.characterInserted(text))
         lastSpaceInsertedAt = nil
         let inserted = typographic(text)
@@ -3490,11 +3533,6 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         //   • no active selection — the delete would eat the selection instead
         //     of the trailing space/word. See `replaceCurrentWord`.
         let mayAssist = fieldTraits.permitsTextAssistance && !hasNonEmptySelection
-        // What actually ends up in the document for the word being committed —
-        // the correction if one is applied, otherwise the literal. Captured
-        // rather than re-read, because the proxy cannot be read back
-        // synchronously (see `applyRetroCorrection`).
-        var committedWord: String?
 
         // Double-space → ". " (matches the system keyboard). Only within a
         // short window, and only after a word character.
@@ -3519,23 +3557,11 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         // the bar, so nothing is unrecoverable — and a backspace in the very
         // next instant reverts the whole word, not just the space; see
         // `pendingRevertibleCorrection`.
-        if mayAssist, let engine = suggestionEngine {
-            let word = TextEditing.currentWord(before: before)
-            if !word.isEmpty {
-                if Self.useContextCorrector {
-                    committedWord = applyContextCorrection(for: word, before: before,
-                                                           engine: engine) ?? word
-                } else if let correction = engine.autocorrection(for: word),
-                          correction.isDefault {
-                    let corrected = LexiconSuggestionEngine.matchCase(of: word, to: correction.text)
-                    if replaceCurrentWord(with: corrected) {
-                        pendingRevertibleCorrection = (literal: word, corrected: corrected)
-                    }
-                }
-            }
-        }
-        // The word is committed; its taps no longer describe the next word.
-        if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
+        // What actually ends up in the document for the word being committed —
+        // the correction if one is applied, otherwise the literal. Captured
+        // rather than re-read, because the proxy cannot be read back
+        // synchronously (see `applyRetroCorrection`).
+        let committedWord = commitPendingWord(before: before, mayAssist: mayAssist)
 
         modeMachine.handle(.spaceInserted)
         lastSpaceInsertedAt = Date()

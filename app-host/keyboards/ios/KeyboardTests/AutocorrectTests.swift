@@ -303,3 +303,34 @@ final class AutocorrectTests: XCTestCase {
         XCTAssertEqual(lexicon.rank(of: "beta"), 5)
     }
 }
+
+/// "placing a period after a word should activate autocorrect the same way
+/// putting a space does ... or a comma or question mark" — founder, 2026-08-14.
+final class PunctuationCommitsWordTests: XCTestCase {
+
+    func testSentenceAndClauseEndingMarksCommit() {
+        for mark in [".", ",", "!", "?", ";", ":"] {
+            XCTAssertTrue(TextEditing.commitsPendingWord(mark), "\(mark) should commit")
+        }
+    }
+
+    /// These live INSIDE a word or open a new one, so the word before them is
+    /// not finished. The apostrophe and hyphen are not even word boundaries.
+    func testIntraWordAndOpeningMarksDoNotCommit() {
+        for mark in ["'", "\u{2019}", "-", "(", "[", "\"", "@", "/", "#", " ", ""] {
+            XCTAssertFalse(TextEditing.commitsPendingWord(mark), "\(mark) must not commit")
+        }
+    }
+
+    func testOnlySingleCharactersCommit() {
+        XCTAssertFalse(TextEditing.commitsPendingWord("..."))
+        XCTAssertFalse(TextEditing.commitsPendingWord(". "))
+    }
+
+    /// The mark is inserted after the commit, so the word it closes is the one
+    /// the corrector sees — a period does not become part of the word.
+    func testAWordIsStillReadableRightBeforeTheMark() {
+        XCTAssertEqual(TextEditing.currentWord(before: "hello wrold"), "wrold")
+        XCTAssertEqual(TextEditing.currentWord(before: "hello wrold."), "")
+    }
+}

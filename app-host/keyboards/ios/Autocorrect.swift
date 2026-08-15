@@ -582,6 +582,20 @@ public enum TextEditing {
           || character == "'" || character == "\u{2019}" || character == "-")
     }
 
+    /// Punctuation that finishes the word before it, and so must commit the
+    /// pending autocorrection exactly as a space does (founder report,
+    /// 2026-08-14: "placing a period after a word should activate autocorrect
+    /// the same way putting a space does ... or a comma or question mark").
+    ///
+    /// Deliberately only the marks that CLOSE a word. An apostrophe and a
+    /// hyphen live inside words, and an opening bracket or quote starts one, so
+    /// none of them mean the word before is finished — several are not even
+    /// word boundaries above.
+    public static func commitsPendingWord(_ text: String) -> Bool {
+        guard text.count == 1, let character = text.first else { return false }
+        return ".,!?;:".contains(character)
+    }
+
     /// The partial word immediately before the cursor. Empty when the cursor
     /// sits after a boundary character.
     public static func currentWord(before text: String) -> String {
