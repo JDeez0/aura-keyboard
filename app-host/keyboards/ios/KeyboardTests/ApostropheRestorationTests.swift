@@ -45,3 +45,37 @@ final class ApostropheRestorationTests: XCTestCase {
         XCTAssertNil(makeLexicon().apostropheRestoration(of: "qwertyu"))
     }
 }
+
+/// With smart quotes on, the keyboard types U+2019 — including in the
+/// contractions it just inserted. Every lookup must fold that back, or a word
+/// Aura itself produced reads as out-of-vocabulary and becomes a target.
+final class TypographicApostropheTests: XCTestCase {
+
+    private func makeLexicon() -> Lexicon {
+        Lexicon(entries: ["you", "your", "you're", "were", "we're", "it's"]
+            .enumerated().map { (word: $1, rank: Int32($0)) })
+    }
+
+    func testCurlyApostropheStillMatchesTheLexicon() {
+        let lexicon = makeLexicon()
+        XCTAssertNotNil(lexicon.rank(of: "you\u{2019}re"))
+        XCTAssertEqual(lexicon.rank(of: "you\u{2019}re"), lexicon.rank(of: "you're"))
+        XCTAssertTrue(lexicon.contains("we\u{2019}re"))
+    }
+
+    func testCurlyFormIsNotTreatedAsAMisspelling() {
+        // The literal is a known word, so the absolute rule protects it.
+        let lexicon = makeLexicon()
+        let decision = TapAwareCorrector.decide(
+            literal: "you\u{2019}re", taps: nil, keyboard: nil, previousWord: nil,
+            lexicon: lexicon, languageModel: UniformLanguageModel())
+        guard case .leaveLiteral = decision else {
+            return XCTFail("a contraction Aura typed must not be corrected: \(decision)")
+        }
+    }
+
+    func testWordBoundaryTreatsBothApostrophes() {
+        XCTAssertEqual(TextEditing.currentWord(before: "we\u{2019}re"), "we\u{2019}re")
+        XCTAssertEqual(TextEditing.currentWord(before: "we're"), "we're")
+    }
+}

@@ -67,34 +67,53 @@ public enum RetroCorrector {
     ]
 
     static let rules: [Rule] = [
-        // "Were going" -> "We're going". Only at a sentence start: mid-sentence
-        // the subject before it decides, and "they were going" is correct.
+        // "Were going" -> "We're going". The strongest rule of the set, and the
+        // only one where a gerund is decisive: sentence-initial "Were" is a
+        // yes/no question, so English puts the subject straight after the
+        // auxiliary. Google Books `_START_ Were *` returns they/you/the/there/
+        // not/it/we/these/I/this and ZERO -ing words -- the gerund is not merely
+        // correlated with the answer, it is incompatible with the alternative.
+        // Mid-sentence it collapses (that/and/if/when/but/because are top-10
+        // left contexts for BOTH readings), which is why this never fires there.
         Rule(literal: "were", corrected: "we're",
              leftBlockers: pluralSubjects, requiresSentenceStart: true,
              gerundConfirms: true, followers: predicateAdjectives),
 
-        // "your going" -> "you're going". A possessive cannot precede a gerund
-        // used as a verb, nor a predicate adjective.
+        // "your going" -> "you're going". The gerund needs help here: a
+        // possessive can precede an attributive gerund ("your running shoes"),
+        // and "of your going" is a legitimate noun phrase, so the prepositions
+        // that introduce one are blocked.
         Rule(literal: "your", corrected: "you're",
-             leftBlockers: [], requiresSentenceStart: false,
+             leftBlockers: ["of", "about", "to", "in", "for", "on", "with",
+                            "at", "from", "prevent", "justify"],
+             requiresSentenceStart: false,
              gerundConfirms: true, followers: predicateAdjectives),
 
-        // "its going" -> "it's going".
+        // "its been" -> "it's been". A possessive cannot precede "been", which
+        // makes this one unconditional -- unlike "its" + gerund, which reads
+        // perfectly well as a possessive ("its running costs", "its opening
+        // hours") and is therefore NOT used.
         Rule(literal: "its", corrected: "it's",
              leftBlockers: [], requiresSentenceStart: false,
-             gerundConfirms: true, followers: predicateAdjectives),
+             gerundConfirms: false,
+             followers: Set(["been", "gonna"]).union(predicateAdjectives)),
 
-        // "their going" -> "they're going".
+        // "their the" -> "they're the". Two determiners cannot stack, so a
+        // determiner after a possessive rules the possessive out. Gerunds are
+        // not used for the same reason as "its".
         Rule(literal: "their", corrected: "they're",
              leftBlockers: [], requiresSentenceStart: false,
-             gerundConfirms: true, followers: predicateAdjectives),
+             gerundConfirms: false,
+             followers: Set(["the", "my", "your", "our", "his", "her", "a", "an"])
+                 .union(predicateAdjectives)),
 
-        // "lets go" -> "let's go". The left blockers are the third-person
-        // subjects that make "lets" the ordinary verb ("it lets you in").
+        // "Lets go" -> "Let's go". SENTENCE-INITIAL ONLY. "lets you" is a fifth
+        // of all occurrences of "lets" and is the correct third-person verb
+        // ("it lets you sleep"), and the subject can be any noun at all ("my
+        // phone lets you..."), so no blocker list can be complete. At a
+        // sentence start there is no subject for that reading to use.
         Rule(literal: "lets", corrected: "let's",
-             leftBlockers: ["it", "that", "which", "he", "she", "this", "who",
-                            "one", "system", "app", "site", "tool"],
-             requiresSentenceStart: false,
+             leftBlockers: [], requiresSentenceStart: true,
              gerundConfirms: false, followers: baseVerbs),
     ]
 

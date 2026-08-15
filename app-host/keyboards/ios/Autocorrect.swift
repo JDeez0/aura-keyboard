@@ -163,7 +163,19 @@ public struct Lexicon: Sendable {
     /// if this spelling is a real word, unknown, or ambiguous. See
     /// `apostropheRestorations`.
     public func apostropheRestoration(of word: String) -> String? {
-        apostropheRestorations[word.lowercased()]
+        apostropheRestorations[Self.normalized(word)]
+    }
+
+    /// Lowercased, with a typographic apostrophe folded back to a straight one.
+    ///
+    /// The lexicon stores "you're" with U+0027, but with smart quotes enabled
+    /// the keyboard types U+2019 — so without folding, every contraction it had
+    /// just correctly inserted would read back as out-of-vocabulary and become
+    /// a correction target.
+    static func normalized(_ word: String) -> String {
+        let lowered = word.lowercased()
+        guard lowered.contains("\u{2019}") else { return lowered }
+        return lowered.replacingOccurrences(of: "\u{2019}", with: "'")
     }
 
     public var isEmpty: Bool { words.isEmpty }
@@ -174,7 +186,7 @@ public struct Lexicon: Sendable {
     }
 
     public func rank(of word: String) -> Int32? {
-        let needle = word.lowercased()
+        let needle = Self.normalized(word)
         guard let first = needle.first, let range = firstCharacterIndex[first] else { return nil }
         var low = range.lowerBound
         var high = range.upperBound
@@ -216,7 +228,7 @@ public struct Lexicon: Sendable {
     /// keyboard neighbours) so this stays cheap enough for the typing path.
     public func neighbours(of word: String, maxDistance: Int, limit: Int) -> [(word: String, distance: Int, rank: Int32)] {
         guard limit > 0, !word.isEmpty else { return [] }
-        let needle = Array(word.lowercased())
+        let needle = Array(Self.normalized(word))
         guard let first = needle.first else { return [] }
 
         var buckets: [Character] = [first]
@@ -563,7 +575,11 @@ public enum TextEditing {
 
     /// Characters that end a word for suggestion purposes.
     public static func isWordBoundary(_ character: Character) -> Bool {
-        !(character.isLetter || character.isNumber || character == "'" || character == "-")
+        // U+2019 counts too: with smart quotes on that is the apostrophe our
+        // own corrections insert, and treating it as a boundary would split
+        // a contraction into two words for every decision downstream.
+        !(character.isLetter || character.isNumber
+          || character == "'" || character == "\u{2019}" || character == "-")
     }
 
     /// The partial word immediately before the cursor. Empty when the cursor

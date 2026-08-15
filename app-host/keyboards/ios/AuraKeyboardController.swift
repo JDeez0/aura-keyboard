@@ -2868,12 +2868,13 @@ final class AuraKeyboardController: UIInputViewController {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let plan = TextEditing.replacementPlan(precedingText: before, replacement: replacement)
         guard plan.deleteCount > 0 else { return false }
+        let inserted = typographic(plan.insert)
         for _ in 0..<plan.deleteCount { textDocumentProxy.deleteBackward() }
-        textDocumentProxy.insertText(plan.insert)
+        textDocumentProxy.insertText(inserted)
         // An autocorrection replaces the user's own characters with Aura's, so the net
         // authorship is unchanged in intent but the counts must still track the edit.
         authorship.recordDeletion(characterCount: plan.deleteCount)
-        authorship.recordInsertion(plan.insert)
+        authorship.recordInsertion(inserted)
         return true
     }
 
@@ -2884,10 +2885,11 @@ final class AuraKeyboardController: UIInputViewController {
     private func revertCorrection(_ correction: (literal: String, corrected: String)) {
         modeMachine.handle(.backspaced)
         let plan = TextEditing.revertPlan(literal: correction.literal, corrected: correction.corrected)
+        let inserted = typographic(plan.insert)
         for _ in 0..<plan.deleteCount { textDocumentProxy.deleteBackward() }
-        textDocumentProxy.insertText(plan.insert)
+        textDocumentProxy.insertText(inserted)
         authorship.recordDeletion(characterCount: plan.deleteCount)
-        authorship.recordInsertion(plan.insert)
+        authorship.recordInsertion(inserted)
         // The user just told us this correction was wrong — same signal as
         // rejecting it from the suggestion bar.
         suggestionEngine?.rememberUserChoice(plan.insert)
@@ -3333,15 +3335,29 @@ extension AuraKeyboardController: KeyboardViewDelegate {
     /// So: mode event first (the key's text was already case-resolved when the
     /// layout was built), then the document edit, then let the callback have
     /// the final word.
+    /// Straight apostrophes become typographic ones when the field asks for
+    /// smart quotes.
+    ///
+    /// UIKit performs this substitution only for the SYSTEM keyboard — a custom
+    /// keyboard gets no such service, so every apostrophe Aura types, whether
+    /// from the key or from a correction like "you're", lands as U+0027 where
+    /// Apple's keyboard would have produced U+2019. Applied at every insertion
+    /// point so the two can never disagree with each other.
+    private func typographic(_ text: String) -> String {
+        guard textDocumentProxy.smartQuotesType != .no, text.contains("'") else { return text }
+        return text.replacingOccurrences(of: "'", with: "\u{2019}")
+    }
+
     private func insertCharacter(_ text: String) {
         modeMachine.handle(.characterInserted(text))
         lastSpaceInsertedAt = nil
-        textDocumentProxy.insertText(text)
+        let inserted = typographic(text)
+        textDocumentProxy.insertText(inserted)
         // S3's ledger is updated HERE — in the key handler — and never in
         // `textDidChange`, which also fires for paste, dictation, autofill and the host
         // app writing into its own field. Those are exactly the characters S3 must not
         // credit to the user.
-        authorship.recordInsertion(text)
+        authorship.recordInsertion(inserted)
         rebuildLayout()
     }
 
@@ -3399,7 +3415,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
     /// context. A simple letter/apostrophe tokenisation — good enough for an LM
     /// prior, and robust to punctuation.
     private func previousWord(in text: String, currentWord: String) -> String? {
-        let tokens = text.split { !$0.isLetter && $0 != "'" }
+        let tokens = text.split { !$0.isLetter && $0 != "'" && $0 != "\u{2019}" }
         guard tokens.count >= 2 else { return nil }
         return String(tokens[tokens.count - 2])
     }
@@ -3481,7 +3497,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         // Expect "... previous next " — the space we just inserted is the tail.
         guard before.hasSuffix(" ") else { return }
 
-        let tokens = before.split { !$0.isLetter && $0 != "'" }
+        let tokens = before.split { !$0.isLetter && $0 != "'" && $0 != "\u{2019}" }
         guard tokens.count >= 2 else { return }
         let next = String(tokens[tokens.count - 1])
         let previous = String(tokens[tokens.count - 2])
@@ -3499,10 +3515,11 @@ extension AuraKeyboardController: KeyboardViewDelegate {
                                                   replacement: corrected)
         guard before.hasSuffix("\(previous) \(next) ") else { return }
 
+        let inserted = typographic(plan.insert)
         for _ in 0..<plan.deleteCount { textDocumentProxy.deleteBackward() }
-        textDocumentProxy.insertText(plan.insert)
+        textDocumentProxy.insertText(inserted)
         authorship.recordDeletion(characterCount: plan.deleteCount)
-        authorship.recordInsertion(plan.insert)
+        authorship.recordInsertion(inserted)
 
         // Same revert affordance an ordinary autocorrection gets: a tappable
         // chip in the bar. Backspace-revert is deliberately NOT armed — that

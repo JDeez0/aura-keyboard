@@ -18,10 +18,36 @@ final class RetroCorrectorTests: XCTestCase {
         XCTAssertEqual(fix("were", next: "heading"), "we're")
     }
 
-    func testGerundDecidesTheOtherContractions() {
+    func testGerundDecidesYoure() {
         XCTAssertEqual(fix("your", before: "hope", next: "going"), "you're")
-        XCTAssertEqual(fix("its", before: "know", next: "raining"), "it's")
-        XCTAssertEqual(fix("their", before: "think", next: "coming"), "they're")
+    }
+
+    /// "its been" is unconditional — a possessive cannot precede "been".
+    func testBeenDecidesIts() {
+        XCTAssertEqual(fix("its", before: "know", next: "been"), "it's")
+    }
+
+    /// Two determiners cannot stack, so a determiner rules the possessive out.
+    func testStackedDeterminerDecidesTheyre() {
+        XCTAssertEqual(fix("their", before: "think", next: "the"), "they're")
+        XCTAssertEqual(fix("their", before: "said", next: "a"), "they're")
+    }
+
+    /// Attributive gerunds are why "its"/"their" do NOT use the -ing test:
+    /// "its running costs" and "their running shoes" are ordinary possessives.
+    /// (LanguageTool rates this pattern medium precision at best.)
+    func testAttributiveGerundsAfterPossessivesAreLeftAlone() {
+        XCTAssertNil(fix("its", before: "cut", next: "running"))
+        XCTAssertNil(fix("its", before: "check", next: "opening"))
+        XCTAssertNil(fix("their", before: "wore", next: "running"))
+    }
+
+    /// "of your going" is a legitimate noun phrase.
+    func testPrepositionBeforeYourBlocksTheGerundRule() {
+        for preposition in ["of", "about", "to", "in", "for", "with"] {
+            XCTAssertNil(fix("your", before: preposition, next: "going"),
+                         "\"\(preposition) your going\" is a noun phrase")
+        }
     }
 
     func testPredicateAdjectiveDecidesYoure() {
@@ -29,9 +55,14 @@ final class RetroCorrectorTests: XCTestCase {
         XCTAssertEqual(fix("your", before: "so", next: "right"), "you're")
     }
 
-    func testBaseVerbDecidesLets() {
-        XCTAssertEqual(fix("lets", before: "so", next: "go"), "let's")
+    /// Sentence-initial only. "lets you" is a fifth of all occurrences of
+    /// "lets" and is the correct third-person verb, and the subject can be any
+    /// noun at all, so no blocker list could ever be complete.
+    func testBaseVerbDecidesLetsOnlyAtASentenceStart() {
+        XCTAssertEqual(fix("lets", next: "go"), "let's")
         XCTAssertEqual(fix("lets", next: "meet"), "let's")
+        XCTAssertNil(fix("lets", before: "phone", next: "go"))
+        XCTAssertNil(fix("lets", before: "so", next: "go"))
     }
 
     // MARK: Must not fire — the half that matters
@@ -50,8 +81,10 @@ final class RetroCorrectorTests: XCTestCase {
         XCTAssertNil(fix("were", before: "everyone", next: "waiting"))
     }
 
-    func testLetsStaysAVerbAfterAThirdPersonSubject() {
-        for subject in ["it", "that", "which", "he", "she", "who"] {
+    func testLetsStaysAVerbAfterAnySubjectAtAll() {
+        // Including nouns a blocker list would never have contained.
+        for subject in ["it", "that", "which", "he", "she", "who", "phone",
+                        "app", "feature", "setting"] {
             XCTAssertNil(fix("lets", before: subject, next: "go"),
                          "\"\(subject) lets go\" is the verb")
         }
@@ -65,10 +98,8 @@ final class RetroCorrectorTests: XCTestCase {
     }
 
     func testNounsEndingInIngAreNotGerunds() {
-        // "your thing", "its ceiling" — the -ing test must not fire on these.
-        XCTAssertNil(fix("your", before: "of", next: "thing"))
-        XCTAssertNil(fix("its", before: "of", next: "ceiling"))
-        XCTAssertNil(fix("their", before: "of", next: "building"))
+        // "your thing" — the -ing test must not fire on these.
+        XCTAssertNil(fix("your", before: "hey", next: "thing"))
         XCTAssertFalse(RetroCorrector.isGerund("thing"))
         XCTAssertFalse(RetroCorrector.isGerund("king"))
         XCTAssertTrue(RetroCorrector.isGerund("going"))
