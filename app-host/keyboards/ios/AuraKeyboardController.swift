@@ -386,9 +386,9 @@ final class AuraKeyboardController: UIInputViewController {
     /// retiring those does not silently retire this.
     static let enableHostChromeProbe = true
 
-    /// The last line emitted, so a keyboard that lays out dozens of times per
+    /// The last reading taken, so a keyboard that lays out dozens of times per
     /// appearance logs once per genuine change instead of flooding the capture.
-    private var lastHostChromeProbeLine: String?
+    private var lastHostChromeProbeGeometry: HostChromeProbe.Geometry?
 
     /// Unlike every other log line in this file, this one interpolates real
     /// numbers, so it needs `privacy: .public` or os_log redacts it to
@@ -422,9 +422,14 @@ final class AuraKeyboardController: UIInputViewController {
         // will not redraw anything by itself.
         HostChromeProbe.lastVerdict = HostChromeProbe.verdict(for: geometry)
 
+        // De-duplicate on the VALUE, not on the formatted line. This runs on
+        // every layout pass, and `description` costs fourteen `String(format:)`
+        // calls — small, but this file has spent two rounds on input latency
+        // and there is no reason to pay it once a pass to discover nothing
+        // moved. `Geometry` is `Equatable` precisely for this.
+        guard geometry != lastHostChromeProbeGeometry else { return }
+        lastHostChromeProbeGeometry = geometry
         let line = HostChromeProbe.description(of: geometry)
-        guard line != lastHostChromeProbeLine else { return }
-        lastHostChromeProbeLine = line
         // `notice`, not `debug`: this is a one-shot measurement taken during a
         // live capture session with the founder, deduplicated to a handful of
         // lines per appearance. Debug-level records are the ones a busy system
