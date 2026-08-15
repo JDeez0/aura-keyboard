@@ -78,11 +78,26 @@ fi
 # Test suites. GitHub Actions was disabled on 2026-08-11 (founder decision —
 # macOS runner billing), so this hook is now the only automated gate. Each
 # suite runs only when files it covers are staged, keeping the no-op commit
-# path fast. The iOS/UIKit compile check (old ios-build.yml) has no Linux
-# equivalent — that layer is verified only by real VM builds.
+# path fast. Nothing here type-checks the UIKit layer — that is verified only
+# by a real Mac build — but step 5 does at least parse it.
 # ---------------------------------------------------------------------------
 
-# 5. Swift tests (SwiftPM, Linux-compilable layer). ~5s warm; first run after
+# 5. Swift SYNTAX on staged .swift files (~40ms each). `swift build` excludes
+#    every UIKit/SwiftUI file on Linux, so until this ran, a stray brace in
+#    AuraKeyboardController.swift could pass the whole hook and only surface
+#    on the paid Mac runner ten minutes later — which is exactly what
+#    happened on 2026-08-14. Syntax only: no type errors, no missing APIs.
+sw=()
+while IFS= read -r f; do
+  case "$f" in *.swift) [ -f "$f" ] && sw+=("$f");; esac
+done <<< "$staged"
+if [ ${#sw[@]} -gt 0 ]; then
+  run "swift parse" bash scripts/swift_parse_check.sh "${sw[@]}"
+else
+  skip "swift parse" "no swift files staged"
+fi
+
+# 6. Swift tests (SwiftPM, Linux-compilable layer). ~5s warm; first run after
 #    a toolchain change rebuilds and takes minutes — that cost is real but
 #    rare, and losing the suite entirely would be worse.
 if echo "$staged" | grep -qE '(\.swift$|^Package\.swift$)'; then
@@ -91,14 +106,14 @@ else
   skip "swift tests" "no swift files staged"
 fi
 
-# 6. Python test suite (~13s), when any .py is staged.
+# 7. Python test suite (~13s), when any .py is staged.
 if [ ${#py[@]} -gt 0 ]; then
   run "python tests" bash scripts/test.sh
 else
   skip "python tests" "no python files staged"
 fi
 
-# 7. Classifier/signal parity (<1s), when either side of the parity boundary
+# 8. Classifier/signal parity (<1s), when either side of the parity boundary
 #    is staged (Python trainer, parity harness, or the Swift/Kotlin ports).
 if echo "$staged" | grep -qE '(^classifier/|^tools/parity/|AuraClassifier|AuraSignal)'; then
   run "parity verify" python3 tools/parity/check_parity.py verify

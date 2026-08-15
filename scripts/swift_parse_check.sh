@@ -21,7 +21,8 @@
 # `swift build` get checked twice, harmlessly.
 #
 # Usage:
-#   scripts/swift_parse_check.sh
+#   scripts/swift_parse_check.sh              # every .swift file in the repo
+#   scripts/swift_parse_check.sh FILE...      # just these (pre-commit hook)
 
 set -uo pipefail
 
@@ -42,7 +43,13 @@ while IFS= read -r -d '' file; do
         echo "$output" | sed 's/^/      /'
         failures=$((failures + 1))
     fi
-done < <(find . -name "*.swift" -not -path "./.git/*" -print0)
+done < <(
+    if [ "$#" -gt 0 ]; then
+        printf '%s\0' "$@"
+    else
+        find . -name "*.swift" -not -path "./.git/*" -print0
+    fi
+)
 
 echo
 echo "swift-parse-check: $checked files, $failures failed"
