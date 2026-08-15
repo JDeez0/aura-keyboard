@@ -162,4 +162,46 @@ final class StarterRuleSeedingTests: XCTestCase {
         XCTAssertEqual(config.nudgePrompt.value, Rule.seededBotMessage.value,
                        "the card must show the seeded rule's rung-2 copy")
     }
+
+    // MARK: Multiple rules
+
+    /// The interview can produce more than one rule now ("there's something
+    /// else"), and every one of them has to reach the keyboard. Taking only the
+    /// first silently ignored everything someone said after the first answer.
+    func testEveryWatchRuleReachesTheKeyboard() {
+        var long = Rule.seeded(now: now)
+        long.watchConfig = RuleConfig(
+            describedAs: "long ones",
+            watches: [Watch(signal: .messageLength, scale: .absolute, threshold: 500)])
+
+        var late = Rule.seeded(now: now)
+        late.watchConfig = RuleConfig(
+            describedAs: "late ones",
+            watches: [Watch(signal: .hourOfDay, scale: .absolute, threshold: 0)],
+            hours: Interview.HourWindow(start: 23, end: 2))
+
+        let config = KeyboardConfig.derive(from: [long, late])
+        let rule = config.flagRule
+        XCTAssertNotNil(rule)
+
+        // Either reason alone is enough — they are separate things the user
+        // asked to be caught, so the join is OR.
+        XCTAssertTrue(rule!.fires(Evidence(absolute: [.messageLength: 900, .hourOfDay: 14])))
+        XCTAssertTrue(rule!.fires(Evidence(absolute: [.messageLength: 20, .hourOfDay: 23.5])))
+        XCTAssertFalse(rule!.fires(Evidence(absolute: [.messageLength: 20, .hourOfDay: 14])))
+    }
+
+    func testASingleWatchRuleIsNotWrappedPointlessly() {
+        var only = Rule.seeded(now: now)
+        only.watchConfig = RuleConfig(
+            describedAs: "long ones",
+            watches: [Watch(signal: .messageLength, scale: .absolute, threshold: 500)])
+        XCTAssertEqual(KeyboardConfig.derive(from: [only]).flagRule,
+                       only.watchConfig!.compile())
+    }
+
+    func testNoWatchConfigMeansNoRuleRatherThanAnEmptyOne() {
+        XCTAssertNil(KeyboardConfig.derive(from: [Rule.seeded(now: now)]).flagRule,
+                     "a rule with no interview behind it must not become a rule that fires")
+    }
 }

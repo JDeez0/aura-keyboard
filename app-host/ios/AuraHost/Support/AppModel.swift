@@ -97,17 +97,16 @@ final class AppModel: ObservableObject {
         pushKeyboardConfig()
     }
 
-    /// Turn a finished interview into the user's rule.
+    /// Turn a finished interview into a rule.
     ///
-    /// Replaces the seeded starter rule entirely (founder, 2026-08-15: "a fresh
-    /// install should go straight to the interview instead of getting the seeded
-    /// rule"). The seed existed only because flagging was switched off with
-    /// nothing telling anyone; an interview the user actually answered is a
-    /// better answer to that than a rule Aura invented for them — and it is
-    /// theirs, which is what licenses the nudge quoting it back.
+    /// APPENDS. It used to update `rules.first`, which was fine while the
+    /// interview produced exactly one rule and became a bug the moment it could
+    /// produce two: answering "there's something else" silently overwrote the
+    /// answer before it. Someone who told Aura two things would have been left
+    /// with one and no indication which.
     func saveInterviewResult(_ config: RuleConfig) {
         let now = deps.clock.now
-        var rule = document.rules.first ?? Rule.seeded(now: now)
+        var rule = Rule.seeded(now: now)
         // `truncating:` is the validated path for text a person typed into
         // Aura's own UI — it is the initialiser the rule editor uses, and it
         // returns nil rather than storing something malformed.
@@ -123,6 +122,18 @@ final class AppModel: ObservableObject {
         if document.onboarding.firstRuleCreatedAt == nil {
             document.onboarding.firstRuleCreatedAt = now
         }
+        save()
+        pushKeyboardConfig()
+    }
+
+    /// Forget what Aura watches for, so the conversation can start clean.
+    ///
+    /// Only rules that CAME from the interview. A rule someone built in the
+    /// editor is theirs and is not the dialogue's to discard, and neither are
+    /// reflections, preferences or anything else — this is deliberately much
+    /// narrower than `deleteAllData`.
+    func clearWatchRules() {
+        document.rules.removeAll { $0.watchConfig != nil }
         save()
         pushKeyboardConfig()
     }

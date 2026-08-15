@@ -42,10 +42,14 @@ extension KeyboardConfig {
                 nudgePrompt: prompt
             )
         }
-        // The user's own rule, if they have answered the interview. Only ONE
-        // is carried: the keyboard evaluates a single tree, and combining
-        // several users' worth of rules is a question nobody has asked yet.
-        let watched = enabled.compactMap(\.watchConfig).first.map { $0.compile() }
+        // EVERY rule the interview produced, joined by OR. Each one is a
+        // separate thing the user asked to be caught, so any of them firing is
+        // a reason to speak up — and taking only the first, as this did
+        // originally, silently ignored everything someone said after "there's
+        // something else".
+        let compiled = enabled.compactMap(\.watchConfig).map { $0.compile() }
+        let watched: FlagRule? = compiled.isEmpty ? nil
+            : (compiled.count == 1 ? compiled[0] : .any(compiled))
         return KeyboardConfig(
             isContentAnalysisEnabled: true,
             lowestThreshold: enabled.map(\.trigger.effectiveThreshold).min() ?? 1.0,

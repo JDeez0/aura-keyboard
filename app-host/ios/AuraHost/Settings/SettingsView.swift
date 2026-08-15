@@ -11,6 +11,8 @@ struct SettingsView: View {
 
     @EnvironmentObject private var model: AppModel
     @State private var showingDeleteConfirmation = false
+    @State private var showingRestartConfirmation = false
+    @State private var showingInterview = false
     @State private var exportURL: ExportPayload?
 
     struct ExportPayload: Identifiable {
@@ -28,6 +30,7 @@ struct SettingsView: View {
                 exemptionsSection
                 privacySection
                 aboutSection
+                restartSection
             }
             .navigationTitle("Settings")
             .confirmationDialog(
@@ -42,6 +45,24 @@ struct SettingsView: View {
             } message: {
                 Text("Your rules, reflections and settings are removed from this device. There is no copy anywhere else.")
             }
+            .confirmationDialog(
+                "Start the conversation over?",
+                isPresented: $showingRestartConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Start over", role: .destructive) {
+                    model.clearWatchRules()
+                    showingInterview = true
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Aura forgets what it currently watches for and asks you again from the beginning. Your notes, and everything else in here, stay exactly as they are.")
+            }
+            .sheet(isPresented: $showingInterview) {
+                NavigationStack {
+                    InterviewView { model.saveInterviewResult($0) }
+                }
+            }
             .sheet(item: $exportURL) { payload in
                 ShareSheet(data: payload.data, filename: "aura-export.json")
             }
@@ -49,6 +70,25 @@ struct SettingsView: View {
     }
 
     // MARK: Sections
+
+    /// Bottom of the page, quiet on purpose.
+    ///
+    /// The row near the top edits what Aura watches for; this starts the whole
+    /// conversation again from the first question. They are genuinely different
+    /// things — one is changing a setting, the other is telling Aura you were
+    /// wrong about yourself, which people do, and which a toggle cannot express.
+    ///
+    /// Placed last and styled plainly because it should be findable and never
+    /// tempting: it discards work, so it asks first.
+    private var restartSection: some View {
+        Section {
+            Button("Start the conversation over") { showingRestartConfirmation = true }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } footer: {
+            Text("Answer the setup questions again from scratch.")
+        }
+    }
 
     /// The onboarding interview's output, permanently reachable — founder,
     /// 2026-08-15: "that space needs to also be accessible from this settings
