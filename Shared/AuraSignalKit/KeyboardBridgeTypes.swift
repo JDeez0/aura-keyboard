@@ -77,6 +77,12 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
     /// below this, no host rule could possibly fire.
     public var lowestThreshold: Double
 
+    /// What the user's own interview compiled to, or nil when they have not
+    /// answered it. This is the personalised half of the decision — the
+    /// thresholds above are the generic one, and they coexist deliberately:
+    /// see `AuraKeyboardController.sampleOnce`.
+    public var flagRule: FlagRule?
+
     /// Smallest `minimumMessageLength` across enabled rules, same reasoning.
     public var minimumMessageLength: Int
 
@@ -96,6 +102,7 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
         version: Int = KeyboardConfig.currentVersion,
         isContentAnalysisEnabled: Bool,
         lowestThreshold: Double,
+        flagRule: FlagRule? = nil,
         minimumMessageLength: Int,
         sampleInterval: TimeInterval = 3.0,
         nudgePrompt: UserAuthoredText,
@@ -104,6 +111,7 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
         self.version = version
         self.isContentAnalysisEnabled = isContentAnalysisEnabled
         self.lowestThreshold = min(max(lowestThreshold, 0), 1)
+        self.flagRule = flagRule
         self.minimumMessageLength = max(0, minimumMessageLength)
         self.sampleInterval = max(0.5, sampleInterval)
         self.nudgePrompt = nudgePrompt
@@ -123,6 +131,7 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
             version: version,
             isContentAnalysisEnabled: isContentAnalysisEnabled,
             lowestThreshold: lowestThreshold.isFinite ? lowestThreshold : 1.0,
+            flagRule: flagRule.flatMap { FlagRuleValidation.isUsable($0) ? $0 : nil },
             minimumMessageLength: minimumMessageLength,
             sampleInterval: sampleInterval.isFinite ? sampleInterval : 3.0,
             nudgePrompt: nudgePrompt,

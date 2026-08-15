@@ -131,6 +131,16 @@ final class AuraKeyboardController: UIInputViewController {
     //   • `fieldTraits` is snapshotted from the host proxy in `readHostFieldTraits()`.
     private let suppressionGates = SuppressionGates()
     private var authorship = AuthorshipLedger()
+
+    /// How the current message is being WRITTEN — speed, corrections, how long.
+    /// The signals a rule about drunk texting is made of, where content and
+    /// length are both irrelevant. Counts and durations only; see ComposeMetrics.
+    private var composeMetrics = ComposeMetrics()
+
+    /// What this user's messages are usually like, so "long" can mean "long for
+    /// them". Lives in the keyboard because that is where message lengths are
+    /// seen; it is integers, and never leaves this process.
+    private var lengthBaseline = PersonalBaseline()
     private var fieldTraits = FieldTraits()
 
     /// The host document this controller currently believes it is editing.
@@ -774,6 +784,7 @@ final class AuraKeyboardController: UIInputViewController {
 
         loadSuggestionEngine()
         loadClassifier()
+        loadLengthBaseline()
 
         // The height constraint itself is installed on the first real layout
         // pass of the first appearance, via `installOrRefreshHeightConstraint()`
@@ -2690,6 +2701,16 @@ final class AuraKeyboardController: UIInputViewController {
 
         if capabilities.performsContentAnalysis {
             if before.isEmpty && after.isEmpty {
+                // A COMPLETED message is one observation of how long this
+                // person's messages are. Recorded here and nowhere else:
+                // sampling a half-typed one would fill the baseline with
+                // prefixes of itself and teach the detector that this user
+                // writes short, which is exactly backwards.
+                let finished = buffer.snapshot().count
+                if finished > 0 {
+                    lengthBaseline.record(length: finished)
+                    saveLengthBaseline()
+                }
                 // Message sent / field cleared: drop the text and re-arm the card.
                 buffer.clear()
                 nudge.reset()
@@ -2698,6 +2719,7 @@ final class AuraKeyboardController: UIInputViewController {
                 // credited against the next one — which is the direction that lets
                 // pasted text through S3.
                 authorship.reset()
+                composeMetrics.reset()
             } else {
                 buffer.replace(with: before + after)
             }
@@ -3070,6 +3092,25 @@ final class AuraKeyboardController: UIInputViewController {
         // n-grams and is not trustworthy, which is the dominant mid-typing false
         // positive. Treated exactly like the too-short guard above: no signal
         // emitted, streak reset, silence.
+        // The user's OWN rule, when they have answered the interview.
+        //
+        // This is the personalised half of the decision and it is a GATE, not a
+        // score: the generic threshold below still has to be cleared, but a
+        // message that does not match what this person actually asked to be
+        // caught never gets that far. Someone whose problem is long messages is
+        // not interrupted by a short furious one, however the model scores it —
+        // which is the entire correction the founder made to this system.
+        //
+        // Absent rule means absent gate, so a user who has not answered the
+        // interview keeps exactly the previous behaviour.
+        if let rule = loadedConfig.config.flagRule {
+            let evidence = currentEvidence(sampleLength: sample.count)
+            guard rule.fires(evidence) else {
+                nudge.consecutiveHighSamples = 0
+                return
+            }
+        }
+
         let scored = classifier.scoredSample(text: sample.text)
         guard scored.hasEnoughEvidence else {
             nudge.consecutiveHighSamples = 0
@@ -3098,6 +3139,65 @@ final class AuraKeyboardController: UIInputViewController {
         else { return }
 
         presentReflectCard()
+    }
+
+    /// The baseline has to survive the process being killed, which for a
+    /// keyboard extension is constant — otherwise it never reaches the 30
+    /// observations it needs and personal thresholds never come alive.
+    ///
+    /// Integers in the App Group. Same store the config already uses, and the
+    /// same Full Access requirement: without it the write evaporates, which
+    /// degrades to "personal signals stay unknown", which the rule language
+    /// already handles by staying quiet.
+    private static let lengthBaselineKey = "aura.lengthBaseline"
+
+    private func loadLengthBaseline() {
+        guard let defaults = UserDefaults(suiteName: SignalEmitter.appGroupID),
+              let stored = defaults.array(forKey: Self.lengthBaselineKey) as? [Int] else { return }
+        lengthBaseline = PersonalBaseline(lengths: stored)
+    }
+
+    private func saveLengthBaseline() {
+        guard let defaults = UserDefaults(suiteName: SignalEmitter.appGroupID) else { return }
+        defaults.set(lengthBaseline.observations, forKey: Self.lengthBaselineKey)
+    }
+
+    /// Everything the rule language can ask about, as of right now.
+    ///
+    /// A signal ABSENT from this dictionary is unknown, not zero, and the rule
+    /// language treats unknown as "do not fire". That is what makes adding
+    /// signals safe and incremental: a rule mentioning one this build cannot
+    /// measure stays silent instead of guessing, and starts working the moment
+    /// the measurement exists.
+    ///
+    /// `hostility` is deliberately NOT here. It is the classifier's own score
+    /// and is computed below, after this gate has already decided the message is
+    /// worth the cost — scoring text is the expensive step, and a rule about
+    /// time of day must not pay for it.
+    private func currentEvidence(sampleLength: Int) -> Evidence {
+        var absolute: [SignalKind: Double] = [:]
+        var personal: [SignalKind: Double] = [:]
+        let now = Date()
+
+        absolute[.messageLength] = Double(sampleLength)
+        if let z = lengthBaseline.unusualness(of: sampleLength) {
+            personal[.messageLength] = z
+        }
+
+        let parts = Calendar.current.dateComponents([.hour, .minute, .weekday], from: now)
+        if let hour = parts.hour {
+            // Fractional, so "until 2am" includes 02:30 rather than snapping to
+            // the hour and cutting half of it off.
+            absolute[.hourOfDay] = Double(hour) + Double(parts.minute ?? 0) / 60.0
+        }
+        if let weekday = parts.weekday { absolute[.dayOfWeek] = Double(weekday) }
+
+        if let speed = composeMetrics.typingSpeed(now: now) { absolute[.typingSpeed] = speed }
+        if let rate = composeMetrics.correctionRate() { absolute[.correctionRate] = rate }
+        if let duration = composeMetrics.composeDuration(now: now) {
+            absolute[.composeDuration] = duration
+        }
+        return Evidence(absolute: absolute, personal: personal)
     }
 
     /// The one thing that leaves this process — **and the point at which the precise
@@ -3431,6 +3531,8 @@ extension AuraKeyboardController: KeyboardViewDelegate {
                     if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
                 } else {
                     authorship.recordDeletion()
+            composeMetrics.recordDeletion(at: Date())
+                    composeMetrics.recordDeletion(at: Date())
                     // Keep the tap buffer aligned with the shrinking word.
                     if Self.useContextCorrector, !tapBuffer.isEmpty { tapBuffer.removeLast() }
                 }
@@ -3560,6 +3662,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         // app writing into its own field. Those are exactly the characters S3 must not
         // credit to the user.
         authorship.recordInsertion(inserted)
+        composeMetrics.recordInsertion(count: inserted.count, at: Date())
         rebuildLayout()
     }
 

@@ -84,6 +84,7 @@
 		76AA69D009DFA66629DF649F /* RuleEvaluator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA885858112356AA0AC3167D /* RuleEvaluator.swift */; };
 		76BCD7A334276FB73747C5E2 /* RuleEvaluating.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9551F264F47D72692B2B9B88 /* RuleEvaluating.swift */; };
 		76F6D14D1F2786BC1855BA06 /* AuraSignal.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDCFC9131A2A46ABD90B1DA4 /* AuraSignal.swift */; };
+		775E5DA25B13EAD832203CBE /* ComposeMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5423EAD79B230C8068860806 /* ComposeMetrics.swift */; };
 		7C01842A782361D68BC15D48 /* Trigger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A1D5E6FBAE99EACBA1462A2 /* Trigger.swift */; };
 		7D3612EAD2403816952EB8B9 /* LockoutScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BA16E035F88F7CC7D376CF4 /* LockoutScheduler.swift */; };
 		7E8B4089D8DB6C6348D459BC /* AuraClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07FC7B1DADA627B29ADC860E /* AuraClock.swift */; };
@@ -345,6 +346,7 @@
 		52198715437AE4165CBC2317 /* KaomojiCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KaomojiCatalog.swift; sourceTree = "<group>"; };
 		5232B54EAA8E2C70421D4D24 /* AlwaysCapitalized.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlwaysCapitalized.swift; sourceTree = "<group>"; };
 		5361A087233335241BE6FA17 /* SignalIngestionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalIngestionTests.swift; sourceTree = "<group>"; };
+		5423EAD79B230C8068860806 /* ComposeMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposeMetrics.swift; sourceTree = "<group>"; };
 		54D37AB935A5568876E90C4F /* InterventionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterventionCoordinator.swift; sourceTree = "<group>"; };
 		5686DF938A3E4F155F51EE11 /* InsightsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsTests.swift; sourceTree = "<group>"; };
 		58B93AB50022E9108D06BFE8 /* DocumentMigration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentMigration.swift; sourceTree = "<group>"; };
@@ -521,6 +523,7 @@
 			children = (
 				BDCFC9131A2A46ABD90B1DA4 /* AuraSignal.swift */,
 				C87358F3AF7354ED9C56D273 /* CalibrationAnchor.swift */,
+				5423EAD79B230C8068860806 /* ComposeMetrics.swift */,
 				6CE9C6FDB42B021FB26977B0 /* FlagRule.swift */,
 				8FAEB01087535AEEDDEF8183 /* Identifiers.swift */,
 				678558AF0285C803FD3BBEBF /* Interview.swift */,
@@ -1224,6 +1227,7 @@
 			files = (
 				76F6D14D1F2786BC1855BA06 /* AuraSignal.swift in Sources */,
 				3E482C1AC75D010AA7B986DC /* CalibrationAnchor.swift in Sources */,
+				775E5DA25B13EAD832203CBE /* ComposeMetrics.swift in Sources */,
 				02BB4F6BAD36D6F51022B114 /* FlagRule.swift in Sources */,
 				A0C20E481FCBE9D4C2FA55B9 /* Identifiers.swift in Sources */,
 				5103374E20C702C200DB38A2 /* Interview.swift in Sources */,

@@ -42,9 +42,14 @@ extension KeyboardConfig {
                 nudgePrompt: prompt
             )
         }
+        // The user's own rule, if they have answered the interview. Only ONE
+        // is carried: the keyboard evaluates a single tree, and combining
+        // several users' worth of rules is a question nobody has asked yet.
+        let watched = enabled.compactMap(\.watchConfig).first.map { $0.compile() }
         return KeyboardConfig(
             isContentAnalysisEnabled: true,
             lowestThreshold: enabled.map(\.trigger.effectiveThreshold).min() ?? 1.0,
+            flagRule: watched,
             minimumMessageLength: enabled.map(\.trigger.minimumMessageLength).min() ?? 0,
             nudgePrompt: prompt,
             keywordCues: enabled.flatMap(\.trigger.keywordCues)
