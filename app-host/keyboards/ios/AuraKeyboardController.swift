@@ -2798,9 +2798,17 @@ final class AuraKeyboardController: UIInputViewController {
         suggestionGeneration &+= 1
 
         // Fields where the system keyboard shows no QuickType strip (URL /
-        // search / password) get the SHORTER keyboard, not a dead band: the
+        // e-mail / password) get the SHORTER keyboard, not a dead band: the
         // bar collapses to zero height and the height chain follows on the
         // next layout pass. (Founder's Safari-search report, 2026-08-12.)
+        //
+        // SEARCH is no longer in that list, 2026-08-15. The 2026-08-12 report
+        // was an EMPTY bar in a search field, and the fix then read it as
+        // "Apple shows nothing here". Apple's documentation says otherwise:
+        // `.webSearch` only "prominently features the space and period
+        // characters", `autocorrectionType` defaults to enabled, and
+        // `UISearchBar` inherits it. The bar was empty because we were
+        // refusing to fill it. See FieldTraits.assistancePermitted.
         let collapsed = !fieldTraits.permitsTextAssistance
         if suggestionBar.isCollapsed != collapsed {
             suggestionBar.isCollapsed = collapsed

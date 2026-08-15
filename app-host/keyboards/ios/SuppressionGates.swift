@@ -280,14 +280,22 @@ public struct FieldTraits: Equatable, Sendable {
     ///   - URL / e-mail — an address is not prose; a "corrected" domain is a
     ///     broken one.
     ///   - username — a handle is chosen, not spelled.
-    ///   - **search** — stays off, and this one is worth writing down because
-    ///     it looks like the obvious candidate to loosen and isn't. Apple shows
-    ///     no QuickType strip in a `.webSearch` field either (that is Safari's
-    ///     address bar, where Safari draws its own suggestion list instead),
-    ///     and the founder reported the dead band there on 2026-08-12 — which
-    ///     is why the bar collapses. In-app search boxes are almost all plain
-    ///     `UISearchBar`, whose keyboard type is `.default`, so they land in
-    ///     `.unspecified` and are already assisted.
+    ///   - **search** — ON since 2026-08-15, and it is the case this whole
+    ///     split was made for. Apple's own documentation settles it: the
+    ///     `UIKeyboardType.webSearch` discussion says, in full, that the
+    ///     keyboard "prominently features the space and period characters" —
+    ///     nothing about suppressing QuickType or autocorrection.
+    ///     `UITextInputTraits.autocorrectionType` defaults to `.default`,
+    ///     which "for most input methods results in autocorrection being
+    ///     enabled", and `UISearchBar`/`UISearchTextField` conform to that
+    ///     protocol and inherit it. The Human Interface Guidelines for search
+    ///     fields recommend showing suggestions as the user types and nowhere
+    ///     tell you to turn correction off. So a search field is an ordinary
+    ///     text field that happens to be searched with, and a host that really
+    ///     wants no correction says so with `autocorrectionType = .no`, which
+    ///     `snapshot(of:)` already honours. Aura still must not SCORE one — a
+    ///     query is not prose — which is exactly the divergence that clamping
+    ///     assistance to the scoring list made impossible to express.
     ///   - **person name / postal address** — off, and the most tempting to
     ///     flip. A surname is usually out-of-vocabulary, and the absolute rule
     ///     ("a real word is never corrected to another word") cannot protect it
@@ -301,9 +309,9 @@ public struct FieldTraits: Equatable, Sendable {
     static func assistancePermitted(isSecureTextEntry: Bool, purpose: Purpose) -> Bool {
         if isSecureTextEntry { return false }
         switch purpose {
-        case .unspecified:
+        case .unspecified, .search:
             return true
-        case .phoneNumber, .numeric, .oneTimeCode, .url, .emailAddress, .search:
+        case .phoneNumber, .numeric, .oneTimeCode, .url, .emailAddress:
             return false
         case .personName, .postalAddress, .dateOfBirth, .username,
              .paymentCardNumber, .paymentCardSecurityCode:

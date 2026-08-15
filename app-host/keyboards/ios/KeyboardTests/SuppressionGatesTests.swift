@@ -564,6 +564,30 @@ final class SuppressionGatesTests: XCTestCase {
         }
     }
 
+    /// The founder's ask, 2026-08-15: "many search bars, like spotify search,
+    /// often include word suggestions."
+    ///
+    /// A search field must NOT be scored — a query is not prose, so reading it
+    /// can only ever produce a false emotional signal — and must be assisted,
+    /// because it is ordinary typing. That combination is unrepresentable while
+    /// assistance is clamped to the scoring list, which is why the two were
+    /// split. Apple's own documentation agrees: `.webSearch` only "prominently
+    /// features the space and period characters", `autocorrectionType` defaults
+    /// to enabled, and `UISearchBar` conforms to `UITextInputTraits` and
+    /// inherits that.
+    func testASearchFieldIsAssistedButNeverScored() {
+        let field = FieldTraits(purpose: .search)
+        XCTAssertTrue(field.permitsTextAssistance, "search lost its suggestions again")
+        XCTAssertFalse(field.permitsScoring, "a search query must never be scored")
+    }
+
+    /// …and a host that genuinely wants no correction still gets its way.
+    func testASearchFieldStillHonoursTheHostsNoAutocorrect() {
+        let field = FieldTraits(purpose: .search).withoutTextAssistance()
+        XCTAssertFalse(field.permitsTextAssistance)
+        XCTAssertFalse(field.permitsScoring)
+    }
+
     /// The concrete cases the fix was written for.
     func testSecureAndAddressFieldsGetNoAutocorrectOrSuggestionBar() {
         let refused: [FieldTraits] = [

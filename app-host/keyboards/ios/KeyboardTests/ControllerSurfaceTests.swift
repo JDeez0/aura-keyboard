@@ -179,17 +179,33 @@ final class ControllerSurfaceTests: XCTestCase {
     /// branch, the double-space-period branch and the bar-tap handler on
     /// `fieldTraits.permitsTextAssistance`. This is the value those four guards
     /// read, for the fields the guard exists for.
-    func testAssistanceIsRefusedInEveryFieldScoringIsRefusedIn() {
-        for purpose in FieldTraits.Purpose.allCases {
-            let field = FieldTraits(purpose: purpose)
-            if !field.permitsScoring {
-                XCTAssertFalse(field.permitsTextAssistance,
-                               "\(purpose) would still get autocorrect and a suggestion bar")
-            }
+    ///
+    /// 2026-08-15: this used to assert "assistance is refused wherever scoring
+    /// is", which was the clamp, not an invariant — and it made SEARCH fields
+    /// unassisted, which is the founder's report that led to splitting the two.
+    /// A search query must not be scored and must be assisted. What still holds
+    /// is that the fields the guard was written for stay refused.
+    func testAssistanceIsRefusedInTheFieldsTheGuardExistsFor() {
+        let refused: [FieldTraits.Purpose] = [
+            .url, .emailAddress, .oneTimeCode, .phoneNumber, .numeric,
+            .personName, .postalAddress, .dateOfBirth, .username,
+            .paymentCardNumber, .paymentCardSecurityCode,
+        ]
+        for purpose in refused {
+            XCTAssertFalse(FieldTraits(purpose: purpose).permitsTextAssistance,
+                           "\(purpose) would still get autocorrect and a suggestion bar")
         }
         XCTAssertFalse(FieldTraits(isSecureTextEntry: true).permitsTextAssistance)
         XCTAssertTrue(FieldTraits().permitsTextAssistance,
                       "an ordinary prose field must still be a working keyboard")
+        XCTAssertTrue(FieldTraits(purpose: .search).permitsTextAssistance,
+                      "a search field is ordinary typing and must be assisted")
+
+        // Exhaustive: every case is accounted for above, so a new Purpose
+        // cannot be added without deciding which list it belongs in.
+        XCTAssertEqual(Set(refused).union([.unspecified, .search]),
+                       Set(FieldTraits.Purpose.allCases),
+                       "a new Purpose was added without deciding its assistance answer")
     }
 
     // MARK: Backspace over a selection
