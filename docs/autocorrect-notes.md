@@ -101,6 +101,48 @@ Worth checking before building: what the rejoin does to hyphenation, to
 deliberate spacing for emphasis ("n o"), and to the founder's own habit of long
 messages where a rejoin scan runs on every space.
 
+### "ahra" corrects to "area", not "aura" — and the obvious fix is wrong
+*Investigated 2026-08-15. No fix yet; the finding is the useful part.*
+
+Measured, not reasoned about. `aura` IS in the lexicon, and IS found as a
+distance-1 neighbour (h and u are adjacent keys, same length). It still loses:
+
+    area  cost 42.43   <- wins, and is TWO edits away
+    are   cost 43.82
+    aura  cost 47.54   <- one edit away
+
+Cost is `spatial + 3.0 x (-log frequency)`, so frequency counts three times as
+much as letter evidence. `aura` is around 1500x rarer than `are`, worth ~22
+points, which swamps its ~18-point spatial advantage.
+
+**The obvious fix does not work, and this is the part worth remembering.**
+Lowering the frequency weight was measured across five values against twelve
+known cases:
+
+    weight 3.0  11/12   ahra -> area
+    weight 2.5  11/12   ahra -> area
+    weight 2.0  10/12   ahra -> area, tommorow breaks
+    weight 1.5  10/12   ahra -> agra, tommorow -> "tom row"
+    weight 1.0   4/12   eight corrections break
+
+At 1.5 `ahra` becomes `agra` — g is even closer to h than u is, and `agra` is
+comparably rare, so the geometry says agra and the model is being consistent.
+There is no weight at which this case comes out right.
+
+**The real diagnosis: `aura` is a genuinely rare English word.** Nothing in a
+general model should prefer it. It is salient to us because it is the product's
+name, which is a fact about the person typing, not about English.
+
+So the fix is PERSONALISATION, not tuning. Words this user actually types should
+gain probability. What exists today is `LexiconSuggestionEngine.rememberUserChoice`,
+which is session-scoped and only records "do not correct this word again" — it
+does not persist, and it does not raise a word's likelihood as a correction
+TARGET. A learned personal dictionary would fix this case and the whole family
+it belongs to: friends' names, place names, slang, the product's own name.
+
+That is a real feature with real risks (learning a typo you typed twice), so it
+is written down rather than started.
+
 ---
 
 ## Fixed
