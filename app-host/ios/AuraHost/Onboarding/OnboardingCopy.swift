@@ -194,15 +194,17 @@ enum OnboardingCopy {
 
     // MARK: First rule
 
-    static let firstRuleTitle = "Your first rule"
+    static let firstRuleTitle = "What should Aura watch for?"
     static let firstRuleBody = """
-    A rule is one sentence: when this happens, hold these apps for this long, and say \
-    this to me.
+    A few questions about the messages you'd rather not send. Aura only ever \
+    watches for what you describe here.
 
-    Start rough. You'll change it once you've seen it fire.
+    Start rough. You can change any of it later.
     """
-    static let firstRuleAction = "Create rule"
+    static let firstRuleAction = "Answer a few questions"
     static let firstRuleSkip = "Later"
+    static let firstRuleSkipConsequence =
+        "Until you do, Aura types normally and watches for nothing."
 
     // MARK: Done
 

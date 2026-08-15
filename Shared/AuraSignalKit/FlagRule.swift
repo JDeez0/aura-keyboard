@@ -62,7 +62,7 @@ import Foundation
 /// Deliberately open to extension: adding a case is how the system grows to
 /// cover a need nobody has voiced yet, and nothing here assumes which subset a
 /// given person's rule uses.
-public enum SignalKind: String, Codable, Sendable, CaseIterable {
+public enum SignalKind: String, Codable, Hashable, Sendable, CaseIterable {
     /// Characters typed in the current message.
     case messageLength
     /// How hostile the content is, 0...1. The retargeted content model.
@@ -85,14 +85,14 @@ public enum SignalKind: String, Codable, Sendable, CaseIterable {
 /// SAME condition — "long message" — is `.absolute(500)` for someone who wants a
 /// hard cap and `.personalDeviation(3.5)` for someone who wants "long for me",
 /// and the difference is one field rather than two code paths.
-public enum Scale: String, Codable, Sendable {
+public enum Scale: String, Codable, Hashable, Sendable {
     /// The signal's own units: characters, hours, characters per second.
     case absolute
     /// Modified z-score against this user's own history. See `PersonalBaseline`.
     case personal
 }
 
-public enum Comparison: String, Codable, Sendable {
+public enum Comparison: String, Codable, Hashable, Sendable {
     case atLeast
     case atMost
 }
@@ -146,7 +146,7 @@ public struct Evidence: Equatable, Sendable {
 
 // MARK: - Condition
 
-public struct Condition: Codable, Equatable, Sendable {
+public struct Condition: Codable, Equatable, Hashable, Sendable {
     public var signal: SignalKind
     public var scale: Scale
     public var comparison: Comparison

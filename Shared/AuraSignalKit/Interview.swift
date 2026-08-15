@@ -56,13 +56,13 @@ public enum Interview {
 
     // MARK: Answers so far
 
-    public enum Combine: String, Codable, Sendable { case all, any }
+    public enum Combine: String, Codable, Hashable, Sendable { case all, any }
 
     /// How often the user is willing to be interrupted, at most. Replaces a
     /// sensitivity slider: thresholds are solved backwards from this against
     /// their own distribution, so "monthly" mechanically means only their most
     /// extreme messages can qualify.
-    public enum Budget: String, Codable, Sendable, CaseIterable {
+    public enum Budget: String, Codable, Hashable, Sendable, CaseIterable {
         case weekly, monthly, rarely
         /// Share of a person's messages that may fire. Deliberately tiny — the
         /// requirement is that ordinary messages are never flagged.
@@ -82,7 +82,7 @@ public enum Interview {
     /// "when does this happen to you?" — crashes on construction. Found by a
     /// test crashing rather than failing, which is the only way that bug ever
     /// announces itself before a device does.
-    public struct HourWindow: Equatable, Sendable, Codable {
+    public struct HourWindow: Equatable, Hashable, Sendable, Codable {
         public var start: Int
         public var end: Int
         public init(start: Int, end: Int) {

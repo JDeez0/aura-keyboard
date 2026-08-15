@@ -46,7 +46,7 @@
 import Foundation
 
 /// One thing being watched, as it appears in Settings.
-public struct Watch: Codable, Equatable, Sendable, Identifiable {
+public struct Watch: Codable, Equatable, Hashable, Sendable, Identifiable {
     public var signal: SignalKind
     public var isEnabled: Bool
     public var scale: Scale
@@ -129,7 +129,7 @@ public struct Watch: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// The whole editable configuration for one rule.
-public struct RuleConfig: Codable, Equatable, Sendable {
+public struct RuleConfig: Codable, Equatable, Hashable, Sendable {
 
     /// The user's own words, verbatim. Never rewritten, and quoted by the nudge.
     public var describedAs: String

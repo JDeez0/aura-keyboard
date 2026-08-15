@@ -21,7 +21,6 @@ struct OnboardingView: View {
 
     @EnvironmentObject private var model: AppModel
     @State private var step: OnboardingStep = .welcome
-    @State private var draftRule: Rule?
 
     var body: some View {
         NavigationStack {
@@ -40,7 +39,7 @@ struct OnboardingView: View {
                         case .installKeyboard: InstallKeyboardStep(advance: advance)
                         case .fullAccess:      FullAccessStep(advance: advance)
                         case .screenTime:      ScreenTimeStep(advance: advance)
-                        case .firstRule:       FirstRuleStep(advance: advance, draft: $draftRule)
+                        case .firstRule:       FirstRuleStep(advance: advance)
                         case .done:            DoneStep()
                         }
                     }
@@ -370,8 +369,7 @@ private struct FirstRuleStep: View {
 
     @EnvironmentObject private var model: AppModel
     let advance: () -> Void
-    @Binding var draft: Rule?
-    @State private var showingEditor = false
+    @State private var showingInterview = false
 
     var body: some View {
         StepScaffold(title: OnboardingCopy.firstRuleTitle, subtitle: OnboardingCopy.firstRuleBody) {
@@ -380,25 +378,32 @@ private struct FirstRuleStep: View {
             }
 
             VStack(spacing: 12) {
-                Button(OnboardingCopy.firstRuleAction) {
-                    draft = model.newRuleDraft()
-                    showingEditor = true
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-
-                Button(model.document.rules.isEmpty ? OnboardingCopy.firstRuleSkip : "Done", action: advance)
+                Button(OnboardingCopy.firstRuleAction) { showingInterview = true }
+                    .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+
+                if model.document.rules.isEmpty {
+                    Button(OnboardingCopy.firstRuleSkip, action: advance)
+                        .controlSize(.large)
+                    // Skipping is allowed, but it is NOT allowed to be silent.
+                    // A skipped setup used to leave Aura watching for nothing
+                    // with no indication anywhere, which is how the product
+                    // shipped with its headline feature switched off.
+                    Text(OnboardingCopy.firstRuleSkipConsequence)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                } else {
+                    Button("Done", action: advance).controlSize(.large)
+                }
             }
             .frame(maxWidth: .infinity)
         }
-        .sheet(isPresented: $showingEditor) {
-            if let rule = draft {
-                NavigationStack {
-                    RuleEditorView(rule: rule) { saved in
-                        model.upsert(saved)
-                        showingEditor = false
-                    }
+        .sheet(isPresented: $showingInterview) {
+            NavigationStack {
+                InterviewView { config in
+                    model.saveInterviewResult(config)
+                    showingInterview = false
                 }
             }
         }

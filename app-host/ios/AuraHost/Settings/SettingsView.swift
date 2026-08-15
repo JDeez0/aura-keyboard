@@ -22,6 +22,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 safetySection
+                watchSection
                 permissionsSection
                 behaviourSection
                 exemptionsSection
@@ -48,6 +49,39 @@ struct SettingsView: View {
     }
 
     // MARK: Sections
+
+    /// The onboarding interview's output, permanently reachable — founder,
+    /// 2026-08-15: "that space needs to also be accessible from this settings
+    /// menu/app space". Rules change as people do, and re-opening the
+    /// conversation should feel like editing a note rather than starting over.
+    @ViewBuilder
+    private var watchSection: some View {
+        Section {
+            if let index = model.document.rules.firstIndex(where: { $0.watchConfig != nil }),
+               model.document.rules[index].watchConfig != nil {
+                NavigationLink {
+                    WatchListView(
+                        config: Binding(
+                            get: { model.document.rules[index].watchConfig ?? RuleConfig() },
+                            set: { model.updateWatchConfig($0, atRuleIndex: index) }),
+                        baseline: nil,
+                        anchors: CalibrationAnchors())
+                } label: {
+                    Label("What Aura watches for", systemImage: "eye")
+                }
+            } else {
+                NavigationLink {
+                    InterviewView { model.saveInterviewResult($0) }
+                } label: {
+                    Label("Set up what Aura watches for", systemImage: "eye")
+                }
+            }
+        } footer: {
+            Text(model.document.rules.contains { $0.watchConfig != nil }
+                 ? "Change it any time. Aura only watches for what's listed here."
+                 : "Aura is watching for nothing until you answer a few questions.")
+        }
+    }
 
     /// AB-8 permanent entry point (issue #179): reachable from the first row of the
     /// first screen someone lands on after onboarding, with no search required. See

@@ -21,6 +21,14 @@ struct Rule: Codable, Sendable, Hashable, Identifiable {
     /// What the user wants Aura to say when this rule fires. Verbatim; Aura does not
     /// rewrite it. This is the "shapes what the bot says" half of §G.
     var botMessage: UserAuthoredText
+    /// What Aura actually watches for, from the onboarding interview.
+    ///
+    /// Optional because `trigger` predates it and still drives the host-side
+    /// shield evaluation. This is the personalised detection spec the KEYBOARD
+    /// uses — the two answer different questions and are deliberately not merged
+    /// yet; merging them is a migration, not a refactor.
+    var watchConfig: RuleConfig?
+
     var createdAt: Date
     var updatedAt: Date
 
@@ -31,6 +39,7 @@ struct Rule: Codable, Sendable, Hashable, Identifiable {
         trigger: Trigger,
         shield: ShieldConfig = ShieldConfig(),
         botMessage: UserAuthoredText = Rule.defaultBotMessage,
+        watchConfig: RuleConfig? = nil,
         createdAt: Date,
         updatedAt: Date
     ) {
@@ -40,6 +49,7 @@ struct Rule: Codable, Sendable, Hashable, Identifiable {
         self.trigger = trigger
         self.shield = shield
         self.botMessage = botMessage
+        self.watchConfig = watchConfig
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }

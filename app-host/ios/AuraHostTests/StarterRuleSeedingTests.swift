@@ -15,11 +15,16 @@
 //  so the default state of the product was "flagging never fires", with nothing
 //  telling the user.
 //
-//  `AppModel.seedStarterRuleIfNeeded()` fixes that, but `AppModel` imports
-//  SwiftUI and cannot build on Linux (docs/swift-on-linux.md). What CAN be
-//  tested here is the part that actually decides the outcome: what config a
-//  document with the starter rule produces versus one without. That is the
-//  assertion that would have caught the bug.
+//  Seeding a rule was the first fix. It is GONE as of 2026-08-15 — the founder
+//  asked that a fresh install go straight to the interview instead, which is a
+//  better answer to the same problem: a rule the user actually answered for is
+//  theirs, and being theirs is what licenses the nudge quoting it back.
+//
+//  These tests survive the change because none of them was ever about seeding.
+//  They are about the thing that decides the outcome either way: what
+//  KeyboardConfig an empty rule list produces versus a populated one. That is
+//  the assertion that would have caught the original bug, and it still guards
+//  the new path — an interview the user abandons leaves the same empty list.
 //
 
 import XCTest
@@ -80,30 +85,20 @@ final class StarterRuleSeedingTests: XCTestCase {
 
     // MARK: Seeding exactly once
 
-    /// The marker is what makes seeding safe. "Are there no rules?" cannot tell
-    /// a fresh install from a list the user deliberately emptied, and silently
-    /// recreating a deleted rule would be worse than shipping none — so the
-    /// fact of having seeded is recorded, not inferred.
-    func testTheSeedMarkerDefaultsToNilAndRoundTrips() throws {
-        XCTAssertNil(OnboardingState().starterRuleSeededAt)
-
-        var state = OnboardingState()
-        state.starterRuleSeededAt = now
-        let decoded = try JSONDecoder().decode(
-            OnboardingState.self, from: try JSONEncoder().encode(state))
-        XCTAssertEqual(decoded.starterRuleSeededAt, now)
+    /// The marker that recorded whether seeding had happened is gone with the
+    /// mechanism. A document written while it existed must still decode.
+    func testADocumentCarryingTheRetiredSeedMarkerStillDecodes() throws {
+        let legacy = Data(#"{"furthestStep":"welcome","starterRuleSeededAt":123456}"#.utf8)
+        XCTAssertNoThrow(try JSONDecoder().decode(OnboardingState.self, from: legacy))
     }
 
-    /// A document written before the field existed must still decode, and must
-    /// read as "never seeded" so it seeds on next launch — which is exactly
-    /// what an existing install carrying an empty rule list needs.
-    func testADocumentWrittenBeforeTheFieldStillDecodes() throws {
+    /// A minimal document from any older build must still decode.
+    func testAMinimalLegacyDocumentStillDecodes() throws {
         let legacy = Data(#"{"furthestStep":"welcome"}"#.utf8)
-        let decoded = try JSONDecoder().decode(OnboardingState.self, from: legacy)
-        XCTAssertNil(decoded.starterRuleSeededAt)
+        XCTAssertNoThrow(try JSONDecoder().decode(OnboardingState.self, from: legacy))
     }
 
-    // MARK: The copy a seeded rule is allowed to use
+    // MARK: The copy a rule Aura wrote is allowed to use
 
     /// `content-and-voice.md` §4: "Rung 1 requires the user to have written a
     /// rule … A user who has not written a rule can only be spoken to at rung
