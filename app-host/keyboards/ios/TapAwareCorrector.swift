@@ -177,6 +177,17 @@ public enum TapAwareCorrector {
             return (.autocorrect(corrected), [.init(word: corrected, cost: 0)])
         }
 
+        // The other hole in the absolute rule: a finger one key over produces a
+        // real word ("I van" for "I can"). Requires geometry and context to
+        // agree — see ContextSlipCorrector for the measured thresholds.
+        if literalIsKnownWord,
+           let corrected = ContextSlipCorrector.correction(for: literal,
+                                                           previousWord: previousWord,
+                                                           lexicon: lexicon,
+                                                           model: languageModel) {
+            return (.autocorrect(corrected), [.init(word: corrected, cost: 0)])
+        }
+
         let maxDistance = lowered.count <= 2 ? 1 : 2
         var neighbours = lexicon.neighbours(of: lowered, maxDistance: maxDistance, limit: maxCandidates)
         if literalIsKnownWord {

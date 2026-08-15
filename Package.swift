@@ -106,6 +106,7 @@ let package = Package(
                 "RetroCorrector.swift",
                 "SignalEmitter.swift",
                 "ConfusionSetCorrector.swift",
+                "ContextSlipCorrector.swift",
                 "SpaceCursorDrag.swift",
                 "SplitWordCorrector.swift",
                 "SuggestionComposer.swift",
