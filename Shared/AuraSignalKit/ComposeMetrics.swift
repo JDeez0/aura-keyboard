@@ -4,10 +4,12 @@
 //
 //  How this message is being written, as opposed to what it says.
 //
-//  The rule language can ask about typing speed, how much someone is deleting
-//  and retyping, and how long they have been at it — the signals a drunk-texting
-//  rule is built from, where content and length are both irrelevant. Nothing was
-//  measuring them.
+//  The rule language can ask how much someone is deleting and retyping, and how
+//  long they have been at it — the signals a drunk-texting rule is built from,
+//  where content and length are both irrelevant. Nothing was measuring them.
+//
+//  NOT typing speed, and not any other rate with time in the denominator. See
+//  the note on `typingSpeed`'s removal below.
 //
 //  `AuthorshipLedger` looked like the place, and is not: it decrements on delete
 //  precisely so that typing and then deleting nets to zero (its own comment
@@ -68,19 +70,31 @@ public struct ComposeMetrics: Equatable, Sendable {
         return max(0, lastKeystrokeAt.timeIntervalSince(startedAt))
     }
 
-    /// Characters per second across the writing.
-    ///
-    /// Nil below a floor of activity: two characters in a burst is an
-    /// arbitrarily large rate, and a rule about firing something off fast should
-    /// not trigger on "hi". Nil is the honest answer, and the rule language
-    /// treats it as unknown rather than as false.
+    /// A floor of activity, below which a rate is noise: two characters in a
+    /// burst is an arbitrarily large ratio, and a rule should not trigger on
+    /// "hi". Nil is the honest answer, and the rule language treats it as
+    /// unknown rather than as false.
     public static let minimumInsertionsForRate = 12
 
-    public func typingSpeed(now: Date) -> Double? {
-        guard insertions >= Self.minimumInsertionsForRate,
-              let duration = composeDuration(now: now), duration > 0.5 else { return nil }
-        return Double(insertions) / duration
-    }
+    // There is deliberately no `typingSpeed` here.
+    //
+    // It existed, briefly, as `insertions / composeDuration`. Characters per
+    // second is keystroke timing, and both regimes that matter treat how a
+    // person types — as distinct from what they write — as biometric data:
+    // the EU AI Act's Prohibited Practices Guidelines ¶251 ("inferring emotions
+    // from key stroke … IS based on biometric data"), and Washington RCW
+    // 19.373.010(4)(b). Shipping it would have reclassified Aura as an
+    // emotion-recognition system under Art. 3(39). planning/04-risk-register.md
+    // rates that R30, existential, and pre-flight/03-privacy-posture.md states
+    // it flatly: no keystroke dynamics, ever.
+    //
+    // An AGGREGATE rate looks milder than per-key flight times, and it is, but
+    // it is the same category and the register's line is drawn at the category.
+    // `composeDuration` above answers the product question this was reaching
+    // for — "was this fired off in a heat" — using elapsed time alone, which
+    // characterises the MOMENT rather than the person's motor control.
+    //
+    // scripts/privacy_guard.py PG010 fails the build if it comes back.
 
     /// Deletions per 100 characters typed.
     public func correctionRate() -> Double? {

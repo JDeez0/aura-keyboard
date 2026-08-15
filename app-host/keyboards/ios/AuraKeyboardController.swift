@@ -2400,45 +2400,14 @@ final class AuraKeyboardController: UIInputViewController {
 
         modeMachine.autocapitalization =
             AutocapitalizationStyle(ProxyTraits.autocapitalizationType(of: proxy))
-
-        logFieldAssistanceDecision(keyboardType: keyboardType)
     }
 
-    /// 2026-08-15 (founder: "there are some screens that want autocorrect when
-    /// we aren't providing it").
-    ///
-    /// Which screens, and which trait is doing it, is not something to guess
-    /// at. Every "no" has a different cause — a `keyboardType`, a
-    /// `textContentType`, or the host simply setting `autocorrectionType = .no`
-    /// — and they need opposite fixes. So this prints the raw inputs next to
-    /// the verdict, once per field change, and a single capture from a screen
-    /// where autocorrect is missing names the culprit exactly. Same technique
-    /// that settled the chrome question the same morning.
-    ///
-    /// `privacy: .public` on trait ENUM VALUES only. No document text, no field
-    /// contents, nothing derived from what the user typed — the raw numbers are
-    /// UIKit constants describing the field's declared kind.
-    private var lastLoggedFieldAssistance: String?
-
-    private func logFieldAssistanceDecision(keyboardType: UIKeyboardType) {
-        guard Self.enableFieldAssistanceDiagnostics else { return }
-        let proxy = textDocumentProxy
-        let line = [
-            "assist=\(fieldTraits.permitsTextAssistance)",
-            "score=\(fieldTraits.permitsScoring)",
-            "purpose=\(fieldTraits.purpose)",
-            "secure=\(fieldTraits.isSecureTextEntry)",
-            "kbType=\(keyboardType.rawValue)",
-            "autocorrect=\(ProxyTraits.autocorrectionType(of: proxy).rawValue)",
-            "contentType=\(ProxyTraits.textContentTypeName(of: proxy) ?? "nil")",
-        ].joined(separator: " ")
-        guard line != lastLoggedFieldAssistance else { return }
-        lastLoggedFieldAssistance = line
-        log.notice("[field] \(line, privacy: .public)")
-    }
-
-    /// Retire once the founder's missing-autocorrect screens are identified.
-    static let enableFieldAssistanceDiagnostics = true
+    // The field-assistance diagnostic that lived here is gone, having done its
+    // job: it identified the search fields the founder reported as missing
+    // autocorrect, fixed in 6e8de8b. It logged only UIKit trait constants, never
+    // text — but "logs a composed runtime string from the keyboard target" is a
+    // shape the privacy guard refuses on principle rather than on contents, and
+    // the principle is worth more than a diagnostic nobody needs any more.
 
     private func refreshTheme() {
         let style = KeyboardTheme.resolveStyle(
@@ -2973,34 +2942,16 @@ final class AuraKeyboardController: UIInputViewController {
 
     // MARK: - Sampling
 
-    /// 2026-08-15: the flagging path had NO logging anywhere, which is why
-    /// "it doesn't seem to be working" took a ground-up code read to answer.
-    /// It answers itself now: one line per appearance naming every gate that
-    /// can stop a nudge, and which of them is currently shut.
-    ///
-    /// Carries no text and nothing derived from text — a Full-Access Bool, the
-    /// host's own config numbers, and the model's operating point. The score is
-    /// deliberately absent; see `emitSignal` for why precise scores do not
-    /// leave this process, and a log is further out than the App Group is.
-    private func logFlaggingReadiness() {
-        let policy = nudgePolicy
-        let line = [
-            "fullAccess=\(capabilities.hasFullAccess)",
-            "contentAnalysis=\(loadedConfig.config.isContentAnalysisEnabled)",
-            "configFromHost=\(loadedConfig.isFromHost)",
-            "minLength=\(minimumSampleLength)",
-            "threshold=\(policy.baseThreshold)",
-            "modelThreshold=\(classifier.nudgeThreshold)",
-            "fallbackModel=\(classifier.isFallback)",
-            "sustained=\(Self.sustainedSamplesRequired)",
-            "interval=\(loadedConfig.config.sampleInterval)",
-        ].joined(separator: " ")
-        log.notice("[flag] \(line, privacy: .public)")
-    }
+    // The flagging-readiness diagnostic that lived here is gone, having done its
+    // job: it proved the pipeline was sound and the host was switching content
+    // analysis off (9e5c78c), fixed in 049d89c and 9bb0e25. It carried no text —
+    // a Full-Access Bool, the host's config numbers, the model's operating point
+    // — but the privacy guard refuses a composed runtime string in a keyboard
+    // log by shape rather than by contents, and that rule is the one thing
+    // standing between a careful design and a careless future edit to it.
 
     private func startSampling() {
         stopSampling()
-        logFlaggingReadiness()
         guard !Self.diagnosticQuietMode else { return }
         guard capabilities.performsContentAnalysis else { return }
         // Block form + [weak self]: the run loop retains the timer, the timer
@@ -3065,10 +3016,26 @@ final class AuraKeyboardController: UIInputViewController {
             // separates out the crisis case is a mental-health event log with
             // extra steps (SuppressionGates.swift). This collapses S1 into an
             // undifferentiated "suppressed" and is the only sanctioned form.
+            //
+            // Written out as four CONSTANT messages rather than one interpolated
+            // one. The value is safe either way — that is what the label is for —
+            // but an interpolated log in the keyboard target is a shape the
+            // privacy guard rejects on sight (PG008), and it is right to: the
+            // check cannot know that this particular expression is sanitised,
+            // and a check that takes the author's word for it protects nothing.
+            // Spelling the cases out makes the safe set visible to the compiler,
+            // so adding a reason forces a decision here rather than silently
+            // widening what gets logged.
             if let reason = decision.suppressionReason,
                reason.telemetrySafeLabel != lastLoggedSuppression {
                 lastLoggedSuppression = reason.telemetrySafeLabel
-                log.notice("[flag] gate=\(reason.telemetrySafeLabel, privacy: .public)")
+                switch reason.telemetrySafeLabel {
+                case "suppressed": log.notice("[flag] gate=suppressed")
+                case "S2":         log.notice("[flag] gate=S2")
+                case "S3":         log.notice("[flag] gate=S3")
+                case "S4":         log.notice("[flag] gate=S4")
+                default:           log.notice("[flag] gate=other")
+                }
             }
             // Not logged, not counted, not emitted. `SuppressionReason` must not reach
             // a log or a store — a histogram that separates out the crisis case is a
@@ -3193,7 +3160,9 @@ final class AuraKeyboardController: UIInputViewController {
         }
         if let weekday = parts.weekday { absolute[.dayOfWeek] = Double(weekday) }
 
-        if let speed = composeMetrics.typingSpeed(now: now) { absolute[.typingSpeed] = speed }
+        // No typing speed. Characters per second is keystroke timing, which is
+        // biometric — planning/04-risk-register.md R30, and the note in
+        // ComposeMetrics.swift where the measurement used to be.
         if let rate = composeMetrics.correctionRate() { absolute[.correctionRate] = rate }
         if let duration = composeMetrics.composeDuration(now: now) {
             absolute[.composeDuration] = duration

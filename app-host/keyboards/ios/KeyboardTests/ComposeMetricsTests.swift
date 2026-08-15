@@ -25,21 +25,30 @@ final class ComposeMetricsTests: XCTestCase {
         XCTAssertEqual(m.composeDuration(now: at(9999))!, 30, accuracy: 0.001)
     }
 
-    func testTypingSpeedIsNilUntilThereIsEnoughToMeasure() {
+    func testCorrectionRateIsNilUntilThereIsEnoughToMeasure() {
         var m = ComposeMetrics()
         m.recordInsertion(at: at(0))
         m.recordInsertion(at: at(0.1))
-        XCTAssertNil(m.typingSpeed(now: at(1)), "\"hi\" is not evidence of firing something off")
-        XCTAssertNil(m.correctionRate())
+        XCTAssertNil(m.correctionRate(), "two characters is not evidence of anything")
 
         for i in 2..<20 { m.recordInsertion(at: at(Double(i) * 0.1)) }
-        XCTAssertNotNil(m.typingSpeed(now: at(2)))
+        m.recordDeletion(at: at(2))
+        XCTAssertNotNil(m.correctionRate())
     }
 
-    func testTypingSpeedIsCharactersPerSecond() {
-        var m = ComposeMetrics()
-        for i in 0..<40 { m.recordInsertion(at: at(Double(i) * 0.25)) }
-        XCTAssertEqual(m.typingSpeed(now: at(20))!, 4.0, accuracy: 0.15)
+    /// `ComposeMetrics` measures elapsed time and counts it is allowed to
+    /// measure. It must never divide one by the other: characters per second is
+    /// keystroke timing, which is biometric data (R30), and the version of this
+    /// file that shipped on 2026-08-15 had exactly that. The rule language is
+    /// the enforcement point, so that is what this pins.
+    func testNoSignalIsATypingRate() {
+        let names = SignalKind.allCases.map(\.rawValue)
+        for banned in ["typingSpeed", "wpm", "cadence", "keystrokeInterval", "interKey"] {
+            XCTAssertFalse(
+                names.contains { $0.localizedCaseInsensitiveContains(banned) },
+                "\(banned) is keystroke timing — see ComposeMetrics.swift and R30"
+            )
+        }
     }
 
     func testResetStartsAFreshMessage() {
@@ -61,7 +70,6 @@ final class ComposeMetricsTests: XCTestCase {
     func testNothingTypedMeansNoOpinion() {
         let m = ComposeMetrics()
         XCTAssertNil(m.composeDuration(now: at(10)))
-        XCTAssertNil(m.typingSpeed(now: at(10)))
         XCTAssertNil(m.correctionRate())
     }
 }

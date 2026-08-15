@@ -232,7 +232,6 @@ public enum Interview {
         case .hostility:       return "it's harsh"
         case .hourOfDay:       return "it's late"
         case .dayOfWeek:       return "it's the weekend"
-        case .typingSpeed:     return "you're typing fast"
         case .correctionRate:  return "you keep rewriting it"
         case .composeDuration: return "you've been at it a while"
         }
@@ -278,8 +277,13 @@ public enum Interview {
         if any(["weekend", "friday", "saturday", "sunday", "night out"]) { found.insert(.dayOfWeek) }
         if any(["drunk", "drinking", "wasted", "tipsy", "typos", "sloppy",
                 "mistakes", "keep deleting", "retyping"]) { found.insert(.correctionRate) }
-        if any(["fast", "quickly", "fire off", "without thinking", "immediately",
-                "straight away", "knee jerk"]) { found.insert(.typingSpeed) }
+        // "fast", "fire off", "without thinking" deliberately map to NOTHING.
+        // They used to reach a typing-speed signal, which was removed because
+        // characters per second is keystroke timing and therefore biometric
+        // (planning/04-risk-register.md R30). Someone describing themselves this
+        // way is still served — the same sentence almost always trips the
+        // hostility or length words above — and inventing a timing signal to
+        // catch the rest is exactly the trade the register forbids.
         if any(["ages", "hours", "all night", "for so long", "keep writing"]) {
             found.insert(.composeDuration)
         }
@@ -335,7 +339,6 @@ public enum Interview {
         switch (signal, scale) {
         case (.hostility, .absolute):      return 0.85
         case (.messageLength, .absolute):  return 500
-        case (.typingSpeed, .absolute):    return 6
         case (.correctionRate, .absolute): return 12
         case (.composeDuration, .absolute): return 300
         default:                           return PersonalBaseline.defaultThreshold

@@ -78,7 +78,6 @@ public struct Watch: Codable, Equatable, Hashable, Sendable, Identifiable {
         case (_, .personal):                return (1.5, 8.0, 0.1)
         case (.hostility, .absolute):       return (0.50, 1.0, 0.01)
         case (.messageLength, .absolute):   return (100, 3000, 25)
-        case (.typingSpeed, .absolute):     return (1, 15, 0.5)
         case (.correctionRate, .absolute):  return (1, 40, 1)
         case (.composeDuration, .absolute): return (30, 1800, 30)
         case (.hourOfDay, .absolute):       return (0, 23, 1)
@@ -108,10 +107,6 @@ public struct Watch: Codable, Equatable, Hashable, Sendable, Identifiable {
             return "Between certain hours"
         case (.dayOfWeek, _):
             return "On certain days"
-        case (.typingSpeed, .personal):
-            return "Typing faster than you usually do"
-        case (.typingSpeed, .absolute):
-            return "Typing faster than \(formatted(threshold)) characters a second"
         case (.correctionRate, .personal):
             return "Deleting and retyping more than you usually do"
         case (.correctionRate, .absolute):

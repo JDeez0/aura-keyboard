@@ -334,7 +334,6 @@ struct InterviewView: View {
         case .hostility:       return "It's harsh, aimed at a person"
         case .hourOfDay:       return "It's late"
         case .dayOfWeek:       return "It's a particular day"
-        case .typingSpeed:     return "I'm firing it off fast"
         case .correctionRate:  return "I'm deleting and retyping a lot"
         case .composeDuration: return "I've been writing for ages"
         }
@@ -419,7 +418,6 @@ private struct LevelSection: View {
     static func question(for signal: SignalKind) -> String {
         switch signal {
         case .messageLength:   return "How long is long?"
-        case .typingSpeed:     return "How fast is fast?"
         case .correctionRate:  return "How much rewriting is a lot?"
         case .composeDuration: return "How long is a while?"
         default:               return "How much?"
@@ -430,8 +428,6 @@ private struct LevelSection: View {
         switch signal {
         case .messageLength:
             return "Drag until it sounds like the messages you mean. If you'd rather Aura worked it out from how you actually write, it can — it just needs a couple of weeks of watching first."
-        case .typingSpeed:
-            return "Most people type around two or three characters a second. Firing something off angrily tends to run well above that."
         case .correctionRate:
             return "Counted per hundred characters. Everyone corrects constantly; this is about noticeably more than your usual."
         case .composeDuration:
@@ -451,8 +447,6 @@ private struct LevelSection: View {
         case .messageLength:
             let lines = max(1, Int((value / 110).rounded()))
             return "Longer than about \(Int(value)) characters \u{2014} roughly \(lines) line\(lines == 1 ? "" : "s")"
-        case .typingSpeed:
-            return String(format: "Faster than %.1f characters a second", value)
         case .correctionRate:
             return "More than \(Int(value)) corrections every hundred characters"
         case .composeDuration:

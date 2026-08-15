@@ -71,8 +71,12 @@ public enum SignalKind: String, Codable, Hashable, Sendable, CaseIterable {
     case hourOfDay
     /// 1 = Sunday … 7 = Saturday, matching `Calendar`.
     case dayOfWeek
-    /// Characters per second over the current message.
-    case typingSpeed
+    // No typing-speed case, and this is the one extension the enum is closed to.
+    // Characters per second is keystroke timing, which is biometric data under
+    // the EU AI Act (Prohibited Practices Guidelines ¶251) and Washington RCW
+    // 19.373.010(4)(b) — adding it reclassifies Aura as an emotion-recognition
+    // system. See planning/04-risk-register.md R30. `composeDuration` below
+    // covers "sent in a hurry" without characterising HOW the person types.
     /// Backspaces per 100 characters — a motor-control proxy.
     case correctionRate
     /// Seconds spent composing so far.
@@ -323,8 +327,8 @@ public enum FlagRuleValidation {
         // fires on a blank, ordinary moment, it is not selective.
         let ordinary = Evidence(
             absolute: [.messageLength: 20, .hostility: 0.0, .hourOfDay: 14, .dayOfWeek: 3,
-                       .typingSpeed: 2.5, .correctionRate: 4, .composeDuration: 8],
-            personal: [.messageLength: 0, .hostility: 0, .typingSpeed: 0,
+                       .correctionRate: 4, .composeDuration: 8],
+            personal: [.messageLength: 0, .hostility: 0,
                        .correctionRate: 0, .composeDuration: 0])
         if rule.conditionCount > 0, rule.fires(ordinary) { found.append(.firesOnEverything) }
         return found

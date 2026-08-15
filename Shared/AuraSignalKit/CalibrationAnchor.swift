@@ -92,7 +92,7 @@ extension SignalKind {
         switch self {
         case .hostility: return true
         case .messageLength, .hourOfDay, .dayOfWeek,
-             .typingSpeed, .correctionRate, .composeDuration: return false
+             .correctionRate, .composeDuration: return false
         }
     }
 }
