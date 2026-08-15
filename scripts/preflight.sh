@@ -121,6 +121,40 @@ else
   skip "parity" "no classifier/signal files staged"
 fi
 
+# 9. Classifier regression suite (~1.7s), when anything the model is derived
+#    from is staged.
+#
+#    These five checks existed and were enforced ONLY by
+#    .github/workflows/python.yml, which has not run since GitHub Actions
+#    billing lapsed — so from that day the escalation classifier had no
+#    regression gate anywhere. Any edit to the training data, the featuriser or
+#    the scoring could silently degrade it and nothing would notice. Found
+#    2026-08-15 while auditing how the flagging system is tested.
+#
+#    Cheap enough to have been local all along: stdlib only, no venv, ~1.7s
+#    total, and `train.py` is deterministic — it reproduces the committed
+#    model byte for byte, so a clean tree afterwards is itself the assertion
+#    that the model in the repo matches the data in the repo.
+#
+#    The order matters. Dataset first (is the corpus reproducible from its
+#    seeds?), then retrain, then the metric gates, then the bundled-copy check
+#    — so a failure names the earliest broken link rather than a downstream
+#    symptom.
+if echo "$staged" | grep -qE '(^classifier/|^app-host/keyboards/ios/nb_v0\.json$|^scripts/(check_quality_gates|check_dataset_determinism|sync_classifier_model)\.py$)'; then
+  run "dataset reproducible" bash -c 'cd classifier && python3 src/generate_dataset.py --check'
+  run "dataset determinism" python3 scripts/check_dataset_determinism.py
+  run "classifier retrain" python3 classifier/src/train.py
+  run "classifier quality gates" python3 scripts/check_quality_gates.py
+  run "bundled model in sync" python3 scripts/sync_classifier_model.py --check
+  # The retrain above rewrites classifier/models/. If that produced a diff, the
+  # committed model did not match the committed data — stage the regenerated
+  # files. This is the check that would have caught a data edit shipped without
+  # a retrain, which is the drift class KNOWN-1 came from.
+  run "model matches data" git diff --quiet -- classifier/models/
+else
+  skip "classifier suite" "no classifier files staged"
+fi
+
 if ! summary; then
   cat <<'MSG'
 
