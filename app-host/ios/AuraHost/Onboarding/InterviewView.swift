@@ -169,11 +169,24 @@ struct InterviewView: View {
             SignalsSection(suggested: suggested, signals: $state.signals)
 
         case .levelFor(let signal):
+            // `.id(signal)` IS LOad-BEARING. Someone who picks two things to
+            // watch gets two level questions, and both take this same branch of
+            // the switch — so without a distinct identity SwiftUI reuses one
+            // `LevelSection`, and its `@State value` survives from the first
+            // question into the second. The second slider then opens holding the
+            // first answer: 600 characters carried into "how much rewriting is a
+            // lot?", whose range is 1...40, showing a pinned slider under the
+            // sentence "more than 600 corrections every hundred characters" —
+            // and committing 600 as the threshold if it is accepted. `onAppear`
+            // does not save it, because a view that never went away does not
+            // appear again. Changing the id tears the old one down and builds a
+            // fresh one, which is the only thing that resets the local state.
             LevelSection(signal: signal,
                          scale: Binding(get: { state.scales[signal] ?? .absolute },
                                         set: { state.scales[signal] = $0 }),
                          threshold: Binding(get: { state.thresholds[signal] },
                                             set: { state.thresholds[signal] = $0 }))
+                .id(signal)
 
         case .whichHours:
             HoursSection(hours: $state.hours)

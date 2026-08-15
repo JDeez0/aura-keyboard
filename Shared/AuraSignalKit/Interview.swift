@@ -350,7 +350,15 @@ public enum Interview {
         var s = state
         switch q {
         case .describeProblem:          s.problem = "-"
-        case .confirmSignals:           s.signals = [.messageLength]
+        // The suggestion, not a fixed stand-in. This walk is what the progress
+        // line counts with, and answering the signals question with
+        // `[.messageLength]` regardless of what was actually suggested made it
+        // predict a different interview than the one the person then walks
+        // through — under-counting whenever their description implied more than
+        // one thing, which is most descriptions. The screen pre-ticks the
+        // suggestion and most people accept it, so that is the honest guess.
+        case .confirmSignals(let suggested):
+            s.signals = suggested.isEmpty ? [.messageLength] : suggested
         case .levelFor(let signal):
             s.scales[signal] = .absolute
             s.thresholds[signal] = defaultThreshold(for: signal, scale: .absolute)

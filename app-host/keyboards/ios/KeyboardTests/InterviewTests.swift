@@ -103,6 +103,87 @@ final class InterviewTests: XCTestCase {
                         .pasteRegrettedMessages].contains(where: isMultiSelect))
     }
 
+    /// EVERY REALISTIC DESCRIPTION REACHES THE END.
+    ///
+    /// The founder, twice now: the interview "doesn't display past a certain
+    /// point". Both previous causes were a screen that could not answer the
+    /// question the machine had asked, and both slipped past the existing walks
+    /// because those walk with `answeringPlaceholder` — a stand-in that can
+    /// answer anything. This one answers ONLY the way a real screen can:
+    ///
+    ///   * the signals screen commits whatever is ticked, which is the
+    ///     suggestion unless the person changes it,
+    ///   * every other screen commits exactly the one field its button sets.
+    ///
+    /// Run over the descriptions people actually type, which is what decides
+    /// which branch of the machine they land in.
+    ///
+    /// Its limit, stated plainly: the switch below is maintained by hand, so it
+    /// is only as truthful as whoever last edited it. It would NOT have caught
+    /// the `EmptyView` stall on its own — a case written here as though the
+    /// screen works describes a screen that works. `testEveryQuestionHasAScreen
+    /// ThatAnswersIt` is the one that cannot be forgotten, because the compiler
+    /// enforces it. What this adds is the other half: that the machine
+    /// terminates, never repeats itself, and ends holding a rule that can fire,
+    /// for real suggestion sets rather than one fixed stand-in.
+    func testEveryRealisticDescriptionReachesTheEnd() {
+        let descriptions = [
+            "long angry messages to my brother late at night",
+            "drunk texting my ex on weekends",
+            "i lash out when i'm tired and say things i regret",
+            "i write novels at 2am and regret them",
+            "i keep deleting and retyping when i'm upset",
+            "i fire things off without thinking",
+            "asdfgh",                       // matches nothing
+            "",                             // answered on screen 1 regardless
+            "angry",
+            "i go on and on and on when i'm furious at someone on a friday night",
+        ]
+
+        for description in descriptions {
+            var s = Interview.State()
+            var asked: [Interview.Question] = []
+
+            while let q = Interview.next(after: s) {
+                XCTAssertFalse(asked.contains(q),
+                               "\(q) asked twice for \"\(description)\" — the interview is stuck")
+                asked.append(q)
+                XCTAssertLessThan(asked.count, 20, "no end for \"\(description)\"")
+
+                // What the SCREEN can do, and nothing more.
+                switch q {
+                case .describeProblem:
+                    s.problem = description.isEmpty ? "something" : description
+                case .confirmSignals(let suggested):
+                    // SignalsSection pre-ticks the suggestion; an empty one
+                    // forces a manual pick, which cannot be empty either
+                    // because the commit button is disabled until something
+                    // is ticked.
+                    s.signals = suggested.isEmpty ? [.hostility] : suggested
+                case .levelFor(let signal):
+                    s.scales[signal] = .absolute
+                    s.thresholds[signal] = Interview.defaultThreshold(for: signal, scale: .absolute)
+                case .whichHours:  s.hours = Interview.HourWindow(start: 23, end: 2)
+                case .whichDays:   s.days = [6, 7]
+                case .combineHow:  s.combine = .all
+                case .pasteRegrettedMessages: s.regretted = ["you always do this"]
+                case .howOften:    s.budget = .monthly
+                case .confirm:     s.confirmed = true
+                }
+            }
+
+            XCTAssertFalse(asked.isEmpty, "\"\(description)\" asked nothing at all")
+            XCTAssertTrue(asked.contains { if case .confirm = $0 { return true }; return false },
+                          "\"\(description)\" ended without ever confirming a rule")
+
+            // And what it produces has to be a rule that can actually fire,
+            // otherwise the interview finished and achieved nothing.
+            let compiled = RuleConfig.from(s).compile()
+            XCTAssertTrue(FlagRuleValidation.isUsable(compiled),
+                          "\"\(description)\" compiled to an unusable rule: \(compiled)")
+        }
+    }
+
     /// The signals screen must be REACHED, not silently pre-answered.
     ///
     /// It used to prefill `state.signals` from the description in an `onAppear`,
