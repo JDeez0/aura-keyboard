@@ -72,6 +72,11 @@ struct InterviewView: View {
     /// was measured from examples never overwrite each other silently.
     @State private var calibratedThresholds: [SignalKind: Double] = [:]
 
+    /// The rule being adjusted on the confirmation screen. Nil until the user
+    /// touches something, so the screen keeps tracking their earlier answers up
+    /// to that moment; non-nil after, so a redraw cannot undo an adjustment.
+    @State private var draft: RuleConfig?
+
     /// Called with the finished configuration. The caller decides what to do
     /// with it — first run saves a new rule, Settings replaces an existing one.
     private let onFinish: (RuleConfig) -> Void
@@ -116,6 +121,12 @@ struct InterviewView: View {
                 state = Interview.State()
                 problemText = ""
                 regrettedText = ""
+                // Everything the last rule produced, or the second rule opens
+                // holding the first one's sliders and the first one's
+                // calibration result.
+                draft = nil
+                calibration = nil
+                calibratedThresholds = [:]
                 finishedOne = false
             }
             Button("That's everything") { dismiss() }
@@ -265,12 +276,18 @@ struct InterviewView: View {
                 Text("Aura works backwards from this against how you actually write. Ask for rarely and only your genuinely extreme messages can reach the bar, whatever else is switched on.")
             }
 
-        case .confirm(let rule):
-            Section {
-                Text("\u{201C}\(state.problem)\u{201D}").italic()
-            } header: {
-                Text("What you said")
-            }
+        // The last screen is the whole rule, laid out and ADJUSTABLE.
+        //
+        // Founder: "it should stop with a summary showing all of the rules,
+        // sliders, etc laid out to confirm or adjust". It used to be a read-only
+        // list of checkmarks, so the only way to change a threshold you had just
+        // been shown was to accept it, leave, and go find it in Settings.
+        //
+        // These are literally the Settings sections (`WatchEditorSections`), not
+        // a copy of them, so what you confirm here and what you edit later can
+        // never drift apart — and the footer's promise that "it's all in
+        // Settings" is verifiable rather than aspirational.
+        case .confirm:
             if let calibration {
                 Section {
                     Label(calibrationText(calibration), systemImage:
@@ -281,34 +298,48 @@ struct InterviewView: View {
                     Text("From the messages you showed me")
                 }
             }
-            Section {
-                ForEach(RuleConfig.from(state).enabledWatches) { watch in
-                    Label(watch.explanation(), systemImage: "checkmark")
-                        .font(.callout)
-                }
-            } header: {
-                Text("So Aura speaks up when \(Interview.sentence(for: state))")
-            } footer: {
-                Text(FlagRuleValidation.isUsable(rule)
-                     ? "Nothing here is permanent — it's all in Settings under \u{201C}What Aura watches for\u{201D}."
-                     : "As written, this would interrupt ordinary messages. Go back and make one of the checks stricter.")
-            }
+
+            WatchEditorSections(config: draftBinding, baseline: nil, anchors: CalibrationAnchors())
+
             Section {
                 Button("Start watching") {
                     state.confirmed = true
-                    var finished = RuleConfig.from(state)
-                    for index in finished.watches.indices {
-                        if let measured = calibratedThresholds[finished.watches[index].signal] {
-                            finished.watches[index].threshold = measured
-                        }
-                    }
-                    onFinish(finished)
+                    onFinish(draftBinding.wrappedValue)
                     ruleCount += 1
                     finishedOne = true
                 }
-                .disabled(!FlagRuleValidation.isUsable(rule))
+                .disabled(!FlagRuleValidation.isUsable(draftBinding.wrappedValue.compile()))
+            } header: {
+                Text("So Aura speaks up when \(Interview.sentence(for: state))")
+            } footer: {
+                Text(FlagRuleValidation.isUsable(draftBinding.wrappedValue.compile())
+                     ? "Nothing here is permanent — these same controls are in Settings under \u{201C}What Aura watches for\u{201D}."
+                     : "As written, this would interrupt ordinary messages. Make one of the checks above stricter.")
             }
         }
+    }
+
+    /// The rule as it stands on the confirmation screen, editable.
+    ///
+    /// Seeded once from the interview's answers with the pasted-example
+    /// calibration already folded in — so the sliders open where the examples
+    /// put them, which is the number the previous screen just claimed. After
+    /// that the draft is what the user is editing, and `RuleConfig.from(state)`
+    /// must not be allowed to overwrite it on the next redraw.
+    private var draftBinding: Binding<RuleConfig> {
+        Binding(
+            get: {
+                if let draft { return draft }
+                var seeded = RuleConfig.from(state)
+                for index in seeded.watches.indices {
+                    if let measured = calibratedThresholds[seeded.watches[index].signal] {
+                        seeded.watches[index].threshold = measured
+                    }
+                }
+                return seeded
+            },
+            set: { draft = $0 }
+        )
     }
 
     // MARK: Words

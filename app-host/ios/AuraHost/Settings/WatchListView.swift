@@ -34,14 +34,36 @@ struct WatchListView: View {
 
     var body: some View {
         Form {
-            descriptionSection
-            watchesSection
-            combineSection
-            budgetSection
-            consequenceSection
+            WatchEditorSections(config: $config, baseline: baseline, anchors: anchors)
         }
         .navigationTitle("What Aura watches for")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The editable summary, as sections rather than as a screen.
+///
+/// Founder, 2026-08-15, on what the end of the interview should be: "it should
+/// stop with a summary showing all of the rules, sliders, etc laid out to
+/// confirm or adjust". That is this, and it is the same thing Settings shows —
+/// so it is defined once and used twice rather than built twice and allowed to
+/// drift. Someone finishing the interview and someone opening Settings a month
+/// later are looking at the same controls, which is also the only way the
+/// interview's promise ("nothing here is permanent") is literally true.
+///
+/// Sections, not a Form, because the interview embeds these inside its own.
+struct WatchEditorSections: View {
+
+    @Binding var config: RuleConfig
+    var baseline: PersonalBaseline?
+    var anchors: CalibrationAnchors
+
+    var body: some View {
+        descriptionSection
+        watchesSection
+        combineSection
+        budgetSection
+        consequenceSection
     }
 
     // MARK: Sections
