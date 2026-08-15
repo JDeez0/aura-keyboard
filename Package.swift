@@ -152,6 +152,10 @@ let package = Package(
             // Everything below imports SwiftUI, UIKit, FamilyControls, ManagedSettings,
             // DeviceActivity or UserNotifications. See docs/swift-on-linux.md.
             exclude: [
+                // The app icon. Xcode compiles asset catalogs; SwiftPM would
+                // report it as an unhandled resource and there is nothing on
+                // Linux that wants it.
+                "Assets.xcassets",
                 "AuraHostApp.swift",
                 "Insights/InsightsView.swift",
                 "Onboarding/OnboardingView.swift",

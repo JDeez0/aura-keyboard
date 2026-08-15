@@ -207,9 +207,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jasperdeen.aura
         CODE_SIGN_ENTITLEMENTS: app-host/ios/Config/AuraHost.entitlements
-        # No Assets.xcassets exists in the repo yet. The build succeeds without one; the
-        # App Store Connect *upload* does not (a 1024pt icon is mandatory). See
-        # docs/ios-xcodeproj-generation.md.
+        # app-host/ios/AuraHost/Assets.xcassets carries the 1024pt icon that
+        # App Store Connect requires at upload. XcodeGen picks the catalog up
+        # from the target's own source path, so it needs no entry of its own —
+        # this setting is what names AppIcon inside it.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
       - target: AuraSignalKit

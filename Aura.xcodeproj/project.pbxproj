@@ -163,6 +163,7 @@
 		F0CA70A2A24CBF40B2736D8E /* bigram-en.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6DE24DCF6619CD322B641497 /* bigram-en.txt */; };
 		F165DAE8C1E6969105ECE333 /* FamilyControlsShieldController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11FD905F4B1CA81A83C6DB5 /* FamilyControlsShieldController.swift */; };
 		F355C3C64F524163F2C28ED8 /* FullAccessGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB60B8C9D78BE4B15670071E /* FullAccessGate.swift */; };
+		F3F8F06BBA42AF813DFBB5A3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 05CE7F6B20890B8D99BD434D /* Assets.xcassets */; };
 		F3FA1F6D58FAFEED2566AEC4 /* AuraSignalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D10D13191DA3200E3BB86089 /* AuraSignalKit.framework */; };
 		F7A72F63088350925EEE2C9D /* CriticalAppExemptionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8653C22983017E04606E607F /* CriticalAppExemptionTests.swift */; };
 		FA9677BB3FB5597B7D939A7A /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C8F89A17030E9ED65E62FC3 /* AppGroup.swift */; };
@@ -324,6 +325,7 @@
 
 /* Begin PBXFileReference section */
 		04D22E4D2904AE19FBE3EB61 /* RuleConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleConfig.swift; sourceTree = "<group>"; };
+		05CE7F6B20890B8D99BD434D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		05D6A15D345DB481688EC2DA /* g6-red-team-report.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "g6-red-team-report.md"; sourceTree = "<group>"; };
 		06BF6F0ECC52ADC8D07992B5 /* ReflectionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflectionEngine.swift; sourceTree = "<group>"; };
 		07FC7B1DADA627B29ADC860E /* AuraClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuraClock.swift; sourceTree = "<group>"; };
@@ -788,6 +790,7 @@
 				ED180D5D91EBE80E8C13944D /* Settings */,
 				D4B1033EDC1569B4F79D495F /* Shield */,
 				16D4352EDDB2D74D32E129AD /* Support */,
+				05CE7F6B20890B8D99BD434D /* Assets.xcassets */,
 				713FCCC8C14ED64A8869AC71 /* AuraHostApp.swift */,
 			);
 			path = AuraHost;
@@ -1015,6 +1018,7 @@
 			buildConfigurationList = 34B449481D37736011D699A7 /* Build configuration list for PBXNativeTarget "AuraHost" */;
 			buildPhases = (
 				81FF4E73190930FD13D6A476 /* Sources */,
+				91A9EAF14F06BFA1D81B1A0B /* Resources */,
 				8F2BD8113135BD27DC9CC5FD /* Frameworks */,
 				5A6E7605179CA699413EA5A4 /* Embed Foundation Extensions */,
 				BB09B438E173DD4929F5B87E /* Embed Frameworks */,
@@ -1195,6 +1199,14 @@
 				00ABDA767F35A928B7944D6C /* lexicon-en.txt in Resources */,
 				CEE69F2D461BA729E3633E2A /* nb_v0.json in Resources */,
 				408BEA2646E0AC48A3B086A9 /* unigram-en.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		91A9EAF14F06BFA1D81B1A0B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F3F8F06BBA42AF813DFBB5A3 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
