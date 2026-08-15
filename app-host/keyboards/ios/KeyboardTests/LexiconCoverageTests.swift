@@ -148,4 +148,48 @@ final class LexiconCoverageTests: XCTestCase {
             XCTAssertEqual(try result(typo), fixed, "\(typo) no longer corrects")
         }
     }
+
+    // MARK: Proper nouns (founder, 2026-08-15: "capitalize all common proper nouns")
+
+    func testCommonProperNounsAreCapitalised() throws {
+        let expected = [("america", "America"), ("american", "American"),
+                        ("england", "England"), ("english", "English"),
+                        ("france", "France"), ("german", "German"),
+                        ("london", "London"), ("europe", "Europe"),
+                        ("india", "India"), ("canada", "Canada"),
+                        ("mexico", "Mexico"), ("japanese", "Japanese"),
+                        ("california", "California"), ("chicago", "Chicago"),
+                        ("james", "James"), ("william", "William"),
+                        ("christian", "Christian"), ("jewish", "Jewish"),
+                        ("monday", "Monday"), ("iphone", "iPhone")]
+        for (typed, capitalised) in expected {
+            XCTAssertEqual(try result(typed), capitalised, "\(typed) was not capitalised")
+        }
+    }
+
+    /// The entry bar is AMBIGUITY, not frequency. Every word here is also an
+    /// ordinary English word, so capitalising it would turn a word the user
+    /// meant into one they did not — the exact thing the absolute rule forbids.
+    /// SCOWL attests all of them in lower case, which is how the generator
+    /// rejects them without being told.
+    func testWordsThatAreAlsoOrdinaryWordsAreNeverCapitalised() throws {
+        for word in ["march", "may", "august", "turkey", "china", "polish",
+                     "apple", "google", "will", "mark", "bill", "rose", "grace",
+                     "hope", "summer", "amber", "jasmine", "violet", "lily",
+                     "daisy", "frank", "nice", "mobile", "reading", "phoenix",
+                     "ruby", "art", "dawn", "rich", "sandy", "randy"] {
+            XCTAssertEqual(try result(word), word,
+                           "\(word) is an ordinary word and must not be capitalised")
+        }
+    }
+
+    /// Internal-capital names are not expressible in SCOWL's casing, so the
+    /// hand-written list has to win over the generated one — otherwise "iphone"
+    /// becomes "Iphone".
+    func testInternalCapitalBrandsBeatTheGeneratedList() throws {
+        XCTAssertEqual(try result("iphone"), "iPhone")
+        XCTAssertEqual(try result("ipad"), "iPad")
+        XCTAssertEqual(try result("ebay"), "eBay")
+        XCTAssertEqual(try result("youtube"), "YouTube")
+    }
 }
