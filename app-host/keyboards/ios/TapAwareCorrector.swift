@@ -117,6 +117,17 @@ public enum TapAwareCorrector {
                                     penalties: SpatialWordScorer.Penalties = .default,
                                     maxCandidates: Int = 24)
         -> (decision: CorrectionDecision, ranked: [WordCorrectionDecider.RankedCandidate]) {
+        // Capitalisation FIRST, before the letters-only guard below. An
+        // apostrophe is not a letter, so that guard returned `.leaveLiteral`
+        // for "i'm" / "i've" / "i'll" / "i'd" and this rule — nineteen lines
+        // further down — was never reached for any of them. Only bare "i" ever
+        // worked, and the test only covered bare "i", so it passed (founder
+        // report, 2026-08-14). Running it here is safe precisely because a case
+        // change cannot turn one word into another; see AlwaysCapitalized.
+        if let fixed = AlwaysCapitalized.form(of: literal) {
+            return (.autocorrect(fixed), [.init(word: fixed, cost: 0)])
+        }
+
         let lowered = literal.lowercased()
         guard !lowered.isEmpty, lowered.allSatisfy({ $0.isLetter }) else {
             return (.leaveLiteral, [])   // URLs, @handles, digits, punctuation — not ours to touch
@@ -131,15 +142,6 @@ public enum TapAwareCorrector {
         // word is still protected no matter how many neighbours exist; only OOV
         // typos are corrected freely. 1-2 letter tokens stay at distance 1 (a
         // 2-edit reach from a 2-letter word is noise, not a typo).
-        // Capitalisation that is never optional. "i" is a proper noun in
-        // English and is always capitalised, no matter where it appears —
-        // typing it lower-case is the single most common thing a keyboard is
-        // expected to fix, and Aura was not fixing it (founder report,
-        // 2026-08-14). This is a change of CASE, not of word, so it sits
-        // outside the absolute rule entirely: nothing the user meant is lost.
-        if let fixed = AlwaysCapitalized.form(of: literal) {
-            return (.autocorrect(fixed), [.init(word: fixed, cost: 0)])
-        }
 
         // A LONE LETTER IS NEVER A TYPO FOR ANOTHER LETTER. There is no such
         // thing as a misspelling of a single character: every one-letter token
@@ -176,7 +178,13 @@ public enum TapAwareCorrector {
             }
             let restored = lexicon.apostropheRestoration(of: lowered)!
             let cased = LexiconSuggestionEngine.matchCase(of: literal, to: restored)
-            return (.autocorrect(cased), [.init(word: cased, cost: 0)])
+            // Restoring the apostrophe can PRODUCE a form that must be
+            // capitalised: "im" becomes "i'm", which is still wrong. Case is
+            // carried over from what was typed, and what was typed was lower
+            // case, so the capital has to be re-applied to the result rather
+            // than to the input.
+            let final = AlwaysCapitalized.form(of: cased) ?? cased
+            return (.autocorrect(final), [.init(word: final, cost: 0)])
         }
 
         // A real word may be replaced by a confusable twin ONLY through the

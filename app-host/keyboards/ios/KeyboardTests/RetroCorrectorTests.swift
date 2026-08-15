@@ -199,8 +199,28 @@ final class AlwaysCapitalizedTests: XCTestCase {
 
     func testAmbiguousLookalikesAreNotTouched() {
         // "id", "ill" and "ive" are real words or abbreviations in their own
-        // right; capitalising them blind would be a different word.
+        // right; capitalising them blind would be a different word. "im" and
+        // "ive" reach "I'm"/"I've" through apostrophe restoration instead.
         for word in ["id", "ill", "ive", "im", "in", "is", "it"] {
+            XCTAssertNil(AlwaysCapitalized.form(of: word), "\(word) must not be capitalised")
+        }
+    }
+
+    func testCalendarAndDeviceNames() {
+        XCTAssertEqual(AlwaysCapitalized.form(of: "monday"), "Monday")
+        XCTAssertEqual(AlwaysCapitalized.form(of: "sunday"), "Sunday")
+        XCTAssertEqual(AlwaysCapitalized.form(of: "february"), "February")
+        XCTAssertEqual(AlwaysCapitalized.form(of: "iphone"), "iPhone")
+        XCTAssertEqual(AlwaysCapitalized.form(of: "youtube"), "YouTube")
+        XCTAssertEqual(AlwaysCapitalized.form(of: "ios"), "iOS")
+        XCTAssertNil(AlwaysCapitalized.form(of: "Monday"))
+    }
+
+    /// The entry bar is ambiguity, not frequency. Each of these has an ordinary
+    /// lower-case meaning, so capitalising it would change the word.
+    func testWordsWithAnOrdinaryMeaningAreExcluded() {
+        for word in ["march", "may", "august", "polish", "turkey", "china",
+                     "apple", "google", "will", "mark", "bill"] {
             XCTAssertNil(AlwaysCapitalized.form(of: word), "\(word) must not be capitalised")
         }
     }

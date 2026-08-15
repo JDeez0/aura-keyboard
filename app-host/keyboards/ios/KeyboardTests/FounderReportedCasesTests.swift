@@ -43,6 +43,62 @@ final class FounderReportedCasesTests: XCTestCase {
         }
     }
 
+    /// "i'm needs to autocorrect to I'm" — 2026-08-14.
+    ///
+    /// It never could: an apostrophe is not a letter, so the letters-only guard
+    /// in `rankedDecide` returned `.leaveLiteral` before the capitalisation rule
+    /// was reached. Bare "i" was the only form that ever worked, and the only
+    /// form the old test covered.
+    func testTheIContractionsAreCapitalised() throws {
+        XCTAssertEqual(try result("i'm"), "I'm")
+        XCTAssertEqual(try result("i've"), "I've")
+        XCTAssertEqual(try result("i'll"), "I'll")
+        XCTAssertEqual(try result("i'd"), "I'd")
+        XCTAssertEqual(try result("i"), "I")
+    }
+
+    /// The keyboard types a typographic apostrophe wherever smart quotes are
+    /// on, so that form has to be in the table too.
+    func testTypographicApostropheContractionsAreCapitalised() throws {
+        XCTAssertEqual(try result("i\u{2019}m"), "I\u{2019}m")
+        XCTAssertEqual(try result("i\u{2019}ve"), "I\u{2019}ve")
+    }
+
+    /// Restoring the apostrophe PRODUCES a form needing a capital: "im" becomes
+    /// "i'm", which is still wrong. Case is carried from the input, so it has to
+    /// be re-applied to the output.
+    func testRestoredContractionsAlsoGetTheCapital() throws {
+        XCTAssertEqual(try result("im"), "I'm")
+        XCTAssertEqual(try result("ive"), "I've")
+    }
+
+    func testDaysMonthsAndDeviceNamesAreCapitalised() throws {
+        XCTAssertEqual(try result("monday"), "Monday")
+        XCTAssertEqual(try result("friday"), "Friday")
+        XCTAssertEqual(try result("january"), "January")
+        XCTAssertEqual(try result("december"), "December")
+        XCTAssertEqual(try result("iphone"), "iPhone")
+    }
+
+    /// The ambiguous ones stay exactly as typed — capitalising these would turn
+    /// a word the user meant into one they did not.
+    func testAmbiguousLookalikesAreNotCapitalised() throws {
+        for word in ["march", "may", "august", "polish", "turkey", "china"] {
+            XCTAssertEqual(try result(word), word, "\(word) must be left alone")
+        }
+    }
+
+    /// "ill" is NOT in the capitalisation table — it is a real adjective. It
+    /// still reaches "I'll" at a sentence start, but through the confusion-set
+    /// table and its blocker list, which is a narrower and context-aware route.
+    /// Pinned here because the two mechanisms overlap on this one word.
+    func testIllTakesTheConfusionSetRouteNotTheCapitalisationOne() throws {
+        XCTAssertNil(AlwaysCapitalized.form(of: "ill"))
+        XCTAssertEqual(try result("ill"), "I'll")                 // sentence start
+        XCTAssertEqual(try result("ill", after: "feel"), "ill")   // "feel ill"
+        XCTAssertEqual(try result("ill", after: "so"), "ill")     // "so ill"
+    }
+
     /// "youre is ALWAYS corrected to your" — 2026-08-14.
     func testDroppedApostropheIsRestoredNotFlattened() throws {
         XCTAssertEqual(try result("youre"), "you're")

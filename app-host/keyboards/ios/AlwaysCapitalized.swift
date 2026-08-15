@@ -13,33 +13,59 @@
 //  the user meant is lost, there is no alternative reading to weigh, and no
 //  frequency argument applies. That is why it sits outside the absolute rule
 //  that protects real words: the rule exists to stop one word becoming a
-//  DIFFERENT word, which this cannot do.
+//  DIFFERENT word, which a case change cannot do.
 //
-//  The set is kept to forms whose lower-case spelling has no other meaning.
-//  "im", "id", "ill" and "ive" are deliberately absent even though they look
-//  like they belong: each is a real word or abbreviation in its own right
-//  ("id" the psychological term, "ill" the adjective), and the contraction
-//  path already handles the ones that are unambiguous.
+//  THE ENTRY BAR IS AMBIGUITY, NOT FREQUENCY. A word belongs here only if its
+//  lower-case spelling has no other meaning. That is why the list omits things
+//  it looks like it should contain:
+//
+//    "march", "may", "august"  — a verb, a modal, an adjective
+//    "polish", "turkey", "china", "apple"  — ordinary nouns and verbs
+//    "id", "ill", "ive", "im"  — "id" and "ill" are real words; the apostrophe
+//                                restoration path handles the other two
+//    "google"                  — a verb in lower case ("I googled it")
+//
+//  Getting one of those wrong would turn a word the user meant into a word they
+//  did not, which is exactly what the absolute rule forbids.
 //
 
 import Foundation
 
 public enum AlwaysCapitalized {
 
-    /// Lower-case spelling → the form it must take. Apostrophe variants are
-    /// listed in both straight and typographic forms, since the keyboard types
-    /// the typographic one when the field asks for smart quotes.
-    private static let forms: [String: String] = [
-        "i": "I",
-        "i'm": "I'm",
-        "i've": "I've",
-        "i'll": "I'll",
-        "i'd": "I'd",
-        "i\u{2019}m": "I\u{2019}m",
-        "i\u{2019}ve": "I\u{2019}ve",
-        "i\u{2019}ll": "I\u{2019}ll",
-        "i\u{2019}d": "I\u{2019}d",
+    /// "i" and its contractions, in both straight and typographic apostrophe
+    /// forms, since the keyboard types the typographic one when the field asks
+    /// for smart quotes.
+    private static let pronoun: [String: String] = {
+        var forms = ["i": "I"]
+        for suffix in ["m", "ve", "ll", "d"] {
+            forms["i'\(suffix)"] = "I'\(suffix)"
+            forms["i\u{2019}\(suffix)"] = "I\u{2019}\(suffix)"
+        }
+        return forms
+    }()
+
+    /// Capitalised by convention and unambiguous in lower case. Days are all
+    /// safe; three months are not and are absent by name above.
+    private static let calendar = [
+        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+        "January", "February", "April", "June", "July",
+        "September", "October", "November", "December",
     ]
+
+    /// Names that carry a capital inside them, so lower-casing them is always
+    /// wrong and no ordinary-word reading exists.
+    private static let brands = [
+        "iPhone", "iPad", "iOS", "iMessage", "MacBook", "AirPods", "FaceTime",
+        "YouTube", "TikTok", "WhatsApp", "Netflix", "Spotify", "Instagram",
+        "Snapchat", "LinkedIn", "PayPal", "eBay",
+    ]
+
+    private static let forms: [String: String] = {
+        var all = pronoun
+        for word in calendar + brands { all[word.lowercased()] = word }
+        return all
+    }()
 
     /// The capitalised form of `word`, or nil when it is already correct or is
     /// not one of these.
