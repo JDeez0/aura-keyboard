@@ -34,6 +34,30 @@ public enum SplitWordCorrector {
     /// them.
     public static let minimumPartLength = 3
 
+    /// A part may be TWO letters when it is one of the most common words in the
+    /// language.
+    ///
+    /// The three-letter floor exists to stop spurious splits, and it was doing
+    /// that job while also blocking the single most common shape of the error:
+    /// "keyboardnon" for "keyboard on" (founder report, 2026-08-15). N sits
+    /// directly above the space bar, so the space landing on it is one of the
+    /// most likely slips there is — and the right half is two letters, so the
+    /// floor threw the correct reading away and left "keyboard non", which is
+    /// two real words and therefore looked fine.
+    ///
+    /// Gating on RANK rather than on length keeps the original protection: "on",
+    /// "to", "is" and "at" sit between rank 8 and 30, while the obscure
+    /// two-letter entries the floor was written to exclude are nowhere near.
+    public static let minimumPartLengthWhenVeryCommon = 2
+    public static let veryCommonPartRank: Int32 = 300
+
+    /// Whether a candidate half is long enough to be believed, given how common
+    /// it is.
+    static func isAcceptablePart(_ word: String, rank: Int32) -> Bool {
+        if word.count >= minimumPartLength { return true }
+        return word.count >= minimumPartLengthWhenVeryCommon && rank <= veryCommonPartRank
+    }
+
     /// Below this the token is too short for a split to be more likely than an
     /// ordinary typo — "theend" is plausible, but so is a two-edit word.
     public static let minimumLiteralLength = 7
@@ -80,25 +104,32 @@ public enum SplitWordCorrector {
             }
         }
 
-        // `cut` is the number of characters in the left half.
-        for cut in minimumPartLength...(chars.count - minimumPartLength) {
+        // `cut` is the number of characters in the left half. The upper bound
+        // allows a two-character right half; `isAcceptablePart` then decides
+        // whether it is common enough to believe.
+        let lastCut = chars.count - minimumPartLengthWhenVeryCommon
+        guard lastCut >= minimumPartLength else { return best }
+        for cut in minimumPartLength...lastCut {
             let left = String(chars[0..<cut])
-            guard let leftRank = lexicon.rank(of: left), leftRank <= maximumPartRank else { continue }
+            guard let leftRank = lexicon.rank(of: left), leftRank <= maximumPartRank,
+                  isAcceptablePart(left, rank: leftRank) else { continue }
 
             // (a) The space was simply missed: every character is kept.
             let whole = String(chars[cut...])
-            if whole.count >= minimumPartLength, let rightRank = lexicon.rank(of: whole),
-               rightRank <= maximumPartRank {
+            if let rightRank = lexicon.rank(of: whole), rightRank <= maximumPartRank,
+               isAcceptablePart(whole, rank: rightRank) {
                 consider(Split(text: left + " " + whole,
                                rank: leftRank &+ rightRank,
                                droppedCharacter: false))
             }
 
-            // (b) A letter landed where the space was meant: drop it.
+            // (b) A letter landed where the space was meant: drop it. This is
+            // the "keyboardnon" case — n is directly above the space bar.
             let dropStart = cut + 1
-            guard chars.count - dropStart >= minimumPartLength else { continue }
+            guard dropStart < chars.count else { continue }
             let dropped = String(chars[dropStart...])
-            if let rightRank = lexicon.rank(of: dropped), rightRank <= maximumPartRank {
+            if let rightRank = lexicon.rank(of: dropped), rightRank <= maximumPartRank,
+               isAcceptablePart(dropped, rank: rightRank) {
                 consider(Split(text: left + " " + dropped,
                                rank: leftRank &+ rightRank,
                                droppedCharacter: true))

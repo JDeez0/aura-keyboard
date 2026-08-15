@@ -143,9 +143,52 @@ it belongs to: friends' names, place names, slang, the product's own name.
 That is a real feature with real risks (learning a typo you typed twice), so it
 is written down rather than started.
 
+### Splitting runs too late to help some words
+*Found 2026-08-15 while fixing "keyboardnon". Not a blocker; worth knowing.*
+
+`basedon` does not become `based on`, even though `based` and `on` are both
+common and the split logic handles the shape. The reason is ORDERING, not the
+splitter: in `TapAwareCorrector.rankedDecide`, splitting is only reached when the
+single-word ranking returns `.leaveLiteral`. If some single-word candidate ranks
+well enough to produce `.suggest`, the split is never attempted, and `basedon`
+apparently has one.
+
+The comment on that ordering explains why splitting is last — running it FIRST
+turned "recieve" into "rec eve" and "occured" into "oct red", both halves being
+real words over the length floor. So the ordering is deliberate and correct in
+general; the gap is that `.suggest` blocks the split as firmly as `.autocorrect`
+does, when it arguably should not — a weak single-word guess is worse evidence
+than a clean two-word reading.
+
+Small, contained change to try: attempt the split when the decision is
+`.suggest` as well, and prefer the split only if its combined rank beats the
+suggestion by a wide margin. Needs the eval harness to check it does not
+resurrect "rec eve".
+
+Also unhandled: three-word runs. "turnedniton" resolves to "turned icon" rather
+than "turned it on", because the splitter cuts once. Rarer, and probably not
+worth the combinatorics.
+
 ---
 
 ## Fixed
+
+### "keyboardnon" left as "keyboard non"
+*Noted and fixed 2026-08-15.*
+
+N sits directly above the space bar, so a space landing on it is one of the most
+likely slips there is: "keyboard on" typed becomes "keyboardnon".
+
+The splitter already had the right idea — it has a branch for "a letter landed
+where the space was meant, drop it" — but `minimumPartLength = 3` threw the
+correct reading away, because the right half is "on". What survived was
+"keyboard non", which is two real words and therefore looked entirely fine.
+
+Fixed by allowing a two-letter half when it is one of the most common words in
+the language (rank <= 300). Gating on RANK rather than length keeps the original
+protection: "on", "to", "is" and "at" sit between rank 8 and 30, while the
+obscure two-letter entries the floor was written to exclude are nowhere near it.
+A test pins that ordinary words like "cameo" and "video" still cannot be split.
 
 ### `ti` never corrected to `to`
 *Noted and fixed 2026-08-15.*

@@ -296,4 +296,29 @@ final class LexiconCoverageTests: XCTestCase {
         XCTAssertEqual(try result("Teh"), "The")
         XCTAssertEqual(try result("Recieve"), "Receive")
     }
+
+    // MARK: A letter typed where the space was meant
+
+    /// "keyboardnon" for "keyboard on" (founder report, 2026-08-15). N sits
+    /// directly above the space bar, so a space landing on it is one of the most
+    /// likely slips on the keyboard — and the correct reading was being thrown
+    /// away by the three-letter floor, because "on" is two letters. What was
+    /// left, "keyboard non", is two real words and so looked entirely fine.
+    func testALetterTypedWhereTheSpaceWasMeant() throws {
+        XCTAssertEqual(try result("keyboardnon"), "keyboard on")
+    }
+
+    /// The plain missed space, with a very common two-letter second half.
+    func testAMissedSpaceBeforeAShortCommonWord() throws {
+        XCTAssertEqual(try result("goingto"), "going to")
+    }
+
+    /// The three-letter floor still does its job: a split is only believed when
+    /// a short half is one of the most common words in the language, so an
+    /// obscure two-letter entry cannot manufacture one.
+    func testObscureTwoLetterHalvesStillCannotSplitAWord() throws {
+        for word in ["genes", "cargo", "banal", "cameo", "video"] {
+            XCTAssertEqual(try result(word), word, "\(word) was split apart")
+        }
+    }
 }
