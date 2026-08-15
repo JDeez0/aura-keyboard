@@ -82,6 +82,7 @@ let package = Package(
                 "Tests",
                 // UIKit. Cannot compile on Linux; built by Xcode on macOS.
                 "AuraKeyboardController.swift",
+                "KaomojiPanelView.swift",
                 "KeyFeedback.swift",
                 "KeyView.swift",
                 "KeyboardTheme.swift",
@@ -101,6 +102,7 @@ let package = Package(
                 // same guard `Core/Persistence/FileStore.swift` uses. The decode and
                 // policy logic — which is all the tests touch — is pure Foundation.
                 "KeyboardConfig.swift",
+                "KaomojiCatalog.swift",
                 "KeyboardLayout.swift",
                 "KeyboardMode.swift",
                 "NextWordPredictor.swift",

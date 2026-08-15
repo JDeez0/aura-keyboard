@@ -30,6 +30,8 @@ public enum KeyAction: Equatable, Sendable {
     /// Globe. Tap advances; long-press shows the input-mode list.
     case nextInputMode
     case dismissKeyboard
+    /// Open (or close) the kaomoji panel. Lives on the symbols page.
+    case kaomoji
 }
 
 public extension KeyAction {
@@ -39,7 +41,8 @@ public extension KeyAction {
     var firesOnTouchDown: Bool {
         switch self {
         case .insert, .space, .backspace: return true
-        case .newline, .shift, .switchPage, .nextInputMode, .dismissKeyboard: return false
+        case .newline, .shift, .switchPage, .nextInputMode, .dismissKeyboard, .kaomoji:
+            return false
         }
     }
 
@@ -232,19 +235,39 @@ public enum KeyboardLayoutProvider {
     private static func symbolsLayout(context: Context) -> KeyboardLayout {
         let row0 = KeyboardRow(keys: characterKeys(symbolsRow0, page: "S", row: 0, uppercase: false))
         let row1 = KeyboardRow(keys: characterKeys(symbolsRow1, page: "S", row: 1, uppercase: false))
-        let row2 = punctuationRowLayout(pageSwitchTo: .numbers, pageTag: "S")
+        let row2 = punctuationRowLayout(pageSwitchTo: .numbers, pageTag: "S", includingKaomoji: true)
         return KeyboardLayout(page: .symbols,
                               rows: [row0, row1, row2, bottomRow(pageSwitchTo: .letters, context: context)])
+    }
+
+    /// The kaomoji key. Weight 1.0 — the same as every character key beside it,
+    /// which is the point: it is a key, not a bar.
+    private static func kaomojiKey(id: String) -> KeySpec {
+        KeySpec(id: id,
+                action: .kaomoji,
+                label: .text("^_^"),
+                weight: 1.0,
+                style: .secondary,
+                accessibilityLabel: "Kaomoji",
+                accessibilityHint: "Double tap to browse text faces.",
+                usesCompactLabel: true)
     }
 
     /// `[#+= or 123]  .  ,  ?  !  '  [⌫]` — padded so it lines up under the
     /// 10-key rows above it.
     private static func punctuationRowLayout(pageSwitchTo target: KeyboardPage,
-                                             pageTag: String) -> KeyboardRow {
+                                             pageTag: String,
+                                             includingKaomoji: Bool = false) -> KeyboardRow {
         var keys: [KeySpec] = [pageSwitchKey(to: target, id: "\(pageTag)-2-0")]
+        if includingKaomoji { keys.append(kaomojiKey(id: "\(pageTag)-2-kaomoji")) }
         keys.append(contentsOf: characterKeys(punctuationRow, page: pageTag, row: 2, uppercase: false, indexOffset: 1))
         keys.append(backspaceKey(id: "\(pageTag)-2-\(punctuationRow.count + 1)"))
-        return KeyboardRow(leadingPadWeight: 1.0, trailingPadWeight: 1.0, keys: keys)
+        // The kaomoji key's 1.0 comes out of the side padding rather than out of
+        // the other keys: 1.0 + 1.0 of pad becomes 0.5 + 0.5, so the row's total
+        // weight is unchanged and every existing key keeps the exact width it
+        // had. "Same size as the others" is then literally true.
+        let pad = includingKaomoji ? 0.5 : 1.0
+        return KeyboardRow(leadingPadWeight: pad, trailingPadWeight: pad, keys: keys)
     }
 
     // MARK: Bottom row

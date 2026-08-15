@@ -530,6 +530,9 @@ final class AuraKeyboardController: UIInputViewController {
     private var keyboardView: KeyboardView!
     private var suggestionBar: SuggestionBarView!
     private var reflectCard: ReflectCardView?
+
+    /// The kaomoji picker, while it is up. Covers the key grid exactly.
+    private var kaomojiPanel: KaomojiPanelView?
     private var heightConstraint: NSLayoutConstraint?
     /// 2026-08-09 (KNOWN-12): the superview `rootViewPositionConstraints` was
     /// last installed against, so a reused controller instance whose
@@ -2402,6 +2405,7 @@ final class AuraKeyboardController: UIInputViewController {
         keyboardView?.setTheme(theme)
         suggestionBar?.applyTheme(theme)
         reflectCard?.applyTheme(theme)
+        kaomojiPanel?.applyTheme(theme)
     }
 
     // MARK: - Trait changes (light/dark, Dynamic Type, rotation)
@@ -2590,6 +2594,8 @@ final class AuraKeyboardController: UIInputViewController {
         let keyboardHeight = min(available, keyboardView.preferredHeight(forWidth: width))
         keyboardView.frame = CGRect(x: 0, y: view.bounds.height - keyboardHeight,
                                     width: width, height: keyboardHeight)
+        // The panel stands in for the key grid, so it takes the grid's frame.
+        kaomojiPanel?.frame = keyboardView.frame
         log.debug("[height] viewDidLayoutSubviews")
     }
 
@@ -3009,6 +3015,32 @@ final class AuraKeyboardController: UIInputViewController {
         ))
     }
 
+    // MARK: - Kaomoji panel
+
+    /// Show or hide the picker. It covers the key grid exactly, and the grid is
+    /// hidden while it is up rather than merely obscured: the panel rides the
+    /// same near-transparent chrome background the keys do, so anything left
+    /// underneath would show straight through it.
+    private func toggleKaomojiPanel() {
+        if kaomojiPanel != nil { return dismissKaomojiPanel() }
+
+        let panel = KaomojiPanelView(theme: theme)
+        panel.delegate = self
+        panel.frame = keyboardView.frame
+        view.addSubview(panel)
+        kaomojiPanel = panel
+        keyboardView.isHidden = true
+        // No click here: the key that got us here already played one on
+        // touch-down (the `default` arm of the didTouchDown switch). The
+        // panel's own ABC button is not a KeyView, so that path plays its own.
+    }
+
+    private func dismissKaomojiPanel() {
+        kaomojiPanel?.removeFromSuperview()
+        kaomojiPanel = nil
+        keyboardView.isHidden = false
+    }
+
     // MARK: - Reflect card
 
     private func presentReflectCard() {
@@ -3321,6 +3353,9 @@ extension AuraKeyboardController: KeyboardViewDelegate {
 
         case .dismissKeyboard:
             dismissKeyboard()
+
+        case .kaomoji:
+            toggleKaomojiPanel()
         }
 
         // Self-driven document sync. iOS hosts are unreliable about calling
@@ -3657,6 +3692,47 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
 }
 
 // MARK: - ReflectCardViewDelegate
+
+extension AuraKeyboardController: KaomojiPanelViewDelegate {
+
+    func kaomojiPanel(_ panel: KaomojiPanelView, didPick kaomoji: String) {
+        textDocumentProxy.insertText(kaomoji)
+        authorship.recordInsertion(kaomoji)
+        feedback?.characterKey()
+
+        // A kaomoji is not a word, and it ends whatever word was in progress.
+        // Everything keyed to "the word being typed" — the buffer, its taps,
+        // the suggestion bar — now describes text that is no longer next to the
+        // caret, so it is dropped rather than left to go stale. Same reasoning
+        // as a caret drag.
+        buffer.clear()
+        suggestionEngine?.clearFieldSessionState()
+        suggestionBar?.clearSuggestions()
+        if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
+        scheduleDocumentSync()
+    }
+
+    func kaomojiPanelDidTapBackspace(_ panel: KaomojiPanelView) {
+        // Kaomoji are many characters long, so this deletes the whole face
+        // rather than one code unit — a per-character backspace here would take
+        // a dozen taps to undo one pick, which is not what the button looks
+        // like it does.
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let picked = KaomojiCatalog.allEntries.first { before.hasSuffix($0) }
+        let count = picked?.count ?? 1
+        for _ in 0..<count { textDocumentProxy.deleteBackward() }
+        authorship.recordDeletion(characterCount: count)
+        feedback?.deleteKey(isRepeat: false)
+        scheduleDocumentSync()
+    }
+
+    func kaomojiPanelDidTapClose(_ panel: KaomojiPanelView) {
+        feedback?.modeKey()
+        dismissKaomojiPanel()
+        modeMachine.handle(.pageRequested(.letters))
+        rebuildLayout()
+    }
+}
 
 extension AuraKeyboardController: ReflectCardViewDelegate {
 
