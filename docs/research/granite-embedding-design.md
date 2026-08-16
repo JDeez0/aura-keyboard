@@ -168,3 +168,83 @@ set of **real** messages that never enters training, and gate on it.
 4. Only then: Swift integration behind an instant-revert toggle.
 
 Steps 1–3 are all measurement, and any of them can still kill this cheaply.
+
+---
+
+# Measurements (2026-08-16, macOS VM, CPU)
+
+## Three corrections to the research, found by reading the model itself
+
+The research summary was wrong on three points that would each have caused a
+silent, wrong result:
+
+* **Pooling is CLS, not mean** (`1_Pooling/config.json`:
+  `pooling_mode_cls_token: true`). Reusing the MiniLM mean-pooling path would
+  have measured a crippled Granite and concluded it was worse than it is.
+* **384 dimensions, not 1024.**
+* **512 max positions, not a 32K context.** `max_position_embeddings: 514`.
+* Tokenizer is **RoBERTa BPE** (`vocab.json` + `merges.txt`), not WordPiece —
+  §4 of this document assumed WordPiece and is wrong.
+
+`model.onnx` ships in the repo, so no export step is needed.
+
+## Granite beats MiniLM on the metric that matters
+
+Same protocol as Phase 0: probe trained on messages over 45 characters, tested
+on real short messages it never saw.
+
+| encoder | short abuse caught at ZERO false alarms |
+|---|---|
+| MiniLM (mean pooled) | 34/122 — 28% |
+| **Granite fp32 (CLS pooled)** | **55/122 — 45%** |
+
+A 60% relative improvement at the same 384 dimensions. The founder's instinct
+was right.
+
+## Quantization is the blocker
+
+| build | size | short abuse caught |
+|---|---|---|
+| fp32 | 121.3MB | **45%** |
+| int8 dynamic | 30.6MB | 22% |
+| int8 dynamic, per-channel | 30.7MB | 29% |
+| uint8 dynamic, per-channel | 30.7MB | 33% |
+
+Cosine agreement between fp32 and basic int8 is mean 0.895 / min 0.828, with all
+200 sampled messages below 0.99 — and unlike a proxy metric this one was
+confirmed downstream: **int8 halves the useful performance.** Per-channel and
+unsigned weights recover part of it, and none of them reach fp32.
+
+Single-message inference is **5.8ms** for 18 tokens on the VM's CPU, so latency
+is not a concern at any of these sizes.
+
+## The remaining lever: vocabulary pruning
+
+The parameters are not where the size argument assumed:
+
+    embeddings.word_embeddings.weight   19.3M   63.7% of the model
+    entire transformer body             ~11M    36%
+
+A 50,265-token multilingual-capable BPE vocabulary in a keyboard that handles
+English. Pruning to roughly 12k tokens removes ~15M parameters, and the pruned
+table can then stay in **fp16 while only the body is int8-quantized** — the
+embedding table is looked up directly, so quantization error there goes straight
+into the input representation, which is the likely cause of the collapse above.
+
+Estimated: ~9MB embeddings (fp16) + ~11MB body (int8) = **~20MB, at close to
+fp32 quality**. Smaller *and* better than the 30.7MB/33% measured. Not yet
+attempted; it needs tokenizer remapping and ONNX initializer surgery.
+
+## Where this leaves the case
+
+Honest accounting, because the justification has moved since the branch opened:
+
+* This buys **short messages**, which the founder has deprioritised.
+* The classifier fix the same day already covers messages of ~40 characters and
+  up at 5.7% false alarms and 83% recall.
+* Best case here is catching under half of short abuse, for ~20-30MB, a new
+  runtime, a tokenizer, a model conversion pipeline and its maintenance.
+
+The engineering is tractable and the measurements are encouraging on their own
+terms. Whether that payoff is worth the permanent cost is a product judgement,
+and it belongs to the founder rather than to the momentum of the branch.
