@@ -1,0 +1,170 @@
+# Granite + ONNX Runtime on-device embeddings — design
+
+**Branch:** `feat/granite-embeddings`
+**Date:** 2026-08-16
+**Status:** design, researched. No code yet.
+
+Founder chose IBM Granite via ONNX Runtime, and chose to do personal rules
+**through how the embedding model is used** rather than by training on the
+device. That second decision is the load-bearing one and it is correct: fitting
+a per-person decision boundary over a frozen encoder is linear algebra at
+inference time, not training, and it needs no ExecuTorch and no gradients.
+
+---
+
+## 1. The memory arithmetic, with real numbers
+
+The keyboard's measured footprint is the thing that makes this decidable, and we
+now have it from the device rather than from a guess.
+
+| | MB |
+|---|---|
+| keyboard today, settled (measured 2026-08-16, founder's iPhone) | 10–15 |
+| granite-embedding-30m-english, int8 | ~30 |
+| ONNX Runtime, **minimal custom build** (~4MB/arch, vs 16MB prebuilt) | ~4 |
+| tokenizer + vocab (memory-mapped) | ~1–2 |
+| inference arena / activations | a few |
+| **total** | **~51–55** |
+
+Against a ceiling near 60–70MB. **It fits, and it is not comfortable.** Two
+consequences: the minimal ORT build is not an optimisation, it is a
+precondition — the prebuilt library alone would eat 16MB of a 50MB budget; and
+the fallback if this proves too tight is a Model2Vec/potion-class static
+embedding at ~2–8MB, which trades quality for certainty.
+
+## 2. Runtime configuration
+
+* **Minimal custom build.** Prebuilt Android AAR is 24.4MB and iOS
+  `libonnxruntime.so` is 16.3MB; a build restricted to the operators this
+  encoder actually uses drops those to ~7.5MB and ~4.0MB. Add
+  `--disable_exceptions --disable_ml_ops --disable_rtti
+  --enable_reduced_operator_type_support`, and convert the model to `.ort`
+  offline so graph optimisation is baked in rather than run at load.
+* **One or two threads.** More reserves stack and fragments the mobile
+  allocator for no gain on a 30M encoder.
+* **Arena shrinkage after every run** (`memory.enable_memory_arena_shrinkage`).
+  Without it activation buffers linger in the pool, which is exactly how a
+  process under a hard cap dies slowly.
+* **Execution provider: start on CPU/XNNPACK, do not assume CoreML helps.**
+  Extended graph optimisations fuse operators that CoreML and NNAPI do not
+  recognise, and the graph then partitions into sub-graphs separated by
+  device-copy overhead. For short inputs the fixed context-switch cost can
+  exceed the compute saved. This must be measured per device, not assumed.
+
+## 3. Quantization
+
+**int8 dynamic, QDQ, S8S8.** Dynamic rather than static because attention is
+sensitive to fixed activation ranges, and dynamic needs no calibration set.
+
+int4 is tempting and not worth it here: block-wise int4 keeps cosine geometry
+well (RMSE ~0.01–0.02 at block size 32, and normalisation cancels much of the
+magnitude error), but mainstream mobile execution providers have no sub-int8
+matmul kernels, so the size win comes with no speed win and real accuracy risk.
+
+## 4. Tokenizer
+
+HuggingFace's Rust tokenizers pull in protobuf and a regex engine — too heavy
+for an extension. A hand-rolled WordPiece over a memory-mapped vocab is the
+right shape here: the vocabulary is a static table, mmap defers the RAM until
+tokens are actually looked up, and the keyboard already ships and parses large
+static word lists, so this is a known quantity in this codebase.
+
+## 5. Embedding text that is still being typed
+
+This is the part with no equivalent in a server system, and it is where the
+latency budget is won or lost.
+
+* **Inference is cheap: 5–20ms** for a 30M int8 encoder on A17/A18 and on
+  mid-range Android. A single forward pass, no autoregressive decode.
+* **Do not embed on every keystroke.** Debounce 200–500ms, which is long enough
+  to capture a finished thought and short enough to feel immediate; cap the
+  invocation rate during fast typing so a burst cannot queue work.
+* **Cache by normalised prefix.** Tracking a hash of the normalised string
+  across keystrokes resolves a large share of repeats without touching the
+  model — reported around 70%.
+* Aura already has the right cadence for this: it samples every 3 seconds
+  rather than per keystroke, so the existing sampler is the natural trigger and
+  the debounce question is mostly already answered.
+
+## 6. Personal rules without training — the founder's design
+
+Three techniques that fit a frozen encoder and a handful of examples:
+
+* **Tip-Adapter (cache model).** The user's examples become key/value matrices;
+  a new message scores by exponentiated affinity against those keys, blended
+  with the generic prediction by two constants. **No gradients at all**, scales
+  smoothly to ~16 examples per class. This is the closest match to "personal
+  rules through how we use the model".
+* **LDA / Fisher projection.** Builds a personal decision surface maximising
+  between-class separation over within-class spread. Reported as *especially*
+  effective when samples are under fifteen words — which is precisely the short
+  messages this product keeps failing on.
+* **A bundled bank of generic negatives** is required, not optional: a personal
+  boundary fitted only against a person's positives has nothing to push away
+  from. Ratios matter and over-injecting negatives drags predictions toward
+  tangential distractors, with degradation of 10–15% reported when the pool is
+  uncurated.
+
+Measured here already (2026-08-16, MiniLM, three synthetic personas): a personal
+boundary from 3 examples stayed silent on 20/20 ordinary messages and caught the
+person's own examples — but flagged about half of *other* people's problems, and
+managed only 1/4 on passive aggression. So it is real for loud problems and does
+not reach tone. Re-measure with Granite before believing any of it.
+
+## 7. Calibration and thresholds
+
+**Platt scaling overfits below ~100 calibration points**, and a user will have
+three to ten. So:
+
+* **Isotonic regression** for short-text score→probability mapping, which is
+  non-parametric and drives mean bias to near zero.
+* **Conformal prediction** where there is essentially no labelled data — it
+  gives a coverage guarantee rather than a point estimate, which is the honest
+  shape for "how sure are we, on three examples".
+* Per-user thresholds set from conservative quantiles over verified-similar
+  pairs, rather than a constant.
+
+## 8. Pitfalls that specifically bite an extension
+
+* **A keyboard extension cannot keep a warm inference context across
+  suspensions.** Every appearance is potentially cold, so model load must be
+  off the critical path and behind whatever the keyboard shows first. Aura
+  already learned this for its lexicon and language model.
+* **Extension↔host IPC has kilobyte-scale payload caps.** Only compact
+  embeddings or scalars may cross; feature matrices may not.
+* **Bundle size drives uninstalls** under low-storage pressure. A ~30MB model
+  is a real product cost, not only an engineering one, and argues for
+  differential updates (80–95% smaller than a full re-download) if the model
+  ever ships more than once.
+* **Embedding coordinates move when the model changes.** Any cached vector or
+  stored prototype must be versioned against the model and invalidated on
+  upgrade, or a user's personal rule silently starts meaning something else.
+
+## 9. Measuring quality without collecting text
+
+The privacy boundary forbids the usual feedback loop, and the classifier work of
+2026-08-16 showed what happens without an honest evaluation: every internal
+metric improved while real performance degraded. Available locally:
+
+* confidence histograms in coarse buckets, compared across versions by KL
+  divergence
+* calibration agreement — claimed confidence versus observed outcomes
+* latency percentiles, which surface a thermal or accelerator fault long before
+  accuracy visibly moves
+
+And the same discipline that just fixed the classifier applies: keep a held-out
+set of **real** messages that never enters training, and gate on it.
+
+## 10. Order of work
+
+1. Export `granite-embedding-30m-english` to ONNX, quantize int8 dynamic,
+   convert to `.ort`. Measure size and cosine agreement against the fp32 model.
+2. **Re-run the Phase 0 measurements with Granite instead of MiniLM.** The
+   earlier numbers — 84% vs 73% on ordinary-length text, 35% of short abuse —
+   were MiniLM's. Nothing should be built on the assumption that Granite
+   inherits them.
+3. Minimal ONNX Runtime build; measure the actual binary and RSS on device
+   using the memory probe already shipped.
+4. Only then: Swift integration behind an instant-revert toggle.
+
+Steps 1–3 are all measurement, and any of them can still kill this cheaply.
