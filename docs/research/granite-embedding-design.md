@@ -356,3 +356,77 @@ with every earlier measurement: subtle tone is out of reach regardless of model.
 Caveats, which are serious: four personas, written by me, four examples each,
 AUC over 48 pairs. This is a direction, not a number. The MiniLM-over-Granite
 ordering held on three of four personas, which is what makes it worth recording.
+
+---
+
+# Personalisation under a real constraint: one example
+
+Founder: "we cant expect the user to provide 8, or even 3". That constraint
+turns out to select the best design rather than a degraded one.
+
+## The matrix (4 personas, Tip-Adapter unless stated, MiniLM)
+
+More examples do **not** help and actively hurt. Discrimination is flat from
+k=2 to k=8 (0.79 → 0.79) while wrong-firing on other people's problems climbs
+39% → 60%: more positives widen the boundary until it catches everyone's
+troubles, not this person's.
+
+**MiniLM survives int8 for this task** — 0.77–0.81 quantized against 0.77–0.80
+at fp32. That is the gate Granite failed on classification, and it matters
+because 23MB is shippable and 90MB is not.
+
+**MiniLM beats Granite at every method and every k** (0.77–0.81 vs 0.71–0.78),
+confirming that the better classifier is the worse personaliser.
+
+**Method barely moves discrimination** (0.77–0.80 across logistic, centroid,
+Tip-Adapter, LDA) but changes wrong-fire a lot; Tip-Adapter is best at low k and
+uses no gradients at all, which is also the cheapest thing to run on a phone.
+
+## The low-example regime, which is the one that matters
+
+| what the user gave | DISCRIM | wrong-fire | catches their own |
+|---|---|---|---|
+| description only (k=0) | 0.66 | 17% | 29% |
+| description + 1 example | 0.75 | 38% | 67% |
+| description + 2 examples | 0.75 | 47% | 67% |
+| **1 example, no description** | **0.81** | **21%** | 62% |
+| 2 examples, no description | 0.78 | 38% | 79% |
+
+**One example is the best configuration measured — better than eight.**
+
+**And the description HURTS.** Adding it to one example costs 0.81 → 0.75 and
+nearly doubles wrong-firing. It is meta-text: "when i get contemptuous with my
+partner" is a different register from an actual message, and averaging it into
+the prototype drags the boundary toward talking-about-the-problem rather than
+having-the-problem. This is the same effect that made rule-text matching fail as
+a classifier, showing up again in a different place. The description keeps its
+other jobs — the nudge copy, the interview's signal suggestions — but it must
+not be a prototype.
+
+Description-only is not viable on its own: 0.66 discrimination, catching 29%.
+So a user who pastes nothing cannot have a personal rule, and should fall back
+to the generic detector.
+
+## What this trades
+
+The generic classifier catches ~83% of risky messages — of every kind, so a
+person who only cares about contempt is also interrupted for their anxious
+self-talk. A one-example personal boundary catches 62% of *their* problem and
+21% of other people's. Less recall on their own, far fewer interruptions about
+things they never asked to be watched for. That is the trade personalisation
+exists to make.
+
+## Design that follows
+
+* **MiniLM int8, ~23MB**, not Granite.
+* **Tip-Adapter**, no gradients, cheap.
+* **Ask for ONE example**, and mean it — asking for more makes it worse.
+* **Do not put the description in the prototype.**
+* Fall back to the generic detector for anyone who pastes nothing.
+
+## Caveats, unchanged and serious
+
+Four personas, written by me, six held-out messages each. Every synthetic result
+today has been optimistic when checked against real data — the short-message
+result went 81% → 28% that way. These numbers say which design to build, not
+how well it will work.
