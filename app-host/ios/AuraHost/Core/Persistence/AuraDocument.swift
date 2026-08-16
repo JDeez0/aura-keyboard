@@ -56,13 +56,22 @@ struct Preferences: Codable, Sendable, Equatable {
     /// Present so the Settings screen can state the default truthfully.
     var aggregateStatsOptIn: Bool
 
+    /// How sure Aura should be before it speaks up.
+    ///
+    /// Founder, 2026-08-16: make this a setting rather than a constant. It was
+    /// `sustainedSamplesRequired = 2` in the keyboard, invisible and unset by
+    /// anyone — the same class of thing as the 60-character floor that stopped
+    /// "kill yourself" from ever flagging.
+    var nudgeSpeed: NudgeSpeed
+
     init(
         notificationsEnabled: Bool = true,
         notificationQuietHours: TimeWindow? = nil,
         reflectionEngine: ReflectionEngineKind = .scripted,
         lockoutPolicy: LockoutPolicy = .default,
         criticalApps: CriticalAppPolicy = .default,
-        aggregateStatsOptIn: Bool = false
+        aggregateStatsOptIn: Bool = false,
+        nudgeSpeed: NudgeSpeed = .afterAMoment
     ) {
         self.notificationsEnabled = notificationsEnabled
         self.notificationQuietHours = notificationQuietHours
@@ -70,9 +79,65 @@ struct Preferences: Codable, Sendable, Equatable {
         self.lockoutPolicy = lockoutPolicy
         self.criticalApps = criticalApps
         self.aggregateStatsOptIn = aggregateStatsOptIn
+        self.nudgeSpeed = nudgeSpeed
+    }
+
+    /// Every field optional-with-default on the way in.
+    ///
+    /// Synthesised `Codable` REQUIRES every key, so adding a preference would
+    /// make every document already saved on a phone fail to decode and reset
+    /// the user's settings. That is a silent, total data loss for the sake of
+    /// one new field. Decoding tolerantly costs nothing and means the next
+    /// preference can be added without this hazard at all.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Preferences()
+        notificationsEnabled = try c.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? d.notificationsEnabled
+        notificationQuietHours = try c.decodeIfPresent(TimeWindow.self, forKey: .notificationQuietHours)
+        reflectionEngine = try c.decodeIfPresent(ReflectionEngineKind.self, forKey: .reflectionEngine) ?? d.reflectionEngine
+        lockoutPolicy = try c.decodeIfPresent(LockoutPolicy.self, forKey: .lockoutPolicy) ?? d.lockoutPolicy
+        criticalApps = try c.decodeIfPresent(CriticalAppPolicy.self, forKey: .criticalApps) ?? d.criticalApps
+        aggregateStatsOptIn = try c.decodeIfPresent(Bool.self, forKey: .aggregateStatsOptIn) ?? d.aggregateStatsOptIn
+        nudgeSpeed = try c.decodeIfPresent(NudgeSpeed.self, forKey: .nudgeSpeed) ?? d.nudgeSpeed
     }
 
     static let `default` = Preferences()
+}
+
+/// How many consecutive elevated readings Aura wants before it speaks up.
+///
+/// Named for what it means to a person rather than for the mechanism. It samples
+/// every three seconds, so "as soon as it's sure" is roughly three seconds of a
+/// message being on screen and "after a moment" is roughly six.
+enum NudgeSpeed: String, Codable, Sendable, CaseIterable, Identifiable {
+    case promptly
+    case afterAMoment
+
+    var id: String { rawValue }
+
+    /// The keyboard's `sustainedSamplesRequired`.
+    var samplesRequired: Int {
+        switch self {
+        case .promptly:     return 1
+        case .afterAMoment: return 2
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .promptly:     return "As soon as it's sure"
+        case .afterAMoment: return "After a moment"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .promptly:
+            return "Speaks up on the first reading. Catches short messages you send quickly, and is more likely to interrupt something you were about to rewrite anyway."
+        case .afterAMoment:
+            return "Waits for a second reading a few seconds later, so a half-typed sentence has a chance to become something else first."
+        }
+    }
 }
 
 /// Which `ReflectionEngine` implementation the user has selected. `.onDevice` is only

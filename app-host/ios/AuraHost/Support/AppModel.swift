@@ -213,7 +213,8 @@ final class AppModel: ObservableObject {
 
     private func pushKeyboardConfig() {
         let prompt = document.rules.first(where: \.isEnabled)?.botMessage ?? KeyboardConfig.defaultPrompt
-        let config = KeyboardConfig.derive(from: document.rules, prompt: prompt)
+        let config = KeyboardConfig.derive(from: document.rules, prompt: prompt,
+                                           nudgeSpeed: document.preferences.nudgeSpeed)
         do { try deps.keyboard.writeConfig(config) }
         catch { log.error("keyboard config write failed") }
     }

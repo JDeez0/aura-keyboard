@@ -61,10 +61,12 @@ final class AuraKeyboardController: UIInputViewController {
     // deltas live in `NudgePolicy` (KeyboardConfig.swift), which is a pure value type
     // so every branch of the decision is testable without a simulator.
 
-    /// Consecutive elevated samples required before the card appears. Two
-    /// samples ≈ 6 s of sustained elevation — precision over recall (§A ship
-    /// gate).
-    private static let sustainedSamplesRequired = 2
+    // Consecutive elevated samples before the card appears is no longer a
+    // constant here — it is `KeyboardConfig.sustainedSamplesRequired`, set from
+    // the user's "how quickly should Aura speak up" preference. It was one of
+    // the thresholds governing this decision that nobody had chosen and nobody
+    // could see, which is exactly the complaint that surfaced the 60-character
+    // floor. Two samples, roughly six seconds, remains the default.
     /// Minimum gap between two cards, regardless of message boundaries.
     private static let nudgeCooldown: TimeInterval = 120
 
@@ -3211,7 +3213,7 @@ final class AuraKeyboardController: UIInputViewController {
             nudge.consecutiveHighSamples = 0
         }
 
-        guard nudge.consecutiveHighSamples >= Self.sustainedSamplesRequired else {
+        guard nudge.consecutiveHighSamples >= loadedConfig.config.sustainedSamplesRequired else {
             note(.buildingStreak)
             return
         }

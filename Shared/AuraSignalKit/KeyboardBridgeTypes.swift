@@ -89,6 +89,15 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
     /// Seconds between classifier samples.
     public var sampleInterval: TimeInterval
 
+    /// How many consecutive elevated readings before a nudge — the user's
+    /// "how quickly should Aura speak up" preference.
+    ///
+    /// It was a constant in the keyboard, set by nobody and visible to nobody.
+    /// The same shape of thing as the 60-character minimum that stopped short
+    /// messages from ever flagging, which is why it now crosses the boundary
+    /// with everything else the user actually chose.
+    public var sustainedSamplesRequired: Int
+
     /// What the reflect card says — the user's own prompt (§A-2: "a prompt the user
     /// wrote or customized").
     public var nudgePrompt: UserAuthoredText
@@ -105,6 +114,7 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
         flagRule: FlagRule? = nil,
         minimumMessageLength: Int,
         sampleInterval: TimeInterval = 3.0,
+        sustainedSamplesRequired: Int = 2,
         nudgePrompt: UserAuthoredText,
         keywordCues: [UserAuthoredText] = []
     ) {
@@ -114,6 +124,10 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
         self.flagRule = flagRule
         self.minimumMessageLength = max(0, minimumMessageLength)
         self.sampleInterval = max(0.5, sampleInterval)
+        // One is the floor: zero would mean "nudge before anything was read".
+        // Five is a ceiling against a decoded value that would keep the user
+        // waiting half a minute for a nudge that never comes.
+        self.sustainedSamplesRequired = min(max(1, sustainedSamplesRequired), 5)
         self.nudgePrompt = nudgePrompt
         self.keywordCues = keywordCues
     }
@@ -121,6 +135,24 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
     public static let defaultPrompt = UserAuthoredText(
         literal: "Take a breath. You can always send it in five minutes."
     )
+
+    /// A key added later must not break a config already written to the App
+    /// Group — the keyboard would fall back to its default and quietly stop
+    /// honouring every setting the user had chosen.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            version: try c.decodeIfPresent(Int.self, forKey: .version) ?? KeyboardConfig.currentVersion,
+            isContentAnalysisEnabled: try c.decode(Bool.self, forKey: .isContentAnalysisEnabled),
+            lowestThreshold: try c.decode(Double.self, forKey: .lowestThreshold),
+            flagRule: try c.decodeIfPresent(FlagRule.self, forKey: .flagRule),
+            minimumMessageLength: try c.decode(Int.self, forKey: .minimumMessageLength),
+            sampleInterval: try c.decodeIfPresent(TimeInterval.self, forKey: .sampleInterval) ?? 3.0,
+            sustainedSamplesRequired: try c.decodeIfPresent(Int.self, forKey: .sustainedSamplesRequired) ?? 2,
+            nudgePrompt: try c.decode(UserAuthoredText.self, forKey: .nudgePrompt),
+            keywordCues: try c.decodeIfPresent([UserAuthoredText].self, forKey: .keywordCues) ?? []
+        )
+    }
 
     /// Codable synthesis bypasses `init(...)`, so a config decoded from disk has not been
     /// clamped. Anything reading a config off the wire should run it through this first.
@@ -134,6 +166,7 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
             flagRule: flagRule.flatMap { FlagRuleValidation.isUsable($0) ? $0 : nil },
             minimumMessageLength: minimumMessageLength,
             sampleInterval: sampleInterval.isFinite ? sampleInterval : 3.0,
+            sustainedSamplesRequired: sustainedSamplesRequired,
             nudgePrompt: nudgePrompt,
             keywordCues: keywordCues
         )
