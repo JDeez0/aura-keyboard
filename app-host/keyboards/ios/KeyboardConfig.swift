@@ -332,9 +332,16 @@ public struct NudgePolicy: Equatable, Sendable {
                                                 matchedKeywordCue: matchedKeywordCue))
     }
 
-    public func isElevated(score: Double, messageLength: Int, matchedKeywordCue: Bool) -> Bool {
+    /// `personalFloor` is what this person's OWN ordinary writing scores at their
+    /// chosen interruption rate (`ScoreBaseline`). It can only ever RAISE the
+    /// bar, never lower it: a calm writer keeps the shipped behaviour, and only
+    /// someone whose everyday writing would otherwise interrupt them is moved.
+    /// Nil while there is too little of their writing to say anything.
+    public func isElevated(score: Double, messageLength: Int, matchedKeywordCue: Bool,
+                           personalFloor: Double? = nil) -> Bool {
         guard score.isFinite else { return false }
-        return score >= effectiveThreshold(messageLength: messageLength,
-                                           matchedKeywordCue: matchedKeywordCue)
+        let bar = effectiveThreshold(messageLength: messageLength,
+                                     matchedKeywordCue: matchedKeywordCue)
+        return score >= max(bar, personalFloor ?? 0)
     }
 }

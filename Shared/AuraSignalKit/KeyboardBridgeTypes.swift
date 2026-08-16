@@ -89,6 +89,15 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
     /// Seconds between classifier samples.
     public var sampleInterval: TimeInterval
 
+    /// The share of this person's messages that may interrupt them — their
+    /// "how often would be too often?" answer, as a number.
+    ///
+    /// The keyboard turns it into a personal bar by comparing it against what
+    /// their OWN writing scores (`ScoreBaseline`). This is the personalisation
+    /// that asks for nothing: no examples, no labels, no second model. A blunt
+    /// writer and a gentle one stop sharing a threshold neither of them chose.
+    public var nudgeTargetRate: Double
+
     /// How many consecutive elevated readings before a nudge — the user's
     /// "how quickly should Aura speak up" preference.
     ///
@@ -115,6 +124,7 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
         minimumMessageLength: Int,
         sampleInterval: TimeInterval = 3.0,
         sustainedSamplesRequired: Int = 2,
+        nudgeTargetRate: Double = Interview.Budget.monthly.targetRate,
         nudgePrompt: UserAuthoredText,
         keywordCues: [UserAuthoredText] = []
     ) {
@@ -128,6 +138,9 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
         // Five is a ceiling against a decoded value that would keep the user
         // waiting half a minute for a nudge that never comes.
         self.sustainedSamplesRequired = min(max(1, sustainedSamplesRequired), 5)
+        // Clamped away from 0 and 1: a rate of zero asks for a bar nothing can
+        // clear, and a rate of one asks to be interrupted constantly.
+        self.nudgeTargetRate = min(max(0.0001, nudgeTargetRate), 0.5)
         self.nudgePrompt = nudgePrompt
         self.keywordCues = keywordCues
     }
@@ -149,6 +162,8 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
             minimumMessageLength: try c.decode(Int.self, forKey: .minimumMessageLength),
             sampleInterval: try c.decodeIfPresent(TimeInterval.self, forKey: .sampleInterval) ?? 3.0,
             sustainedSamplesRequired: try c.decodeIfPresent(Int.self, forKey: .sustainedSamplesRequired) ?? 2,
+            nudgeTargetRate: try c.decodeIfPresent(Double.self, forKey: .nudgeTargetRate)
+                ?? Interview.Budget.monthly.targetRate,
             nudgePrompt: try c.decode(UserAuthoredText.self, forKey: .nudgePrompt),
             keywordCues: try c.decodeIfPresent([UserAuthoredText].self, forKey: .keywordCues) ?? []
         )
@@ -167,6 +182,7 @@ public struct KeyboardConfig: Codable, Sendable, Equatable {
             minimumMessageLength: minimumMessageLength,
             sampleInterval: sampleInterval.isFinite ? sampleInterval : 3.0,
             sustainedSamplesRequired: sustainedSamplesRequired,
+            nudgeTargetRate: nudgeTargetRate.isFinite ? nudgeTargetRate : Interview.Budget.monthly.targetRate,
             nudgePrompt: nudgePrompt,
             keywordCues: keywordCues
         )

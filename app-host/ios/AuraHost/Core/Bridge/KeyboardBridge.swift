@@ -77,6 +77,11 @@ extension KeyboardConfig {
             flagRule: watched,
             minimumMessageLength: lengthFloors.min() ?? 0,
             sustainedSamplesRequired: nudgeSpeed.samplesRequired,
+            // The most permissive budget across enabled rules, matching how
+            // `lowestThreshold` takes the minimum: any rule may fire, so the
+            // person's tolerance is the loosest one they set.
+            nudgeTargetRate: enabled.compactMap { $0.watchConfig?.budget.targetRate }.max()
+                ?? Interview.Budget.monthly.targetRate,
             nudgePrompt: prompt,
             keywordCues: enabled.flatMap(\.trigger.keywordCues)
         )

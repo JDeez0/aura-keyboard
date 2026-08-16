@@ -144,6 +144,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// them". Lives in the keyboard because that is where message lengths are
     /// seen; it is integers, and never leaves this process.
     private var lengthBaseline = PersonalBaseline()
+    private var scoreBaseline = ScoreBaseline()
     private var fieldTraits = FieldTraits()
 
     /// The host document this controller currently believes it is editing.
@@ -788,6 +789,7 @@ final class AuraKeyboardController: UIInputViewController {
         loadSuggestionEngine()
         loadClassifier()
         loadLengthBaseline()
+        loadScoreBaseline()
 
         // The height constraint itself is installed on the first real layout
         // pass of the first appearance, via `installOrRefreshHeightConstraint()`
@@ -3226,9 +3228,18 @@ final class AuraKeyboardController: UIInputViewController {
 
         emitSignal(score: score, messageLength: sample.count)
 
+        // What this person's own writing scores, so the bar can move to meet
+        // them. Recorded for every scored sample, including the ones that go on
+        // to fire — the distribution is of their writing, not of their quiet
+        // moments. Numbers only; see `ScoreBaseline` for why not embeddings.
+        scoreBaseline.record(score)
+        saveScoreBaseline()
+
         if nudgePolicy.isElevated(score: score,
                                   messageLength: sample.count,
-                                  matchedKeywordCue: matchedCue) {
+                                  matchedKeywordCue: matchedCue,
+                                  personalFloor: scoreBaseline.rateFloor(
+                                      targetRate: loadedConfig.config.nudgeTargetRate)) {
             nudge.consecutiveHighSamples += 1
         } else {
             note(.belowThreshold)
@@ -3259,6 +3270,25 @@ final class AuraKeyboardController: UIInputViewController {
     /// degrades to "personal signals stay unknown", which the rule language
     /// already handles by staying quiet.
     private static let lengthBaselineKey = "aura.lengthBaseline"
+
+    /// What this person's own writing usually scores.
+    ///
+    /// The personalisation that asks them for nothing — see `ScoreBaseline`.
+    /// Numbers only, same store and same reasoning as the length baseline
+    /// above: a score has no path back to a sentence, which is exactly why this
+    /// keeps scores rather than embeddings.
+    private static let scoreBaselineKey = "aura.scoreBaseline"
+
+    private func loadScoreBaseline() {
+        guard let defaults = UserDefaults(suiteName: SignalEmitter.appGroupID),
+              let stored = defaults.array(forKey: Self.scoreBaselineKey) as? [Double] else { return }
+        scoreBaseline = ScoreBaseline(scores: stored)
+    }
+
+    private func saveScoreBaseline() {
+        guard let defaults = UserDefaults(suiteName: SignalEmitter.appGroupID) else { return }
+        defaults.set(scoreBaseline.scores, forKey: Self.scoreBaselineKey)
+    }
 
     private func loadLengthBaseline() {
         guard let defaults = UserDefaults(suiteName: SignalEmitter.appGroupID),

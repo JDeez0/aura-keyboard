@@ -11,6 +11,7 @@
 		017D74DFC0BAA29AE36282BF /* AuraSignalKit.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D10D13191DA3200E3BB86089 /* AuraSignalKit.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		028A89279BC8F4E4ABC4AF55 /* RuleConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04D22E4D2904AE19FBE3EB61 /* RuleConfig.swift */; };
 		02BB4F6BAD36D6F51022B114 /* FlagRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CE9C6FDB42B021FB26977B0 /* FlagRule.swift */; };
+		033874780F4393707630F435 /* ScoreBaseline.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6C01E57D8D4E10ABF33C116 /* ScoreBaseline.swift */; };
 		047E2A77350E94F948AF9016 /* SharedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9E7F4BE625D1D0833E4C11F /* SharedState.swift */; };
 		063E86776D792EFFA5788054 /* LanguageModelLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD352B5C524D9F6181990EAF /* LanguageModelLoader.swift */; };
 		07DF689EF488FA69BF937EB6 /* KeyboardBridgeTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1F513C5BD11B9699C8DD581 /* KeyboardBridgeTypes.swift */; };
@@ -456,6 +457,7 @@
 		F2AAB57DF92C66910165C58A /* AcknowledgementsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcknowledgementsView.swift; sourceTree = "<group>"; };
 		F3A548695E56E9BDF6985C6F /* InsightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsView.swift; sourceTree = "<group>"; };
 		F427E0D1FA38C9679F9C823F /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		F6C01E57D8D4E10ABF33C116 /* ScoreBaseline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreBaseline.swift; sourceTree = "<group>"; };
 		F736C23D0486F6D09388216F /* SafetyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafetyTests.swift; sourceTree = "<group>"; };
 		F7D315930298B7329F98941F /* SignalEmitter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalEmitter.swift; sourceTree = "<group>"; };
 		FB60B8C9D78BE4B15670071E /* FullAccessGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullAccessGate.swift; sourceTree = "<group>"; };
@@ -563,6 +565,7 @@
 				A54BD8F83BB22F6F7CBAC8B3 /* PersonalBaseline.swift */,
 				A1073BB3B5CA5AAE229C889B /* PersonalCalibration.swift */,
 				04D22E4D2904AE19FBE3EB61 /* RuleConfig.swift */,
+				F6C01E57D8D4E10ABF33C116 /* ScoreBaseline.swift */,
 				51771F250F03E75D34DBE4B2 /* SignalLevel.swift */,
 			);
 			path = AuraSignalKit;
@@ -1321,6 +1324,7 @@
 				0CAA4D17B97C775B2C46C26A /* PersonalBaseline.swift in Sources */,
 				0AF7B065EDB908937C2D77C9 /* PersonalCalibration.swift in Sources */,
 				028A89279BC8F4E4ABC4AF55 /* RuleConfig.swift in Sources */,
+				033874780F4393707630F435 /* ScoreBaseline.swift in Sources */,
 				67622F20B6C7CAE3AA969952 /* SignalLevel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
