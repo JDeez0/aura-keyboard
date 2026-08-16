@@ -430,3 +430,59 @@ Four personas, written by me, six held-out messages each. Every synthetic result
 today has been optimistic when checked against real data — the short-message
 result went 81% → 28% that way. These numbers say which design to build, not
 how well it will work.
+
+---
+
+# Several rules at once — the unit is the RULE, not the user
+
+Founder: a person should be able to watch for angry texting AND horny texting at
+the same time, conjoined or disjoint, with an example for each. So "one example"
+is a per-rule budget; a user with three concerns supplies three examples, one per
+boundary, and never a pooled one. This also matches what the app already does —
+`KeyboardConfig.derive` ORs every enabled rule together.
+
+Four personas, one example each, thresholds set per rule at the strictest value
+that fires on no ordinary message:
+
+| rules | ordinary false alarms | their own caught | right rule quoted |
+|---|---|---|---|
+| 1 | 0% | 58% | 100% |
+| 2 | 0% | 72% | 79% |
+| 3 | 0% | 83% | 64% |
+| 4 | 0% | 92% | **54%** |
+
+**Stacking rules does not leak.** The obvious worry — N boundaries is N chances
+to fire on an innocent message — did not happen: four rules unioned still fire on
+zero ordinary messages. The boundaries are tight, and separate per-rule caches
+avoid the widening that pooling examples caused.
+
+**Recall is what multiple rules buy**: 58% → 92%. This is the strongest argument
+for the whole feature.
+
+## Attribution is the part that does not work
+
+At four rules the top-scoring rule is the right one only 54% of the time. That
+matters because the nudge speaks in the user's own words about the rule it
+matched — a correct flag with the wrong reason reads as Aura misunderstanding
+them, which is worse than saying less.
+
+**Two attempted fixes, both measured, both failed:**
+
+* **Require a margin over the runner-up.** Only lifts accuracy 52% → 64%, and
+  collapses beyond that. The score gap does not indicate correctness, so
+  "speak only when sure" has nothing to key on.
+* **Warn when two rules are too similar.** Similarity does not predict
+  confusion. The least similar pair scored 100%, the most similar pair 83%, and
+  another equally similar pair 58%. Every example sits at 0.87–0.95 from every
+  other — short emotional messages are crowded together — so which is nearest is
+  noisy in a way we cannot detect in advance.
+
+**So: do not claim which rule matched.** The firing decision is good and the
+attribution is not, and the honest design says only what it knows. The nudge copy
+must be true whichever rule fired. Convenient: `derive` already takes the FIRST
+enabled rule's `botMessage` rather than a matched one, so today's behaviour is
+accidentally correct and should be made deliberate.
+
+Worth revisiting if a user ever gives more than one example per rule, since
+attribution is the one place where more examples per rule would plausibly help —
+the opposite of the firing decision, where more examples hurt.
