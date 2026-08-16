@@ -2,8 +2,14 @@
 //  MemoryFootprint.swift
 //  AuraKeyboard
 //
-//  How much memory the keyboard is actually using, and whether an embedding
-//  model would fit beside it.
+//  How much memory the keyboard is actually using.
+//
+//  Written to answer whether an on-device embedding model could fit beside the
+//  keyboard. It answered that — 10-15MB settled, against a ceiling near 70MB —
+//  and the model route was dropped for unrelated reasons (see
+//  docs/research/embedding-classifier-plan.md). Kept because a keyboard
+//  extension lives under a memory limit that is undocumented, unforgiving and
+//  invisible until it kills you, so knowing the number is worth two log lines.
 //
 //  WHY NOT THE OBVIOUS API. `os_proc_available_memory()` looks like exactly the
 //  right tool — it returns how many bytes remain before the process is killed —
@@ -18,7 +24,9 @@
 //  model loaded by mmap shows up in one and not the other, and the question
 //  this file exists to answer is exactly "does the model fit".
 //
-//  WHAT WE ALREADY KNOW, so nobody re-derives it:
+//  WHAT WE MEASURED AND ALREADY KNOW, so nobody re-derives it:
+//    * this keyboard sits at 5-10MB on open and 10-15MB once the lexicon and
+//      language model finish loading (founder's iPhone, iOS 26.6, 2026-08-16)
 //    * the keyboard-extension ceiling is undocumented but sits near 70MB, and
 //      it does NOT scale with device RAM — a 12GB iPhone 17 Pro gets the same
 //      budget as a 4GB iPhone 11
@@ -68,52 +76,5 @@ enum MemoryFootprint {
         let mb = bytes / 1_048_576
         let lower = (mb / 5) * 5
         return "\(lower)-\(lower + 5)MB"
-    }
-}
-
-/// Simulates the memory an embedding model would occupy, so the question "does
-/// a 23MB model fit beside the keyboard" can be answered WITHOUT converting a
-/// model, writing any inference code, or shipping anything to the App Store.
-///
-/// Dirty pages on purpose: the allocation is written to, because clean or
-/// untouched pages are not what the kernel charges a process for, and a ballast
-/// that is never written measures nothing. A real model's weights are read on
-/// every forward pass, so they are resident in the way this imitates.
-///
-/// OFF by default. Turning it on risks the keyboard being killed mid-sentence,
-/// which is the entire point of the experiment and not something to inflict on
-/// somebody who did not ask for it.
-enum MemoryBallast {
-
-    /// The measured on-disk size of `all-MiniLM-L6-v2` at int8, which is the
-    /// smallest verified-licensed encoder that scored well enough to consider
-    /// (90.4MB at fp32, a quarter of that at int8), plus a little for the
-    /// tokenizer and runtime.
-    static let embeddingModelEstimateMB = 25
-
-    /// Set to a megabyte count to hold that much dirty memory for the lifetime
-    /// of the keyboard. Zero means no ballast.
-    static var holdMB = 0
-
-    private static var held: UnsafeMutableRawPointer?
-    private static var heldMB = 0
-
-    static func apply() {
-        guard holdMB != heldMB else { return }
-        release()
-        guard holdMB > 0 else { return }
-        let bytes = holdMB * 1_048_576
-        guard let p = malloc(bytes) else { return }
-        // Touch every page so the kernel actually charges us for it. 16KB is
-        // the page size on the devices this runs on.
-        memset(p, 1, bytes)
-        held = p
-        heldMB = holdMB
-    }
-
-    static func release() {
-        if let p = held { free(p) }
-        held = nil
-        heldMB = 0
     }
 }

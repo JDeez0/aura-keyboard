@@ -326,3 +326,46 @@ smoke test claimed, so the question is no longer "does it fit" but "is a third
 of short abuse, plus a real improvement on ordinary-length messages, worth 23MB
 and a Core ML pipeline to maintain". That is a product judgement, not a
 measurement, and it belongs to the founder.
+
+---
+
+# Decision: stopped here (2026-08-16)
+
+**Nothing was shipped and there is nothing to revert.** No model, no Core ML, no
+inference code was ever written — the work stopped at the research gates, which
+is what they were for.
+
+**Why the LLM was impossible.** A keyboard extension gets roughly 65MB for the
+whole process. LFM2.5-230M needs ~115MB for its weights alone, already assuming
+the most aggressive quantisation anyone ships. Streaming from disk does not help,
+because one forward pass touches every weight. The limit does not scale with
+device RAM, and the increased-memory entitlement does not apply to extensions.
+Running it in the containing app is closed too, and not mainly on privacy
+grounds: **a keyboard cannot wake its own app** — iOS 26 explicitly blocks the URL
+route, XPC is sandbox-rejected, App Groups execute no code, and neither silent
+push nor background tasks can be invoked from an extension. While someone is
+typing, the app is not running and there is nothing to send text to.
+
+**Why the embedding fallback was dropped.** It cleared both gates: memory
+measured at 10–15MB settled, leaving ~50MB free for a 23MB encoder. But the
+payoff shrank under honest measurement — 35% of short abuse caught rather than
+the 81% the hand-written smoke test claimed — and the founder deprioritised short
+messages. What remained was 84% against 73% on ordinary-length messages,
+measured on 55 examples: real, modest, and not worth 23MB plus a Core ML
+conversion pipeline to maintain indefinitely.
+
+**What the detour produced anyway**, which is the honest accounting:
+
+* the cursor-swipe bug — one swipe along the space bar silently switched flagging
+  off for the rest of a message, found because the memory probe needed a device
+  capture and the stage tracer was watching
+* `composeMetrics.recordDeletion` called twice per backspace, so anyone watching
+  "I'm deleting and retyping a lot" was measured at double their real rate
+* a measured memory figure for the keyboard, which no one had
+
+**If this is ever reopened**, the things not to re-derive: the model exists and
+its licence is fine (lfm1.0, free commercial below $10M revenue); the arithmetic,
+not the licensing, is what stops it; cosine similarity against a rule or against
+examples does not work and a trained head does; short text is hard for the
+encoder itself rather than for want of training data; and the only mechanism that
+is reliable on short input remains the phrases a person names literally.
