@@ -3038,6 +3038,34 @@ final class AuraKeyboardController: UIInputViewController {
         }
     }
 
+    /// The keyboard's own memory use, in 5MB buckets.
+    ///
+    /// Buckets rather than a number because the privacy guard rejects an
+    /// interpolated keyboard log by shape, and a bucket answers the only
+    /// question being asked: is there room beside us for a ~25MB model.
+    /// See `MemoryFootprint` for why `os_proc_available_memory` is not used.
+    private func noteMemoryBucket() {
+        guard let bytes = MemoryFootprint.currentBytes() else {
+            log.notice("[mem] footprint unavailable")
+            return
+        }
+        switch MemoryFootprint.bucketLabel(forBytes: bytes) {
+        case "0-5MB":   log.notice("[mem] footprint 0-5MB")
+        case "5-10MB":  log.notice("[mem] footprint 5-10MB")
+        case "10-15MB": log.notice("[mem] footprint 10-15MB")
+        case "15-20MB": log.notice("[mem] footprint 15-20MB")
+        case "20-25MB": log.notice("[mem] footprint 20-25MB")
+        case "25-30MB": log.notice("[mem] footprint 25-30MB")
+        case "30-35MB": log.notice("[mem] footprint 30-35MB")
+        case "35-40MB": log.notice("[mem] footprint 35-40MB")
+        case "40-45MB": log.notice("[mem] footprint 40-45MB")
+        case "45-50MB": log.notice("[mem] footprint 45-50MB")
+        case "50-55MB": log.notice("[mem] footprint 50-55MB")
+        case "55-60MB": log.notice("[mem] footprint 55-60MB")
+        default:        log.notice("[mem] footprint over 60MB")
+        }
+    }
+
     private func sampleOnce() {
         // The host's master switch, then the OS's. Content analysis off means the
         // keyboard does not score at all — §A-0's offline mode, reached by choice
@@ -3047,6 +3075,11 @@ final class AuraKeyboardController: UIInputViewController {
         if !sampledAtLeastOnce {
             sampledAtLeastOnce = true
             log.notice("[flag] sampling live")
+            // Steady state: assets loaded, a message being typed. The moment
+            // worth measuring, because it is the peak the keyboard reaches in
+            // ordinary use and therefore what an embedding model would have to
+            // fit beside. Once per appearance.
+            noteMemoryBucket()
         }
 
         // One atomic read: text and length can never disagree. The old code

@@ -116,6 +116,7 @@ let package = Package(
                 // same guard `Core/Persistence/FileStore.swift` uses. The decode and
                 // policy logic — which is all the tests touch — is pure Foundation.
                 "KeyboardBandHeight.swift",
+                "MemoryFootprint.swift",
                 "KeyboardConfig.swift",
                 "KaomojiCatalog.swift",
                 "KeyboardLayout.swift",

@@ -34,6 +34,7 @@
 		23770DCC7EE4A96FE5651EC6 /* Lockout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 772DDF8AE2AD690667FC3274 /* Lockout.swift */; };
 		242B5F828990758D426901D2 /* SignalIngestionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5361A087233335241BE6FA17 /* SignalIngestionTests.swift */; };
 		248366B7715E6C0F3E29519C /* AuraClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4183D567812FF6E791A4EBC6 /* AuraClassifier.swift */; };
+		24D78C7E5AB86D682C8138EC /* MemoryFootprint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47AB4E4D88DDDF73AF4CEC9F /* MemoryFootprint.swift */; };
 		254D8E0E653DE0E92631E4B5 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC1510211E925E4DB162B9D /* AppModel.swift */; };
 		2788DFC22F775383B3791839 /* FileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64122F6F2C63D7608CA9505A /* FileStore.swift */; };
 		29B717B193FD5C40652586AA /* ContextSlipCorrector.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A00F578EA7BA677082FC94 /* ContextSlipCorrector.swift */; };
@@ -362,6 +363,7 @@
 		4183D567812FF6E791A4EBC6 /* AuraClassifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuraClassifier.swift; sourceTree = "<group>"; };
 		44D5719584F66775460420EE /* TapAwareCorrector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapAwareCorrector.swift; sourceTree = "<group>"; };
 		45B819EFA276DEA110783164 /* TouchDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchDecoder.swift; sourceTree = "<group>"; };
+		47AB4E4D88DDDF73AF4CEC9F /* MemoryFootprint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryFootprint.swift; sourceTree = "<group>"; };
 		4836956CC8896ADE5CA0A7A7 /* SplitWordCorrector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitWordCorrector.swift; sourceTree = "<group>"; };
 		48E5E584888F26A2D69DE61E /* AuraDeviceActivityMonitor.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = AuraDeviceActivityMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4ACD07AF3DDE66424ACA5D36 /* InsightsCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsCalculator.swift; sourceTree = "<group>"; };
@@ -761,6 +763,7 @@
 				D06230CC40DAFA7BC0353D84 /* KeyView.swift */,
 				CD352B5C524D9F6181990EAF /* LanguageModelLoader.swift */,
 				C025C6790E493A6DD754A6DF /* lexicon-en.txt */,
+				47AB4E4D88DDDF73AF4CEC9F /* MemoryFootprint.swift */,
 				BB53E64E407FA5EE3C081545 /* nb_v0.json */,
 				4098E664EC967ED59FF2F109 /* NextWordPredictor.swift */,
 				5F3C4C3B7D2D2BEBB546AA04 /* ProperNouns.swift */,
@@ -1248,6 +1251,7 @@
 				7493967CD29181792F99A2D0 /* KeyboardTheme.swift in Sources */,
 				1A35D5DB7EE919DD1E90B985 /* KeyboardView.swift in Sources */,
 				063E86776D792EFFA5788054 /* LanguageModelLoader.swift in Sources */,
+				24D78C7E5AB86D682C8138EC /* MemoryFootprint.swift in Sources */,
 				8B62D2858D9463D5B1246971 /* NextWordPredictor.swift in Sources */,
 				9CBBF7C4B21859A11BC34405 /* ProperNouns.swift in Sources */,
 				72C50D8BDACC3E2DBC9277D7 /* ReflectCard.swift in Sources */,
