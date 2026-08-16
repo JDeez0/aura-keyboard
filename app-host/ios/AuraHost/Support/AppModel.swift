@@ -116,6 +116,23 @@ final class AppModel: ObservableObject {
             rule.trigger.userDescription = described
         }
         rule.watchConfig = config
+        // A rule the interview built says nothing about length unless the person
+        // asked it to, and `Rule.starter`'s trigger carries a 60-character
+        // minimum that the interview never mentions and no screen ever shows.
+        //
+        // Founder, 2026-08-15, on his own rule about being told to kill
+        // yourself: "i said nothing abouut length. but when I type 'kill
+        // yourself' the flagger doesnt flag". It could not: at 13 characters the
+        // sample was discarded before it ever reached the classifier, by a floor
+        // he never set and could not see. If length matters to somebody, they
+        // say so and it becomes a watch in `watchConfig` — which is evaluated
+        // properly, is visible in Settings, and is theirs.
+        //
+        // Zero, not a smaller number. `NudgePolicy.minimumScoreableLength` still
+        // applies underneath and is the honest floor: below about 20 characters
+        // the classifier is measuring noise rather than meaning. That one is a
+        // statement about the model, not a rule about the user.
+        rule.trigger.minimumMessageLength = 0
         rule.isEnabled = true
         rule.updatedAt = now
         document.upsert(rule)

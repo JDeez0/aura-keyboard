@@ -50,11 +50,29 @@ extension KeyboardConfig {
         let compiled = enabled.compactMap(\.watchConfig).map { $0.compile() }
         let watched: FlagRule? = compiled.isEmpty ? nil
             : (compiled.count == 1 ? compiled[0] : .any(compiled))
+        // A rule the interview built keeps its length spec in `watchConfig`,
+        // where the person put it, so its trigger contributes NO minimum. Only
+        // rules hand-made in the editor — where the field is visible and
+        // deliberately set — still bring one.
+        //
+        // Doing it here rather than only when the rule is saved repairs rules
+        // already on the phone, which all carry `Rule.starter`'s inherited 60.
+        // That 60 is why "kill yourself" never flagged: at 13 characters the
+        // sample was thrown away before the classifier saw it, by a floor its
+        // author never set. `NudgePolicy.minimumScoreableLength` still applies
+        // underneath, and is the only floor left.
+        // Contributes ZERO, rather than abstaining. This is one shared pre-filter
+        // for every rule — the keyboard decides once whether a sample is worth
+        // scoring at all — so the most permissive rule has always won it via
+        // `.min()`. An interview rule that abstained would leave an editor
+        // rule's 60 standing and silence the interview rule right along with it,
+        // which a test caught immediately.
+        let lengthFloors = enabled.map { $0.watchConfig == nil ? $0.trigger.minimumMessageLength : 0 }
         return KeyboardConfig(
             isContentAnalysisEnabled: true,
             lowestThreshold: enabled.map(\.trigger.effectiveThreshold).min() ?? 1.0,
             flagRule: watched,
-            minimumMessageLength: enabled.map(\.trigger.minimumMessageLength).min() ?? 0,
+            minimumMessageLength: lengthFloors.min() ?? 0,
             nudgePrompt: prompt,
             keywordCues: enabled.flatMap(\.trigger.keywordCues)
         )

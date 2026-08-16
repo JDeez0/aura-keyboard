@@ -66,6 +66,37 @@ final class KeyboardConfigTests: XCTestCase {
         XCTAssertEqual(config.minimumMessageLength, 40)
     }
 
+    /// A RULE THE INTERVIEW BUILT IMPOSES NO LENGTH FLOOR.
+    ///
+    /// Founder, of his own rule about being told to kill yourself: "i said
+    /// nothing abouut length. but when I type 'kill yourself' the flagger doesnt
+    /// flag". It could not — `Rule.starter`'s trigger carries a 60-character
+    /// minimum, the interview never mentions it, and at 13 characters the sample
+    /// was discarded before the classifier ever saw it.
+    ///
+    /// An interview rule keeps its length spec in `watchConfig`, where the
+    /// person put it if they wanted one. Only a rule hand-made in the editor,
+    /// where the field is visible, still brings a floor.
+    func testAnInterviewRuleContributesNoLengthFloor() {
+        var interviewRule = Fixture.rule(trigger: Fixture.trigger(minimumLength: 60))
+        interviewRule.watchConfig = RuleConfig(
+            describedAs: "angry messages, telling someone to kill themself",
+            watches: [Watch(signal: .hostility, scale: .absolute, threshold: 0.8)],
+            combine: .all,
+            budget: .monthly)
+
+        XCTAssertEqual(KeyboardConfig.derive(from: [interviewRule]).minimumMessageLength, 0,
+                       "a floor the author never set must not silence their rule")
+
+        // The editor's own rules are untouched: that field is visible there.
+        let editorRule = Fixture.rule(trigger: Fixture.trigger(minimumLength: 60))
+        XCTAssertEqual(KeyboardConfig.derive(from: [editorRule]).minimumMessageLength, 60)
+
+        // Mixed: the interview rule's zero wins, which is the point — the
+        // keyboard scores the short message and each rule still judges it.
+        XCTAssertEqual(KeyboardConfig.derive(from: [interviewRule, editorRule]).minimumMessageLength, 0)
+    }
+
     /// With nothing enabled the keyboard is told to stop analysing entirely — which means
     /// it stops reading text at all. Least privilege, driven by the user's own settings.
     func testNoEnabledRulesTurnsContentAnalysisOff() {
