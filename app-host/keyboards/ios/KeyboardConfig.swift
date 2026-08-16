@@ -260,7 +260,26 @@ public struct NudgePolicy: Equatable, Sendable {
     public static let thresholdFloor = 0.60
 
     /// Below this many characters the score is noise regardless of what the host asks for.
-    public static let minimumScoreableLength = 20
+    ///
+    /// A statement about the MODEL, not a rule about the user — which is the
+    /// distinction that matters here, because a per-rule 60-character minimum
+    /// that nobody set and no screen showed was silently stopping short
+    /// messages from ever being judged, and was removed for exactly that reason.
+    /// This one applies to everybody and is nobody's setting.
+    ///
+    /// Raised 20 -> 40 on 2026-08-16 at the founder's direction, after
+    /// measuring what the earlier removal actually cost. The honest finding is
+    /// that length is NOT the lever: on the labelled corpus the share of
+    /// ordinary messages reaching a nudge is 12.8% at a floor of 20, 12.6% at
+    /// 40 and 11.4% at 60, and it sits between 11% and 20% in every length band
+    /// including 80+ characters. So this buys a fraction of a point, and the
+    /// real driver of false alarms is the classifier's own precision at all
+    /// lengths (its own cross-validated neutral false-nudge rate is 9.8%).
+    ///
+    /// Kept at 40 anyway because it is free, it is the conservative direction,
+    /// and below roughly 30 characters the model is not merely imprecise but
+    /// incoherent — it scores "ok" at 0.983 and "go die" at 0.001.
+    public static let minimumScoreableLength = 40
 
     /// §A-1: length is a *secondary* contextual input, never the detection basis.
     public static let longMessageCharacters = 200
