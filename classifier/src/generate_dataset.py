@@ -380,9 +380,20 @@ if __name__ == "__main__":
                     help="enable templated augmentation (off by default; measured to add nothing)")
     ap.add_argument("--augment-noise", action="store_true",
                     help="add simulated-typo variants of train rows (off by default; see NOISE_RATES)")
+    # Defaults to the module constant, which is ON. It used to be a bare
+    # store_true, so the CLI silently disagreed with `train.py` about whether
+    # real messages are training data: train.py wrote 255 rows WITH them and
+    # fitted the shipped model, then the CLI rewrote 215 rows WITHOUT them, and
+    # whichever ran last decided what got committed. The determinism gate could
+    # not see it — it checks the CLI against the manifest, and both were
+    # self-consistent while neither matched the model.
     ap.add_argument("--include-external", action="store_true",
+                    default=DEFAULT_INCLUDE_EXTERNAL,
                     help="merge data/external_neutral.jsonl (capped real-world neutral text; "
                          "off by default, see tools/prepare_external_corpus.py)")
+    ap.add_argument("--no-include-external", dest="include_external",
+                    action="store_false",
+                    help="hand-authored seeds only, as before 2026-08-16")
     ap.add_argument("--test-fraction", type=float, default=TEST_FRACTION)
     ap.add_argument("--check", action="store_true",
                     help="regenerate and verify sha256 against DATASET_MANIFEST.json")
