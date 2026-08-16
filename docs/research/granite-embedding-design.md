@@ -248,3 +248,63 @@ Honest accounting, because the justification has moved since the branch opened:
 The engineering is tractable and the measurements are encouraging on their own
 terms. Whether that payoff is worth the permanent cost is a product judgement,
 and it belongs to the founder rather than to the momentum of the branch.
+
+---
+
+# Head to head against the FIXED classifier — and the verdict
+
+The question that actually decides this branch: does a Granite probe beat the
+Naive Bayes we now have, on ordinary-length messages? The 84%-vs-73% figure that
+started the whole embedding line was MiniLM against the classifier BEFORE its
+data was fixed, and the classifier has moved a long way since.
+
+Fair comparison: the probe trains on exactly the rows Naive Bayes trains on
+(train.jsonl, 255), both judged on the same holdouts at >= 40 characters, and
+the probe's threshold chosen to MATCH Naive Bayes's real-message false-alarm
+count — so this is recall at equal interruption cost.
+
+| | risky caught | authored-neutral FP | REAL ordinary FP |
+|---|---|---|---|
+| **Naive Bayes (shipped)** | **83.3%** | **4.3%** | 5.7% |
+| Granite fp32 (121MB) | 83.3% | 8.7% | 5.7% |
+| Granite uint8 per-channel (30.7MB) | 72.2% | 4.3% | 5.7% |
+
+**Granite does not beat it.** At fp32 — a size that cannot ship — it ties on
+recall and is worse on authored neutrals. At the only size that could ship it is
+eleven points worse on recall.
+
+## Verdict: park it
+
+On the main case it buys nothing. What it uniquely offers is:
+
+* **short messages** — 45% at fp32, 33% quantized, against 0% today. Real, and
+  deprioritised by the founder.
+* **personalisation** — a per-user boundary over a frozen encoder is something
+  Naive Bayes cannot do at all. Measured here on 2026-08-16 it was weak: from
+  three examples it stayed silent on ordinary text and caught the person's own
+  problem, but also flagged half of *other* people's problems and managed 1/4
+  on passive aggression.
+
+Neither justifies ~20-30MB plus an ONNX runtime, a BPE tokenizer, a vocabulary
+pruning step and a conversion pipeline to maintain indefinitely.
+
+## The lesson worth more than the branch
+
+Fixing the training data moved real false alarms 20.0% -> 5.7%. Swapping in a
+substantially better encoder on top of that gained **nothing**. The diet
+mattered and the architecture did not — which is the same finding, twice in one
+day, from opposite directions.
+
+## What would reopen this
+
+* Substantially more REAL training data, which would raise the ceiling for both
+  and might favour the encoder differently.
+* Personalisation becoming a priority, since it is the one capability Naive
+  Bayes structurally cannot provide.
+* Vocabulary pruning, if the ~20MB near-fp32 estimate holds — but that only
+  matters once one of the two above is true, because fp32 Granite does not beat
+  the incumbent on the main case anyway.
+
+Caveats on the numbers: 36 risky and 35 real ordinary messages is small, the two
+83.3% figures are both 30/36, and threshold matching on 2 false alarms out of 35
+is coarse. The direction is clear; the decimal places are not.
