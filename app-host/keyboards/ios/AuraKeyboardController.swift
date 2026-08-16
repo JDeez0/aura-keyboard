@@ -3558,14 +3558,30 @@ extension AuraKeyboardController: KeyboardViewDelegate {
             before: textDocumentProxy.documentContextBeforeInput ?? "",
             after: textDocumentProxy.documentContextAfterInput ?? "")
         textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
-        // The caret has left the end of what was being typed, so the current-word
-        // buffer/authorship/tap context and any pending suggestion no longer
-        // describe the text around it. Drop them rather than let them go stale —
-        // the same "don't re-read the editor" (S3) reasoning as a selection-delete.
-        // Guarded on `isEmpty` so only the first step of a drag does the work.
+        // The caret has left the end of what was being typed, so the current-WORD
+        // state — the suggestion engine's session, the bar, the tap points — no
+        // longer describes the text around it and is dropped.
+        //
+        // THE BUFFER AND THE AUTHORSHIP LEDGER STAY, and that is a fix rather
+        // than an oversight. They used to be cleared here too, on the same
+        // "don't re-read the editor" reasoning as a selection-delete. But a
+        // selection-delete removes a span of unknown length, so the ledger
+        // genuinely stops describing the document; moving the caret adds and
+        // removes NOTHING. The characters were still typed here, by this person,
+        // on this keyboard. Resetting threw away knowledge we had.
+        //
+        // What it cost: `syncFromDocument` refills the buffer from the whole
+        // field on the next callback while the typed count sat at zero, so the
+        // typed fraction collapsed and S3 — "you did not type this" — suppressed
+        // scoring until enough fresh typing dragged the ratio back over 0.6. One
+        // swipe along the space bar switched flagging off for the rest of the
+        // message, silently.
+        //
+        // Measured, not reasoned: a device capture on 2026-08-16 logged
+        // `gate=S3 you did not type this` immediately after a deliberate cursor
+        // swipe, then recovered as typing continued — which is the signature
+        // this predicts.
         if !buffer.isEmpty {
-            buffer.clear()
-            authorship.reset()
             suggestionEngine?.clearFieldSessionState()
             suggestionBar?.clearSuggestions()
         }
@@ -3633,7 +3649,13 @@ extension AuraKeyboardController: KeyboardViewDelegate {
                     if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
                 } else {
                     authorship.recordDeletion()
-            composeMetrics.recordDeletion(at: Date())
+                    // Once. It was called twice here — the mis-indented
+                    // duplicate is visible in the history — which counted every
+                    // backspace as two. `correctionRate` is deletions per
+                    // hundred characters, so anyone whose rule watches "I'm
+                    // deleting and retyping a lot" was being measured at double
+                    // their real rate, and would have been flagged at half the
+                    // threshold they set.
                     composeMetrics.recordDeletion(at: Date())
                     // Keep the tap buffer aligned with the shrinking word.
                     if Self.useContextCorrector, !tapBuffer.isEmpty { tapBuffer.removeLast() }
