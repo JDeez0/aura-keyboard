@@ -244,3 +244,58 @@ founder's call whether a better-but-impersonal short-text classifier is worth
 shipping. **Phase 1 (the memory ceiling) is now the deciding constraint**: at
 ~23MB int8 plus tokenizer, this only fits if the extension's real limit leaves
 that much after the keyboard's own usage.
+
+---
+
+# Phase 0, part 3 — the same question on REAL short messages
+
+Parts 1 and 2 used short messages I wrote myself, and the write-up said so. The
+corpus contains 169 real ones under 45 characters. Using them properly means
+holding them out, so: train on every message OVER 45 characters, test on those
+under it.
+
+**The result reverses the earlier verdict.**
+
+| | short abuse caught at ZERO false alarms |
+|---|---|
+| my hand-written set (parts 1–2) | 13/16 — **81%** |
+| real held-out short messages | 34/122 — **28%** |
+| real, with short examples in training (5-fold) | 43/122 — **35%** |
+
+At the cost of one false alarm in sixteen, 42% and 50% respectively.
+
+Two things follow.
+
+**My smoke test was badly optimistic.** Not slightly — it overstated the result
+by a factor of nearly three. Messages I invented to be obviously abusive are
+easier than the real ones, which is exactly the bias you would expect and the
+reason the caveat was written down. It was right to distrust it.
+
+**And it is not simply a data problem.** Adding short examples to training moved
+28% to 35%. Real but modest, so more short labelled data would help at the
+margin rather than change the answer. The encoder genuinely struggles with text
+this short.
+
+**The false-positive figures are the weakest numbers here** and should not be
+leaned on: there are only 16 real short neutral messages in the whole corpus, so
+one message is six percentage points, and "zero interrupted" rests on sixteen
+samples.
+
+## What this does to the recommendation
+
+The gate said "clearly beats Naive Bayes on short text, or stop". Honestly read,
+it half-passes:
+
+* **Long messages: a genuine improvement.** 84% against 73%, and that stands.
+* **Short messages: 35% against 0%.** Better than silence, and nowhere near a fix
+  for the case that started this — someone typing "kill yourself" would still be
+  missed about two times in three.
+
+So option 2 is worth having for what it does to ordinary-length messages, and it
+is **not** the answer to the founder's actual complaint. Option 5 — the phrases
+someone names, matched literally — remains the only mechanism that is reliable
+on short input, and it costs kilobytes rather than 23MB.
+
+That also lowers the stakes on the memory gate. Spending 23MB of a ~65MB budget
+to catch a third of short abuse is a materially worse trade than it looked when
+the number was 81%.
