@@ -486,3 +486,69 @@ accidentally correct and should be made deliberate.
 Worth revisiting if a user ever gives more than one example per rule, since
 attribution is the one place where more examples per rule would plausibly help —
 the opposite of the firing decision, where more examples hurt.
+
+---
+
+# Measured against the founder's OWN messages — and it changes the verdict
+
+He supplied 42 of his real, current, ordinary messages. Median 129 characters,
+and emotionally substantial: health, family friction, apologies, boundaries,
+genuine conflict. Nothing like the 2011 SMS corpus every earlier number leaned
+on.
+
+## The shipped classifier passes
+
+**0 of 41 false alarms** at the shipped 0.78 threshold, against 5.7% on the SMS
+corpus. First validation the classifier fix has had on representative data, and
+it is the one that counts. Caveat: his highest-scoring message reached 0.757
+against a 0.78 threshold, so it is 0% without much margin.
+
+## Personalisation, honestly measured, does not currently earn its place
+
+| rules | personal boundary alone | personal AND generic | risky caught |
+|---|---|---|---|
+| 1 | interrupts **17%** of his messages | 0% | 74% → 65% |
+| 2 | interrupts **21%** | 0% | 84% → 72% |
+| 3 | interrupts **30%** | 0% | 90% → 76% |
+| *generic classifier alone* | — | **0%** | **83%** |
+
+Read plainly:
+
+* **Alone it is unusable.** One rule interrupts 17% of his normal texting. The
+  cause is visible in the data — his ordinary messages ARE emotionally intense,
+  so a boundary tuned to emotional charge fires on his ordinary life. No
+  synthetic corpus could have shown this.
+* **ANDed with the generic classifier it is safe but pointless.** False alarms
+  drop to 0%, matching the generic classifier, and recall drops BELOW it: 76%
+  against 83%. The personal rule only ever subtracts.
+
+So on the evidence available, personalisation costs recall and buys nothing. It
+does not reduce false alarms, because the generic classifier already sits at 0%
+on this user.
+
+## Why this is not yet a final answer
+
+The benefit personalisation is supposed to deliver is invisible to this test.
+Its value is in NOT interrupting for heated messages the user does not care
+about — and every "risky" message here comes from the corpus, which does not
+know which kinds this person cares about. To show a benefit we need the one set
+nobody has: **messages that are genuinely heated but that he would NOT want
+flagged.**
+
+Without that, the honest position is:
+
+* the generic classifier is the better product today, on his own data
+* personalisation is unproven and currently negative
+* the missing measurement is cheap and specific, and until it exists this
+  should not be built
+
+## The methodological point, now demonstrated four times
+
+| claimed on data we wrote | measured on genuine data |
+|---|---|
+| 81% of short abuse caught | 28% |
+| 0% ordinary messages interrupted | 48% |
+| 270 authored seeds improve the model | false alarms got worse |
+| personalisation is clearly valuable | costs recall, buys nothing |
+
+Every time. Authored data flatters whatever it is asked to evaluate.
