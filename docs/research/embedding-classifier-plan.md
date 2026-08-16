@@ -2,7 +2,7 @@
 
 **Branch:** `feat/embedding-classifier`
 **Date:** 2026-08-16
-**Status:** research done, plan agreed in outline, Phase 0 not yet run.
+**Status:** research done; **Phase 0 run, gate PASSED on thin evidence**; Phase 1 next.
 
 The founder asked to investigate replacing the Naive Bayes classifier with an
 on-device LLM (LFM2.5-230M) doing structured yes/no prompting against the user's
@@ -162,3 +162,85 @@ Research reports, 2026-08-16:
 Face `sentence-transformers/all-MiniLM-L6-v2`; `github.com/MinishLab/model2vec`;
 KeyboardKit memory-management documentation; `github.com/nicksavarese/allora-ios`;
 FUTO android-keyboard architecture documentation.
+
+
+---
+
+# Phase 0 results (2026-08-16, run on the macOS VM)
+
+Encoder: `all-MiniLM-L6-v2` ONNX, fp32 90.4MB on disk (**~23MB at int8**), mean
+pooling, L2-normalised. Probe trained on the 485 labelled examples the classifier
+uses (215 shipped + the 270 unreviewed proposed seeds — legitimate for measuring
+whether the encoder separates the task, NOT for shipping).
+
+## Raw cosine to prototypes FAILED — both framings
+
+| framing | best accuracy | cost of catching all abusive |
+|---|---|---|
+| message vs the user's example messages | 72% | interrupts 15/20 ordinary |
+| message vs the user's rule text | 78% | interrupts 16/20 ordinary |
+
+Similarity ranges overlap almost entirely (abusive 0.888–0.975, ordinary
+0.822–0.935). "i'm frustrated with this" scores 0.93 against the abuse examples.
+
+The reason is structural and worth keeping: **sentence embeddings encode what a
+message is ABOUT, not whether it crosses a line.** Every short emotionally-loaded
+message is a topical neighbour of every other, so cosine cannot separate them.
+
+Note against prediction: matching the RULE TEXT scored slightly better than
+matching the user's examples — the opposite of what §3 argued. Both were too weak
+to use, so the §3 reasoning was not vindicated by this; it was simply not the
+deciding factor. Recorded because a prediction that missed is worth more in the
+file than one that was quietly dropped.
+
+## A linear probe on the same embeddings WORKS
+
+Frozen encoder, trained logistic head — the formulation the literature actually
+endorses, and the one raw cosine was standing in for.
+
+* **Holdout (the same 55 real seeds the shipped model reports on): 84%,
+  against Naive Bayes at 73%.**
+* **Short messages, the case that started this:**
+
+| threshold | short abuse caught | ordinary interrupted |
+|---|---|---|
+| 0.700 | 16/16 | 11/20 |
+| 0.740 | 14/16 | 6/20 |
+| **0.755** | **13/16** | **0/20** |
+| 0.800 | 10/16 | 0/20 |
+
+**At 0.755 it catches 13 of 16 short abusive messages while interrupting none of
+20 ordinary ones. The shipped classifier catches 0 of 16** — it refuses to score
+text that short, correctly, because its score there is incoherent.
+
+Still missed: "go die", "kys", "shut the fuck up" — short, idiomatic, and rare in
+the training data.
+
+## How much to trust this
+
+Gate passed, but the evidence is thin and should not be reported as more:
+
+1. **The short-message sets are hand-written by the assistant** — 16 abusive, 20
+   ordinary. A smoke test, not a benchmark. Real device text would be better.
+2. The training set includes 270 seeds the founder has not reviewed.
+3. **The threshold is on a cliff**: 0.740 gives 6 false positives, 0.760 gives 0.
+   A boundary that sharp on 36 samples will move on real data. Shipping needs
+   calibration against real examples, not this number.
+4. The holdout gain (84% vs 73%) is measured on 55 items — roughly ±10%.
+5. Nothing here has run on a phone, in Core ML, or inside the memory ceiling.
+
+## What this changes about the plan
+
+The design in §3 was half right. Comparing against the user's own examples does
+not work either — but that is because *cosine* was the wrong tool, not because
+message-to-message was the wrong comparison. A trained head is required, which
+means the "user's own words drive the decision" property is **lost**: the probe
+learns one fixed notion of what to catch, from labelled data, exactly as the
+Naive Bayes does today. It is a better instrument for the same job, not a
+personalised one.
+
+That is a real reduction in ambition against what was asked for, and it is the
+founder's call whether a better-but-impersonal short-text classifier is worth
+shipping. **Phase 1 (the memory ceiling) is now the deciding constraint**: at
+~23MB int8 plus tokenizer, this only fits if the extension's real limit leaves
+that much after the keyboard's own usage.
