@@ -14,11 +14,19 @@ import XCTest
 
 final class KeyboardBandHeightTests: XCTestCase {
 
-    // Representative of the shipped geometry: bar 45, keys ~214, and a reflect
-    // card carrying a couple of lines of the user's own prompt.
+    // The shipped geometry, not round numbers: bar 45, keys ~214. The card is
+    // `max(ring 40, text) + 2 * 10` with its label capped at three lines, so it
+    // runs 60pt for a one-liner to about 80pt at full length — measured off
+    // `ReflectCardView`'s own constants rather than guessed.
+    //
+    // Worth keeping in view because it is why the bug looked like a rendering
+    // artefact: the view stayed at 259 (45 + 214) while the card needed about
+    // 300, so roughly 41pt of a 70pt card hung above the top edge and about
+    // 29pt of it survived — a thin strip of the ring's bottom and the last of
+    // the text, sitting right on top of the keys.
     private let bar: CGFloat = 45
     private let keys: CGFloat = 214
-    private let card: CGFloat = 180
+    private let card: CGFloat = 70
 
     func testWithoutACardTheBandIsTheBar() {
         XCTAssertEqual(KeyboardBandHeight.band(bar: bar, card: nil), bar)
