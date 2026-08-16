@@ -66,6 +66,41 @@ final class KeyboardConfigTests: XCTestCase {
         XCTAssertEqual(config.minimumMessageLength, 40)
     }
 
+    /// The user's "how quickly" preference reaches the keyboard.
+    ///
+    /// It was a constant inside the keyboard, chosen by nobody. If this stops
+    /// crossing the boundary the setting still moves in the UI and changes
+    /// nothing at all, which is the worst kind of broken.
+    func testNudgeSpeedReachesTheKeyboard() {
+        let rule = Fixture.rule()
+        XCTAssertEqual(KeyboardConfig.derive(from: [rule], nudgeSpeed: .afterAMoment).sustainedSamplesRequired, 2)
+        XCTAssertEqual(KeyboardConfig.derive(from: [rule], nudgeSpeed: .promptly).sustainedSamplesRequired, 1)
+        // Also on the switched-off path, or turning every rule off would
+        // silently restore the default the moment one came back.
+        XCTAssertEqual(KeyboardConfig.derive(from: [], nudgeSpeed: .promptly).sustainedSamplesRequired, 1)
+    }
+
+    /// A CONFIG OR DOCUMENT SAVED BEFORE THIS FIELD EXISTED MUST STILL DECODE.
+    ///
+    /// Synthesised Codable requires every key, so adding one would make every
+    /// config already in the App Group — and every document already on a phone —
+    /// fail to decode. The keyboard would fall back to its defaults and quietly
+    /// stop honouring the user's settings, and the app would reset preferences,
+    /// with nothing anywhere saying why.
+    func testOlderSavedDataStillDecodes() throws {
+        let oldConfig = Data("""
+        {"version":1,"isContentAnalysisEnabled":true,"lowestThreshold":0.78,"minimumMessageLength":60,"sampleInterval":3,"nudgePrompt":"Take a breath.","keywordCues":[]}
+        """.utf8)
+        let decoded = try JSONDecoder().decode(KeyboardConfig.self, from: oldConfig)
+        XCTAssertEqual(decoded.sustainedSamplesRequired, 2, "missing key falls back to the default")
+        XCTAssertEqual(decoded.minimumMessageLength, 60, "and everything else survives")
+
+        let oldPrefs = Data(#"{"notificationsEnabled":true,"reflectionEngine":"scripted","aggregateStatsOptIn":false}"#.utf8)
+        let prefs = try JSONDecoder().decode(Preferences.self, from: oldPrefs)
+        XCTAssertEqual(prefs.nudgeSpeed, .afterAMoment)
+        XCTAssertTrue(prefs.notificationsEnabled)
+    }
+
     /// A RULE THE INTERVIEW BUILT IMPOSES NO LENGTH FLOOR.
     ///
     /// Founder, of his own rule about being told to kill yourself: "i said

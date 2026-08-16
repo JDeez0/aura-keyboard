@@ -25,6 +25,7 @@ struct SettingsView: View {
             Form {
                 safetySection
                 permissionsSection
+                nudgeSpeedSection
                 behaviourSection
                 exemptionsSection
                 privacySection
@@ -69,6 +70,36 @@ struct SettingsView: View {
     }
 
     // MARK: Sections
+
+    /// How sure Aura should be before it speaks up.
+    ///
+    /// Founder, 2026-08-16: make this a setting rather than a constant. It was
+    /// `sustainedSamplesRequired = 2` inside the keyboard — a threshold that
+    /// decided whether anyone was ever interrupted, chosen by nobody and shown
+    /// nowhere. The same class of thing as the 60-character minimum that stopped
+    /// "kill yourself" from flagging, and it belongs to the person, not the code.
+    ///
+    /// Worded for what it does rather than how. Nobody has an opinion about how
+    /// many consecutive elevated samples they want; everybody has one about
+    /// whether an app should wait a beat before interrupting them.
+    private var nudgeSpeedSection: some View {
+        Section {
+            Picker("Speak up", selection: Binding(
+                get: { model.document.preferences.nudgeSpeed },
+                set: { speed in model.updatePreferences { $0.nudgeSpeed = speed } }
+            )) {
+                ForEach(NudgeSpeed.allCases) { speed in
+                    Text(speed.title).tag(speed)
+                }
+            }
+            .pickerStyle(.inline)
+        } header: {
+            Text("How quickly")
+        } footer: {
+            Text(model.document.preferences.nudgeSpeed.detail)
+        }
+    }
+
 
     /// Bottom of the page, quiet on purpose.
     ///

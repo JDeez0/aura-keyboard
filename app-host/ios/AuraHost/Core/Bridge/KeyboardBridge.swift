@@ -32,13 +32,16 @@ extension KeyboardConfig {
     /// Derive the keyboard's config from the current rule set. When nothing is enabled,
     /// content analysis is switched off entirely rather than left running pointlessly —
     /// which also means the keyboard stops reading text at all.
-    static func derive(from rules: [Rule], prompt: UserAuthoredText = KeyboardConfig.defaultPrompt) -> KeyboardConfig {
+    static func derive(from rules: [Rule],
+                       prompt: UserAuthoredText = KeyboardConfig.defaultPrompt,
+                       nudgeSpeed: NudgeSpeed = .afterAMoment) -> KeyboardConfig {
         let enabled = rules.filter(\.isEnabled)
         guard !enabled.isEmpty else {
             return KeyboardConfig(
                 isContentAnalysisEnabled: false,
                 lowestThreshold: 1.0,
                 minimumMessageLength: Int.max / 2,
+                sustainedSamplesRequired: nudgeSpeed.samplesRequired,
                 nudgePrompt: prompt
             )
         }
@@ -73,6 +76,7 @@ extension KeyboardConfig {
             lowestThreshold: enabled.map(\.trigger.effectiveThreshold).min() ?? 1.0,
             flagRule: watched,
             minimumMessageLength: lengthFloors.min() ?? 0,
+            sustainedSamplesRequired: nudgeSpeed.samplesRequired,
             nudgePrompt: prompt,
             keywordCues: enabled.flatMap(\.trigger.keywordCues)
         )
