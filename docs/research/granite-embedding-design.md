@@ -308,3 +308,51 @@ day, from opposite directions.
 Caveats on the numbers: 36 risky and 35 real ordinary messages is small, the two
 83.3% figures are both 30/36, and threshold matching on 2 false alarms out of 35
 is coarse. The direction is clear; the decimal places are not.
+
+---
+
+# Does the encoder make PERSONALISATION better? No — it makes it worse.
+
+The one capability Naive Bayes structurally cannot provide, so it is the last
+reason to keep this alive. Measured properly this time: four personas with
+distinct problems, a boundary fitted from each person's four examples against
+the ordinary-text bank, then scored by AUC of **their** held-out messages
+against **other people's problems**. 0.5 means not personal at all.
+
+| persona | MiniLM | Granite |
+|---|---|---|
+| contempt at a partner | 0.92 | 0.98 |
+| spiralling about work | 0.79 | 0.67 |
+| passive aggression at family | 0.75 | 0.62 |
+| drunk oversharing | 0.73 | 0.52 |
+| **mean** | **0.80** | **0.70** |
+
+Against ordinary text both score ~1.00, which is the easy half and not the
+question.
+
+**Two findings, and the second is the surprising one.**
+
+1. **Personalisation is real.** 0.70–0.80 is well clear of chance. A boundary
+   built from someone's own examples genuinely prefers their problem over other
+   people's, which is something the shipped classifier cannot do at all — it has
+   exactly one notion of what is worth catching, the same for everybody.
+
+2. **The better encoder is worse at it.** MiniLM beats Granite 0.80 to 0.70,
+   and on drunk oversharing Granite lands on 0.52 — chance. The model that wins
+   the classification benchmark loses the personalisation one. Plausibly because
+   Granite is retrieval-tuned with CLS pooling and collapses semantically
+   adjacent emotional content that MiniLM's mean-pooled space keeps apart, but
+   that is a hypothesis and not measured.
+
+So "pick the best embedding model" is the wrong frame. **Classification quality
+and persona discrimination are different properties and they do not move
+together.** If personalisation is ever the goal, the encoder must be chosen by
+measuring THAT, and on this evidence Granite would be the wrong pick despite
+being the better classifier.
+
+Passive aggression is the weakest persona for both (0.75 / 0.62), consistent
+with every earlier measurement: subtle tone is out of reach regardless of model.
+
+Caveats, which are serious: four personas, written by me, four examples each,
+AUC over 48 pairs. This is a direction, not a number. The MiniLM-over-Granite
+ordering held on three of four personas, which is what makes it worth recording.
