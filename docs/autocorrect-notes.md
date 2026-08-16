@@ -19,6 +19,53 @@ Rules for this file:
 
 ## Open
 
+### `fir` should autocorrect to `for`
+*Noted 2026-08-15, founder, while testing.*
+
+`fir` is a real word (the tree), and `for` is one of the ten commonest words in
+the language. `i` and `o` are adjacent, so this is a natural slip.
+
+**This collides head-on with the absolute rule, and that is the useful part of
+the note.** The rule — a real word is NEVER auto-corrected to another word — was
+set by the founder on 2026-08-12 after `Fable` became `table`, and he restated
+it the next day when I tried to remove it: "i still want most uncommon words to
+still be good like i want to be able to type fable". It is what makes `fir` stay
+`fir` today, so this request is a partial reversal of it rather than a bug
+report against it.
+
+It is also the same shape as `mire` -> `more`, which he ASKED for first and then
+explicitly withdrew under the absolute rule (`mire` stays; `more` is offered in
+the bar). So do not simply implement this one — check first whether it is still
+wanted, given that.
+
+**What was already measured, so nobody re-runs it.** Removing the blanket rule
+and letting the graded `literalGuard` decide alone was tried on 2026-08-15. The
+guard is `y * log(N/(rank+1))`, so it protects a word in proportion to how
+common it is, and the wanted and unwanted corrections interleave:
+
+    ok      after "the"  ->  on      margin  4.17     BREAKS
+    usa     after "the"  ->  use     margin  5.01     BREAKS
+    fable   after "a"    ->  table   margin 13.54     BREAKS
+    ans                  ->  and     margin 13.80     wanted
+    mire                 ->  more    margin 14.50     wanted
+
+No threshold separates them: 14 saves `fable` by a quarter of a point and loses
+`ans`. That is why the blunt rule survived.
+
+**Why `fir` might still separate where `fable` did not, and what to measure.**
+`fable`/`table` are both mid-frequency; `for` is around rank 10 while `fir` is
+far down the list. The promising test is not the guard's absolute margin but the
+FREQUENCY RATIO between literal and target, combined with edit distance 1 and
+adjacent keys. Measure the ratio for the wanted set (`fir`/`for`, `ans`/`and`,
+`hae`/`had`) against the must-not-break set (`fable`/`table`, `mire`/`more`,
+`ok`/`on`, `usa`/`use`, `wit`, `thy`, `ode`, `lore`) and see whether a ratio cut
+exists where a margin cut did not. The eval harness already loads the real
+lexicon and can answer this in one run.
+
+The safe half is free either way: `for` should be offered in the suggestion bar
+whenever `fir` is typed, which the absolute rule already permits and which costs
+nothing to verify.
+
 ### Closing brackets and quotes should commit the word
 *Noted 2026-08-15, founder, while testing.*
 
