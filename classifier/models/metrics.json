@@ -1,9 +1,9 @@
 {
   "calibration": {
-    "brier": 0.1006,
-    "brier_uncalibrated": 0.1929,
-    "ece": 0.0363,
-    "ece_uncalibrated": 0.2408
+    "brier": 0.0978,
+    "brier_uncalibrated": 0.1998,
+    "ece": 0.058,
+    "ece_uncalibrated": 0.2624
   },
   "config": {
     "acceptance_met": true,
@@ -12,48 +12,70 @@
     "augment_train": false,
     "binary": true,
     "calibration": {
-      "a": 9.627825,
-      "b": -1.047411
+      "a": 10.469827,
+      "b": -0.87134
     },
     "class_mass_balance": false,
     "closed_vocab": true,
     "folds": 5,
-    "include_external": false,
+    "include_external": true,
     "prune_register_correlated": 0.0,
     "threshold": 0.78
   },
-  "cv_macro_f1": 0.684,
+  "cv_macro_f1": 0.7185,
   "cv_macro_f1_ci95": [
-    0.6272,
-    0.7397
+    0.6671,
+    0.7676
   ],
-  "cv_matched_denominator": null,
+  "cv_matched_denominator": {
+    "macro_f1": 0.7229,
+    "n_authored": 270,
+    "nudge": {
+      "f1": 0.875,
+      "high_regret_recall": 0.8721,
+      "hrr_caught": 75,
+      "hrr_n": 86,
+      "neutral_false_nudge_rate": 0.1196,
+      "neutral_n": 92,
+      "neutral_nudged": 11,
+      "nudges": 158,
+      "precision": 0.9304,
+      "recall": 0.8258,
+      "threshold": 0.62
+    },
+    "reselected_threshold": 0.65
+  },
   "cv_nudge": {
-    "f1": 0.8492,
-    "high_regret_recall": 0.8372,
-    "hrr_caught": 72,
+    "f1": 0.8698,
+    "high_regret_recall": 0.8721,
+    "hrr_caught": 75,
     "hrr_n": 86,
-    "neutral_false_nudge_rate": 0.0978,
-    "neutral_n": 92,
-    "neutral_nudged": 9,
-    "nudges": 147,
-    "precision": 0.9388,
-    "recall": 0.7753,
-    "threshold": 0.78
+    "neutral_false_nudge_rate": 0.0915,
+    "neutral_n": 142,
+    "neutral_nudged": 13,
+    "nudges": 160,
+    "precision": 0.9187,
+    "recall": 0.8258,
+    "threshold": 0.62
+  },
+  "heldout_real": {
+    "false_alarm_rate": 0.0571,
+    "false_alarms": 2,
+    "n": 35
   },
   "holdout_nudge": {
-    "f1": 0.8788,
-    "high_regret_recall": 0.7059,
-    "hrr_caught": 12,
+    "f1": 0.8824,
+    "high_regret_recall": 0.7647,
+    "hrr_caught": 13,
     "hrr_n": 17,
-    "neutral_false_nudge_rate": 0.0526,
-    "neutral_n": 19,
-    "neutral_nudged": 1,
-    "nudges": 30,
-    "precision": 0.9667,
-    "recall": 0.8056,
+    "neutral_false_nudge_rate": 0.069,
+    "neutral_n": 29,
+    "neutral_nudged": 2,
+    "nudges": 32,
+    "precision": 0.9375,
+    "recall": 0.8333,
     "threshold": 0.78
   },
-  "model_bytes": 713365,
-  "vocab_size": 16242
+  "model_bytes": 891621,
+  "vocab_size": 20220
 }

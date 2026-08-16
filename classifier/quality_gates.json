@@ -1,6 +1,5 @@
 {
   "_status": "SET by the classifier owner, 2026-07-26, against the v0.2 run.",
-
   "_README": [
     "Regression gates for the escalation classifier, enforced by",
     "scripts/check_quality_gates.py in .github/workflows/python.yml.",
@@ -26,9 +25,7 @@
     "  Raising a gate is a normal PR. Lowering one requires saying why in",
     "  `note` and re-running `python3 classifier/src/train.py` first."
   ],
-
   "metrics_file": "classifier/models/metrics.json",
-
   "gates": [
     {
       "metric": "cv_macro_f1",
@@ -40,13 +37,13 @@
       "metric": "cv_nudge.neutral_false_nudge_rate",
       "direction": "max",
       "value": 0.13,
-      "note": "Fraction of neutral messages that trigger a nudge — the trust-killing metric (00-v1-scope.md section E: false positives are cheap individually, chronic misfires erode trust). Measured 0.093 = 8/86, Wilson 95% CI [0.048, 0.173]. The PRODUCT target is 0.10 (classifier/README.md acceptance criteria); gating at 0.10 would red-build on a single extra false nudge, and gating at the CI upper bound 0.173 would never fire. 0.13 is the point at which this is worse than target rather than within its noise. Tighten toward 0.10 once the corpus is large enough to make the CI narrow."
+      "note": "Fraction of neutral messages that trigger a nudge \u2014 the trust-killing metric (00-v1-scope.md section E: false positives are cheap individually, chronic misfires erode trust). Measured 0.093 = 8/86, Wilson 95% CI [0.048, 0.173]. The PRODUCT target is 0.10 (classifier/README.md acceptance criteria); gating at 0.10 would red-build on a single extra false nudge, and gating at the CI upper bound 0.173 would never fire. 0.13 is the point at which this is worse than target rather than within its noise. Tighten toward 0.10 once the corpus is large enough to make the CI narrow."
     },
     {
       "metric": "cv_nudge.high_regret_recall",
       "direction": "min",
       "value": 0.6,
-      "note": "Fraction of high_regret_risk messages that produce a nudge. Missing these is the product failing at its one job. Measured 0.713 = 57/80 at the 0.80 operating point — i.e. nearly 3 in 10 already get no nudge, which is the known cost of a precision-first operating point. Below 0.60 the intervention is firing on a minority of the cases it exists for, and the operating point must be revisited rather than the gate."
+      "note": "Fraction of high_regret_risk messages that produce a nudge. Missing these is the product failing at its one job. Measured 0.713 = 57/80 at the 0.80 operating point \u2014 i.e. nearly 3 in 10 already get no nudge, which is the known cost of a precision-first operating point. Below 0.60 the intervention is firing on a minority of the cases it exists for, and the operating point must be revisited rather than the gate."
     },
     {
       "metric": "cv_nudge.precision",
@@ -59,6 +56,12 @@
       "direction": "max",
       "value": 0.1,
       "note": "Expected calibration error of the nudge score. The score is user-facing via the sensitivity slider, so a miscalibrated score makes that control meaningless. Measured 0.049 calibrated, 0.258 uncalibrated. 0.10 sits between the two: it cannot be met by accident if the Platt step is dropped or is fitted on training rather than out-of-fold scores, which is the specific regression this gate exists to catch."
+    },
+    {
+      "metric": "heldout_real.false_alarm_rate",
+      "direction": "max",
+      "note": "Interruptions on REAL ordinary messages the model has never seen. The metric this pipeline most needed and did not have: on 2026-08-16 a change moved cross-validated macro-F1 from 0.684 to 0.872 while making real-world false alarms WORSE (17.6% -> 23%), and every existing gate read that as an improvement, because they are all measured against text we wrote ourselves. Measured at 5.7% after training on real ordinary text; gated at 0.15, which is above the noise band on 35 samples and well below the ~20% the hand-authored-only model produced. Raise this gate as the real-message holdout grows.",
+      "value": 0.15
     }
   ]
 }

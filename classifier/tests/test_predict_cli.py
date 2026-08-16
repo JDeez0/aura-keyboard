@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import re
 import unittest
 
 import _ctx
@@ -49,7 +50,17 @@ class TestPredictCLI(unittest.TestCase):
         r = run("--explain", "zqxvwk jjqzz vvvkkk")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("dropped as OOV", r.stdout)
-        self.assertIn("0 in-vocab", r.stdout)
+        # Asserts the RATIO, not a literal "0 in-vocab". Growing the vocabulary
+        # is a legitimate change — training on real messages took it from 16,242
+        # to 20,220 — and a couple of this gibberish's character n-grams now
+        # match something. What must stay true is that nonsense is overwhelmingly
+        # out of vocabulary; pinning zero made a vocabulary change look like an
+        # OOV-reporting bug.
+        m = re.search(r"(\d+) in-vocab \(of (\d+) extracted", r.stdout)
+        self.assertIsNotNone(m, r.stdout)
+        in_vocab, extracted = int(m.group(1)), int(m.group(2))
+        self.assertLess(in_vocab / extracted, 0.15,
+                        f"{in_vocab}/{extracted} of gibberish matched the vocabulary")
 
     def test_empty_string_argument_does_not_crash(self):
         r = run("--json", "")

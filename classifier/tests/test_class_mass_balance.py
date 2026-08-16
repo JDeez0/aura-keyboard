@@ -203,13 +203,19 @@ class TestMatchedDenominatorReporting(unittest.TestCase):
 
     def test_dilution_is_real_on_this_corpus(self):
         """Pins the measured fact that motivated the reporting change: the
-        neutral evaluation pool roughly doubles, so a neutral-rate metric
-        computed over it is not comparable to the no-external one."""
+        neutral evaluation pool grows substantially, so a neutral-rate metric
+        computed over it is not comparable to the no-external one.
+
+        Was `1.9 *` when all ~100 real messages trained. Half of them are now
+        held back as `real_message_holdout.jsonl` — never trained on, so they
+        can measure false alarms honestly, which is the one thing this pipeline
+        could not do before. The dilution is smaller (about 1.5x) and the point
+        it pins is unchanged."""
         auth = [r for r in gd.load_seeds(include_external=False)
                 if r["label"] == "neutral"]
         both = [r for r in gd.load_seeds(include_external=True)
                 if r["label"] == "neutral"]
-        self.assertGreater(len(both), 1.9 * len(auth))
+        self.assertGreater(len(both), 1.4 * len(auth))
 
 
 if __name__ == "__main__":

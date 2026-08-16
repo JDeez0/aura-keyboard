@@ -12,6 +12,26 @@ what that screen has to say.
 
 ---
 
+## UCI SMS Spam Collection — `classifier/data/external_neutral.jsonl`, `real_message_holdout.jsonl`
+
+Ham (non-spam) messages from the SMS Spam Collection v.1, used as real-world
+ordinary text for training and evaluating the escalation classifier.
+**Creative Commons Attribution 4.0 International (CC BY 4.0)**, which permits
+commercial use and requires this attribution.
+
+    Almeida, T.A., Gómez Hidalgo, J.M., Yamakami, A. "Contributions to the Study
+    of SMS Spam Filtering: New Collection and Results." Proceedings of the 2011
+    ACM Symposium on Document Engineering (DOCENG'11), Mountain View, CA, USA.
+
+    Hosted by the UCI Machine Learning Repository.
+    https://archive.ics.uci.edu/dataset/228/sms+spam+collection
+
+Modified: ham-only, English-only, capped, and reformatted as JSONL with a
+`dialect` of `unlabeled` — these messages carry no register annotation and
+assigning one would be a fabricated label rather than a recovered one. Half are
+held in `real_message_holdout.jsonl` and never trained on, so false alarms can
+be measured against text the model has genuinely never seen.
+
 ## SymSpell — `app-host/keyboards/ios/lexicon-en.txt`, `unigram-en.txt`, `bigram-en.txt`
 
 Frequency dictionary `frequency_dictionary_en_82_765.txt` from SymSpell by

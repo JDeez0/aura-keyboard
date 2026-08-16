@@ -45,6 +45,19 @@ struct AcknowledgementsView: View {
                     .font(.system(.caption2, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
+
+            // CC BY 4.0 requires attribution wherever the work is used, and the
+            // work here is training data rather than a word list — so the
+            // section says what it was used FOR. Nothing from this corpus ships
+            // on the phone: it shaped the model during training and stayed
+            // behind.
+            Section("SMS Spam Collection") {
+                Text("Ordinary text messages used to teach Aura what an ordinary message looks like, so it interrupts you less. Released under CC BY 4.0. None of it is on your phone.")
+                    .font(.footnote)
+                Text(Self.smsCorpus)
+                    .font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
         }
         .navigationTitle("Acknowledgements")
         .navigationBarTitleDisplayMode(.inline)
@@ -63,6 +76,14 @@ struct AcknowledgementsView: View {
     The above copyright notice and this permission notice shall be included in \
     all copies or substantial portions of the Software.
     """
+
+    private static let smsCorpus = """
+        Almeida, T.A., Gomez Hidalgo, J.M., Yamakami, A. \
+        "Contributions to the Study of SMS Spam Filtering: New Collection \
+        and Results." Proc. 2011 ACM Symposium on Document Engineering.
+
+        UCI Machine Learning Repository. CC BY 4.0.
+        """
 
     private static let scowl = """
     Copyright 2000-2011 by Kevin Atkinson

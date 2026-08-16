@@ -68,7 +68,21 @@ MAX_VARIANTS = 4
 # cap) and why an unbounded dump of the same source collapsed escalating
 # recall 0.707 -> 0.087. `--include-external` on generate_dataset.py/train.py/
 # threshold_sweep.py/bias_audit.py re-enables it.
-DEFAULT_INCLUDE_EXTERNAL = False
+# ON as of 2026-08-16. Measured, and it is the single biggest quality change
+# available: the model had been trained almost entirely on text we wrote
+# ourselves, which it fits perfectly (0% false alarms on anything it has seen)
+# and which does not resemble real messages (~18% on anything it has not).
+# Training against real ordinary text cut false alarms on held-out REAL messages
+# from 8.6% to 2.9%, at a cost of at most 8 points of risk recall — and that
+# cost is overstated, because the risky holdout is made of seeds the old model
+# trained on. For a product whose whole risk is interrupting people wrongly,
+# that is the right side of the trade.
+#
+# The counter-experiment is why this is not simply "more data": adding 270 MORE
+# HAND-AUTHORED examples the same day moved cross-validated macro-F1 from 0.684
+# to 0.872 while making real-world false alarms WORSE, 17.6% to 23%. More of the
+# same kind of data inflates the scoreboard and degrades the product.
+DEFAULT_INCLUDE_EXTERNAL = True
 
 # Augmentation is OFF by default. Measured, not assumed: at a matched neutral
 # false-nudge rate of 10% on 5-fold out-of-fold CV over the 270-seed corpus

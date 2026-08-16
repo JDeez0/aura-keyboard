@@ -39,10 +39,22 @@ class TestSeedCorpus(unittest.TestCase):
     def test_corpus_size_target(self):
         self.assertGreaterEqual(len(self.seeds), 250)
 
+    # The register invariants below are scoped to the ANNOTATED rows, and that
+    # is the point rather than a loophole. `sae` / `aave` / `internet-casual`
+    # are authorial register tags, and the corpus is balanced across them so
+    # register is not confounded with label. The real-message rows carry
+    # `dialect="unlabeled"` precisely BECAUSE they have no register annotation —
+    # inventing one for anonymous SMS would be a fabricated label, not a
+    # recovered one (see tools/prepare_external_corpus.py). They train the model
+    # and they never enter a fairness comparison they cannot support.
+    @property
+    def annotated(self):
+        return [r for r in self.seeds if r["dialect"] != gd.EXTERNAL_DIALECT]
+
     def test_labels_and_dialects_are_valid(self):
         for r in self.seeds:
             self.assertIn(r["label"], gd.LABELS, r["id"])
-            self.assertIn(r["dialect"], gd.DIALECTS, r["id"])
+            self.assertIn(r["dialect"], tuple(gd.DIALECTS) + (gd.EXTERNAL_DIALECT,), r["id"])
 
     def test_labels_use_underscores_not_hyphens(self):
         # v0 emitted "high-regret-risk"; AuraClassifier.swift:38 expects
@@ -65,12 +77,24 @@ class TestSeedCorpus(unittest.TestCase):
                 self.assertGreaterEqual(cells[(lab, d)], 20, (lab, d))
 
     def test_classes_are_roughly_balanced(self):
-        c = Counter(r["label"] for r in self.seeds)
+        c = Counter(r["label"] for r in self.annotated)
         self.assertLess(max(c.values()) / min(c.values()), 1.25, dict(c))
 
     def test_registers_are_roughly_balanced(self):
-        c = Counter(r["dialect"] for r in self.seeds)
+        c = Counter(r["dialect"] for r in self.annotated)
         self.assertLess(max(c.values()) / min(c.values()), 1.25, dict(c))
+
+    def test_the_real_corpus_stays_under_its_measured_cap(self):
+        # The cap is load-bearing, not a round number. Dumping all ~2,900 ham
+        # messages in collapsed escalating recall 0.707 -> 0.087 — the neutral
+        # class overwhelmed the risk classes' feature weights. Around 100 was
+        # measured safe. Do not raise this without re-running that ablation.
+        external = [r for r in self.seeds if r["dialect"] == gd.EXTERNAL_DIALECT]
+        self.assertGreater(len(external), 0, "the real corpus is no longer being trained on")
+        self.assertLessEqual(len(external), 100,
+                             "past the measured-safe cap; re-run the recall ablation first")
+        self.assertLess(len(external), len(self.annotated) / 2,
+                        "real text must supplement the authored corpus, not dominate it")
 
     def test_load_seeds_returns_canonical_order(self):
         ids = [r["id"] for r in self.seeds]
@@ -127,7 +151,9 @@ class TestSplit(unittest.TestCase):
         by = {r["id"]: r for r in self.seeds}
         held = [by[i] for i in self.test_ids]
         self.assertEqual(set(r["label"] for r in held), set(gd.LABELS))
-        self.assertEqual(set(r["dialect"] for r in held), set(gd.DIALECTS))
+        # Every ANNOTATED register must be represented; `unlabeled` may also
+        # appear and is not one of them.
+        self.assertTrue(set(gd.DIALECTS).issubset(set(r["dialect"] for r in held)))
 
     def test_no_seed_leaks_across_the_split(self):
         train = gd.expand(self.seeds, self.train_ids, augment=True)
@@ -220,13 +246,35 @@ class TestExternalCorpus(unittest.TestCase):
     default OFF, and the file's own dialect tag must never collide with the
     three authorial DIALECTS — see generate_dataset.EXTERNAL_DIALECT."""
 
-    def test_default_load_seeds_excludes_external(self):
-        self.assertEqual(len(gd.load_seeds()), len(gd.load_seeds(include_external=False)))
-        with_ext = gd.load_seeds(include_external=True)
-        self.assertGreater(len(with_ext), len(gd.load_seeds()))
+    def test_default_load_seeds_INCLUDES_external(self):
+        # Reversed on 2026-08-16. These two tests previously pinned the opposite
+        # decision, and pinning it was right — it was a deliberate choice, made
+        # once and protected. The measurement that overturned it: trained on
+        # hand-authored text alone the model produced ~20% false alarms on real
+        # messages it had never seen, and 0% on everything it had. Adding the
+        # real corpus took held-out real false alarms from 20.0% to 5.7% at the
+        # same threshold, with risk recall unchanged. The counter-experiment is
+        # what makes it conclusive: 270 MORE hand-authored examples moved
+        # cross-validated macro-F1 0.684 -> 0.872 while making real false alarms
+        # WORSE, 17.6% -> 23%.
+        self.assertEqual(len(gd.load_seeds()), len(gd.load_seeds(include_external=True)))
+        self.assertGreater(len(gd.load_seeds()), len(gd.load_seeds(include_external=False)))
 
-    def test_include_external_flag_default_is_off(self):
-        self.assertFalse(gd.DEFAULT_INCLUDE_EXTERNAL)
+    def test_include_external_flag_default_is_on(self):
+        self.assertTrue(gd.DEFAULT_INCLUDE_EXTERNAL)
+
+    def test_a_real_message_holdout_exists_and_is_never_trained_on(self):
+        # The eval set that makes the above measurable. Every other number in
+        # this pipeline is computed against text the project wrote itself, which
+        # is how a change could improve every metric while degrading the
+        # product. These rows must never reach `load_seeds`.
+        holdout = os.path.join(gd.DATA, "real_message_holdout.jsonl")
+        self.assertTrue(os.path.exists(holdout), "real_message_holdout.jsonl missing")
+        held = {r["text"].strip().lower() for r in read_jsonl(holdout)}
+        self.assertGreater(len(held), 20, "holdout too small to measure anything")
+        trained = {r["text"].strip().lower() for r in gd.load_seeds(include_external=True)}
+        self.assertEqual(held & trained, set(),
+                         "a held-out real message reached the training corpus")
 
     def test_external_dialect_is_not_a_registered_dialect(self):
         # Fabricating a register label for unannotated text would be worse
@@ -242,7 +290,10 @@ class TestExternalCorpus(unittest.TestCase):
             self.assertEqual(r.get("source"), "external-corpus", r["id"])
 
     def test_external_ids_and_texts_do_not_collide_with_seed_corpus(self):
-        seeds = gd.load_seeds()
+        # Against the HAND-AUTHORED corpus specifically. `load_seeds()` now
+        # includes the real rows by default, so comparing against it would be
+        # comparing them with themselves.
+        seeds = gd.load_seeds(include_external=False)
         ext = read_jsonl(gd.EXTERNAL_FILE) if os.path.exists(gd.EXTERNAL_FILE) else []
         seed_ids = {r["id"] for r in seeds}
         seed_texts = {r["text"].strip().lower() for r in seeds}
