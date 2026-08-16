@@ -1819,6 +1819,21 @@ final class AuraKeyboardController: UIInputViewController {
         super.viewDidAppear(animated)
         log.debug("[height] lifecycle: viewDidAppear")
 
+        // Memory, UNCONDITIONALLY, because memory has nothing to do with
+        // flagging. The first version of this logged only from `sampleOnce`,
+        // which needs Full Access and content analysis and a long enough
+        // message — so a keyboard with any of those off reported nothing at
+        // all, and silence read identically to "the keyboard never ran". It
+        // cost a device test to discover that.
+        //
+        // Twice: once now, and once after the lexicon and language model have
+        // finished loading in the background, because the second is the figure
+        // an embedding model would actually have to fit beside.
+        noteMemoryBucket(stage: .onAppear)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            self?.noteMemoryBucket(stage: .settled)
+        }
+
         // 2026-08-09 (KNOWN-12): the correction half of
         // `useSystemHeightOffsetTrick` — thread 799003's fix corrects to the
         // true target here, once the presentation transition has completed
@@ -3046,10 +3061,16 @@ final class AuraKeyboardController: UIInputViewController {
     /// interpolated keyboard log by shape, and a bucket answers the only
     /// question being asked: is there room beside us for a ~25MB model.
     /// See `MemoryFootprint` for why `os_proc_available_memory` is not used.
-    private func noteMemoryBucket() {
+    enum MemoryStage { case onAppear, settled }
+
+    private func noteMemoryBucket(stage: MemoryStage) {
         guard let bytes = MemoryFootprint.currentBytes() else {
             log.notice("[mem] footprint unavailable")
             return
+        }
+        switch stage {
+        case .onAppear: log.notice("[mem] at open")
+        case .settled:  log.notice("[mem] settled, assets loaded")
         }
         switch MemoryFootprint.bucketLabel(forBytes: bytes) {
         case "0-5MB":   log.notice("[mem] footprint 0-5MB")
@@ -3081,7 +3102,7 @@ final class AuraKeyboardController: UIInputViewController {
             // worth measuring, because it is the peak the keyboard reaches in
             // ordinary use and therefore what an embedding model would have to
             // fit beside. Once per appearance.
-            noteMemoryBucket()
+            noteMemoryBucket(stage: .settled)
         }
 
         // One atomic read: text and length can never disagree. The old code
