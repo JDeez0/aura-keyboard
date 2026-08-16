@@ -3142,14 +3142,15 @@ final class AuraKeyboardController: UIInputViewController {
             // so adding a reason forces a decision here rather than silently
             // widening what gets logged.
             if let reason = decision.suppressionReason,
-               reason.telemetrySafeLabel != lastLoggedSuppression {
-                lastLoggedSuppression = reason.telemetrySafeLabel
-                switch reason.telemetrySafeLabel {
-                case "suppressed": log.notice("[flag] gate=suppressed")
-                case "S2":         log.notice("[flag] gate=S2")
-                case "S3":         log.notice("[flag] gate=S3")
-                case "S4":         log.notice("[flag] gate=S4")
-                default:           log.notice("[flag] gate=other")
+               reason.diagnosticLabel != lastLoggedSuppression {
+                lastLoggedSuppression = reason.diagnosticLabel
+                switch reason.diagnosticLabel {
+                case "suppressed":    log.notice("[flag] gate=suppressed")
+                case "S2":            log.notice("[flag] gate=S2 language")
+                case "S3-authorship": log.notice("[flag] gate=S3 you did not type this")
+                case "S3-quoted":     log.notice("[flag] gate=S3 quoted material")
+                case "S4":            log.notice("[flag] gate=S4 field type")
+                default:              log.notice("[flag] gate=other")
                 }
             }
             // Not logged, not counted, not emitted. `SuppressionReason` must not reach

@@ -299,3 +299,30 @@ on short input, and it costs kilobytes rather than 23MB.
 That also lowers the stakes on the memory gate. Spending 23MB of a ~65MB budget
 to catch a third of short abuse is a materially worse trade than it looked when
 the number was 81%.
+
+---
+
+# Phase 1 result — the memory gate PASSES
+
+Measured on the founder's iPhone (iOS 26.6), build 16, during ordinary typing:
+
+    [mem] footprint 15-20MB
+
+Against the ~60–70MB ceiling that keyboard extensions run under, that leaves
+roughly **45MB of headroom**. A 23MB int8 encoder plus its tokenizer fits with
+room to spare. **Memory is not the blocker**, which is worth stating plainly
+because it was the constraint that killed the LLM route and it was reasonable to
+expect it to kill this one too.
+
+Two caveats on the number. It is one reading from one device in one host app, in
+5MB buckets — enough to distinguish "we have room" from "we do not", and not a
+budget to design tightly against. And the reading came from the sampling path,
+so it is the steady state during typing rather than a peak; a peak measurement
+would need the unconditional probe added afterwards.
+
+**The gate passes and the case for walking through it is weaker than the gate
+is.** Phase 0 part 3 put the short-message win at 35% rather than the 81% the
+smoke test claimed, so the question is no longer "does it fit" but "is a third
+of short abuse, plus a real improvement on ordinary-length messages, worth 23MB
+and a Core ML pipeline to maintain". That is a product judgement, not a
+measurement, and it belongs to the founder.

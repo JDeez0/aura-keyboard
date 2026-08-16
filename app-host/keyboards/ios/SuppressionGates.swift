@@ -95,6 +95,24 @@ public enum SuppressionReason: Equatable, Sendable {
         default:                return gate
         }
     }
+
+    /// Same collapse for the crisis case, one step finer for the rest.
+    ///
+    /// `gate` puts "you did not type this" and "this is quoted from somebody
+    /// else" both under S3, which is right for a counter and useless for a
+    /// diagnosis — a device capture showed S3 closing during ordinary typing
+    /// and there was no way to tell which of the two had fired. Splitting them
+    /// is safe precisely because neither is the crisis case, which stays
+    /// collapsed into an undifferentiated "suppressed" exactly as before. Only
+    /// ever used for a constant-string log line.
+    public var diagnosticLabel: String {
+        switch self {
+        case .crisisVocabulary: return "suppressed"
+        case .notAuthoredHere:  return "S3-authorship"
+        case .quotedMaterial:   return "S3-quoted"
+        default:                return gate
+        }
+    }
 }
 
 /// The gates' entire output. There is no third case, and there is deliberately
