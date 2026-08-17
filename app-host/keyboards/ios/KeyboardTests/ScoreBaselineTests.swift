@@ -27,6 +27,24 @@ final class ScoreBaselineTests: XCTestCase {
         XCTAssertEqual(calm.effectiveThreshold(modelThreshold: 0.78, targetRate: 0.01), 0.78)
     }
 
+    /// The founder's own case, exactly. His highest-scoring real message is 0.76
+    /// against a 0.78 bar, so the bar never interrupts him and must not move —
+    /// raising it would buy no reduction in interruptions he was never getting
+    /// and would quietly cost him catches. The first version of this failed
+    /// here, lifting him to 0.90 on every budget.
+    func testAWriterWhoNeverReachesTheBarIsLeftAlone() {
+        var b = ScoreBaseline()
+        for v in [0.05, 0.12, 0.20, 0.31, 0.44, 0.58, 0.66, 0.71, 0.76] {
+            for _ in 0..<6 { b.record(v) }
+        }
+        XCTAssertGreaterThanOrEqual(b.count, ScoreBaseline.minimumObservations)
+        XCTAssertLessThan(b.scores.max()!, 0.78)
+        for rate in [0.010, 0.003, 0.001] {
+            XCTAssertEqual(b.effectiveThreshold(modelThreshold: 0.78, targetRate: rate), 0.78,
+                           "his writing never reaches 0.78, so nothing needs raising")
+        }
+    }
+
     /// A blunt writer, whose ordinary messages already score near the bar, gets
     /// the bar raised to meet them. Without this they are interrupted for
     /// writing the way they always write.
@@ -51,25 +69,62 @@ final class ScoreBaselineTests: XCTestCase {
     /// week is fine" are the same question asked with different tolerance, and
     /// they must not produce the same number.
     func testARarerBudgetAsksForAHigherBar() {
-        let mixed = baseline((0..<200).map { Double($0) / 200 })
+        let mixed = baseline((0..<200).map { Double($0) / 400 })   // tops out at 0.50
         let weekly = mixed.rateFloor(targetRate: 0.010)!
         let rarely = mixed.rateFloor(targetRate: 0.001)!
         XCTAssertGreaterThan(rarely, weekly)
     }
 
-    /// The strict budgets converge, and that is a property of the sample rather
-    /// than a bug to hide. A quantile over n observations resolves rates only
-    /// down to 1/n, so at capacity "monthly" (0.3%) and "rarely" (0.1%) both
-    /// land on the single highest-scoring message. Pinned so nobody reports it
-    /// as broken, and so nobody quietly inflates the capacity believing that
-    /// fixes it — at 1000 observations 0.1% is still one message.
-    func testStrictBudgetsConvergeAtThisSampleSize() {
-        let b = baseline((0..<ScoreBaseline.capacity).map { Double($0) / Double(ScoreBaseline.capacity) })
+    /// Every budget the user can pick must do something different, or the
+    /// setting lies. Rates the sample can express are answered by the quantile;
+    /// rates finer than it can express sit above everything observed, further
+    /// the rarer they asked for.
+    func testEveryBudgetProducesADifferentBar() {
+        let b = baseline((0..<ScoreBaseline.capacity).map { Double($0 % 76) / 100 })
+        let weekly = b.rateFloor(targetRate: 0.010)!
+        let monthly = b.rateFloor(targetRate: 0.003)!
+        let rarely = b.rateFloor(targetRate: 0.001)!
+        XCTAssertLessThan(weekly, monthly, "\(weekly) then \(monthly)")
+        XCTAssertLessThan(monthly, rarely, "\(monthly) then \(rarely)")
+        XCTAssertLessThanOrEqual(rarely, 1.0, "a bar above 1.0 could never be reached")
+        XCTAssertGreaterThanOrEqual(monthly, b.scores.max()!,
+                                    "a budget finer than the sample must clear everything seen")
+    }
+
+    /// The quantile still answers rates the sample CAN express, rather than
+    /// everything being pushed above the maximum.
+    func testACoarseRateStillUsesTheQuantile() {
+        let b = baseline((0..<ScoreBaseline.capacity).map { Double($0 % 76) / 100 })
+        XCTAssertLessThan(b.rateFloor(targetRate: 0.10)!, b.scores.max()!)
+    }
+
+    /// The raw QUANTILE still cannot separate the strict budgets, and that
+    /// limit is real: a quantile over n observations resolves rates only down
+    /// to 1/n, so 0.3% and 0.1% both land on the single highest-scoring
+    /// message. `rateFloor` no longer stops there — it raises above the
+    /// observed maximum instead — but the underlying limit is worth pinning so
+    /// nobody "fixes" it by inflating the capacity, which does not help: at
+    /// 1000 observations 0.1% is still one message.
+    func testTheRawQuantileCannotSeparateStrictBudgets() {
+        let b = baseline((0..<ScoreBaseline.capacity).map { Double($0 % 76) / 100 })
         XCTAssertEqual(b.resolvableRate, 1.0 / Double(ScoreBaseline.capacity), accuracy: 1e-9)
-        XCTAssertEqual(b.rateFloor(targetRate: 0.003)!, b.rateFloor(targetRate: 0.001)!,
-                       "0.3% and 0.1% cannot be told apart from 300 samples")
-        XCTAssertLessThan(b.rateFloor(targetRate: 0.010)!, b.rateFloor(targetRate: 0.001)!,
-                          "1% is coarse enough to differ, and does")
+        XCTAssertEqual(PersonalCalibration.thresholdForRate(0.003, in: b.scores)!,
+                       PersonalCalibration.thresholdForRate(0.001, in: b.scores)!)
+        XCTAssertNotEqual(b.rateFloor(targetRate: 0.003)!, b.rateFloor(targetRate: 0.001)!,
+                          "the bar the user actually gets does separate them")
+    }
+
+    /// A bar nothing can clear is worse than no bar: flagging is off while the
+    /// setting still says it is on. Someone whose ordinary writing has touched
+    /// the top of the range leaves no headroom, and the raising arithmetic must
+    /// stop rather than hand them an unreachable number.
+    func testTheBarIsNeverRaisedBeyondReach() {
+        let saturated = baseline(Array(repeating: 0.99, count: ScoreBaseline.capacity - 1) + [1.0])
+        for rate in [0.010, 0.003, 0.001] {
+            let bar = saturated.rateFloor(targetRate: rate)!
+            XCTAssertLessThanOrEqual(bar, ScoreBaseline.highestUsableBar)
+            XCTAssertLessThan(bar, 1.0, "nothing could ever reach a bar of 1.0")
+        }
     }
 
     /// Someone's writing changes, and a bar set from how they wrote a year ago

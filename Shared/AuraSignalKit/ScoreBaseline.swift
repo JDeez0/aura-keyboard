@@ -97,9 +97,46 @@ public struct ScoreBaseline: Codable, Equatable, Sendable {
     /// for in words ("how often would be too often?"). Turning that answer into
     /// a number is exactly what this is for.
     public func rateFloor(targetRate: Double) -> Double? {
-        guard scores.count >= ScoreBaseline.minimumObservations else { return nil }
-        return PersonalCalibration.thresholdForRate(targetRate, in: scores)
+        guard scores.count >= ScoreBaseline.minimumObservations,
+              let quantile = PersonalCalibration.thresholdForRate(targetRate, in: scores)
+        else { return nil }
+
+        // A rate the sample CAN express is answered by the quantile directly.
+        guard targetRate < resolvableRate else {
+            return min(ScoreBaseline.highestUsableBar, quantile)
+        }
+
+        // Asked for rarer than the sample can measure. Rather than silently
+        // returning the same bar for every strict budget — which is what made
+        // "monthly" and "rarely" identical — sit ABOVE everything observed, by
+        // more the rarer they asked for. This is what the interview already
+        // promises in words: "ask for rarely and only your genuinely extreme
+        // messages can reach the bar".
+        //
+        // `shortfall` is how far past the sample's resolution the request goes:
+        // 1.0 means just barely finer, approaching 0 means far finer. The bar
+        // then travels that fraction of the remaining headroom above the
+        // highest score this person has produced. Derived from the request and
+        // the sample rather than picked, so it stays honest as the capacity or
+        // the budgets change.
+        let observedMax = scores.max() ?? quantile
+        let shortfall = min(1.0, targetRate / resolvableRate)
+        let raised = observedMax + (1.0 - observedMax) * (1.0 - shortfall)
+        // NEVER a bar nothing can clear. Someone whose ordinary writing has
+        // touched 1.0 leaves no headroom, and the arithmetic above would hand
+        // them an unreachable threshold — flagging silently switched off, with
+        // the setting still claiming to be on. A ceiling is the honest failure:
+        // if a person's normal writing already saturates the model, no
+        // threshold can separate their budgets and the bar should say so by
+        // stopping rather than by disappearing.
+        return min(ScoreBaseline.highestUsableBar, raised)
     }
+
+    /// The most a personal bar may ever be raised to.
+    ///
+    /// Above this, nothing the classifier can produce would reach it, and a
+    /// rule that cannot fire is worse than no rule — it looks switched on.
+    public static let highestUsableBar = 0.98
 
     /// The bar to actually use: the model's threshold, raised if this person's
     /// ordinary writing already reaches it.
@@ -108,7 +145,19 @@ public struct ScoreBaseline: Codable, Equatable, Sendable {
     /// behaviour, and only someone whose own writing would otherwise interrupt
     /// them gets moved.
     public func effectiveThreshold(modelThreshold: Double, targetRate: Double) -> Double {
-        guard let floor = rateFloor(targetRate: targetRate) else { return modelThreshold }
+        // NOTHING TO FIX, SO FIX NOTHING. If this person's ordinary writing has
+        // never reached the model's bar, they are not being interrupted by it
+        // and raising it only costs them catches.
+        //
+        // This is the guarantee the file claims — "only someone whose everyday
+        // writing would otherwise interrupt them is moved" — and the first
+        // version did not honour it. Measured 2026-08-16 on the founder's own
+        // messages, whose highest score is 0.76 against a 0.78 bar: every
+        // budget raised him to 0.90 or above, buying no reduction in
+        // interruptions he was never getting and quietly costing recall.
+        guard let observedMax = scores.max(), observedMax >= modelThreshold,
+              let floor = rateFloor(targetRate: targetRate)
+        else { return modelThreshold }
         return max(modelThreshold, floor)
     }
 }
