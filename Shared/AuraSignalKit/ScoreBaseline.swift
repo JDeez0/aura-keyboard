@@ -70,6 +70,25 @@ public struct ScoreBaseline: Codable, Equatable, Sendable {
         }
     }
 
+    /// RATES FINER THAN THE SAMPLE CANNOT BE HONOURED, and pretending otherwise
+    /// would be the interesting kind of wrong.
+    ///
+    /// A quantile over `n` observations can only resolve rates down to `1/n`.
+    /// At the 300-observation capacity that is 0.33%, so "monthly" (0.3%) and
+    /// "rarely" (0.1%) both land on the single highest-scoring message this
+    /// person has written and produce an identical bar — measured 2026-08-16,
+    /// where all three budgets gave 0.91 on the same corpus. The user picks
+    /// three options and the strictest two do the same thing.
+    ///
+    /// That is not fixed by inflating the capacity: at 1000 observations 0.1%
+    /// is still one message. It is a property of estimating a tail from a
+    /// sample, and the honest description of the strict budgets is "just above
+    /// the strongest thing you normally write". Where the budgets DO differ is
+    /// everywhere else in the decision — the sustain count and the cooldown —
+    /// and that is where the difference between "once a week" and "only when
+    /// it's really bad" should be made to live.
+    public var resolvableRate: Double { 1.0 / Double(max(scores.count, 1)) }
+
     /// The score below which all but `targetRate` of this person's messages sit,
     /// or nil while there is too little to say.
     ///

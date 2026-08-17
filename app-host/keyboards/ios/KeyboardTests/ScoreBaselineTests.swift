@@ -57,6 +57,21 @@ final class ScoreBaselineTests: XCTestCase {
         XCTAssertGreaterThan(rarely, weekly)
     }
 
+    /// The strict budgets converge, and that is a property of the sample rather
+    /// than a bug to hide. A quantile over n observations resolves rates only
+    /// down to 1/n, so at capacity "monthly" (0.3%) and "rarely" (0.1%) both
+    /// land on the single highest-scoring message. Pinned so nobody reports it
+    /// as broken, and so nobody quietly inflates the capacity believing that
+    /// fixes it — at 1000 observations 0.1% is still one message.
+    func testStrictBudgetsConvergeAtThisSampleSize() {
+        let b = baseline((0..<ScoreBaseline.capacity).map { Double($0) / Double(ScoreBaseline.capacity) })
+        XCTAssertEqual(b.resolvableRate, 1.0 / Double(ScoreBaseline.capacity), accuracy: 1e-9)
+        XCTAssertEqual(b.rateFloor(targetRate: 0.003)!, b.rateFloor(targetRate: 0.001)!,
+                       "0.3% and 0.1% cannot be told apart from 300 samples")
+        XCTAssertLessThan(b.rateFloor(targetRate: 0.010)!, b.rateFloor(targetRate: 0.001)!,
+                          "1% is coarse enough to differ, and does")
+    }
+
     /// Someone's writing changes, and a bar set from how they wrote a year ago
     /// is not personalisation.
     func testOldestObservationsFallOut() {
