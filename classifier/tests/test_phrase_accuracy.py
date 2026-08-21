@@ -231,13 +231,15 @@ class TestBoundaryPairs(PhraseAccuracyBase):
 
 
 class TestEvidenceFloor(PhraseAccuracyBase):
-    """Measured 2026-08-02: the score is a MEAN over matched features
+    """Measured 2026-08-02 (docs/fixes/evidence-floor-fix.md is the source of
+    record; reconciled here per #197, this docstring previously round-tripped
+    to different numbers): the score is a MEAN over matched features
     (nb.py:184 raw_score), so with few features one n-gram dominates and the
-    mean is meaningless. The smallest authored training example has 47 matched
-    features and the smallest held-out RISK example has 111; ordinary short
-    texts have 1-20. Requiring >=60 features before nudging drops hard-negative
-    false positives 47.0% -> 23.1% and held-out neutral false positives
-    5.3% -> 0.0% at ZERO cost to risk recall (88.9% either way).
+    mean is meaningless. The smallest held-out RISK example has 111 matched
+    features; ordinary short texts have 1-20. Requiring >=60 features before
+    nudging drops hard-negative false positives 57/134 (42.5%) -> 27/134
+    (20.1%) and held-out neutral false positives 5.3% -> 0.0% at ZERO cost to
+    risk recall (80.6% either way).
 
     These tests pin the evidence that justifies that floor, so it cannot be
     silently invalidated by a retrain that changes the feature distribution."""
