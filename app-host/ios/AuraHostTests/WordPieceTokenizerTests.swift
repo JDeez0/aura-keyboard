@@ -173,9 +173,44 @@ class WordPieceTokenizerTests: XCTestCase {
     // MARK: - Helpers
 
     func loadTestVocab() -> WordPieceVocab {
-        // For now, return a minimal valid vocab that allows tests to run.
-        // This will be replaced by the actual 14,288-token vocabulary once
-        // the classifier/embedding/hostility_vocab.json file is generated.
+        // Attempt to load the real 14,288-token vocabulary from the embedded bundle.
+        // If not available, fall back to minimal vocab for basic testing.
+        if let url = Bundle.main.url(forResource: "hostility_vocab", withExtension: "json") {
+            do {
+                let data = try Data(contentsOf: url)
+                guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    return minimalVocab()
+                }
+
+                guard let meta = json["_meta"] as? [String: Any],
+                      let vocabDict = json["vocab"] as? [String: Int] else {
+                    return minimalVocab()
+                }
+
+                return WordPieceVocab(
+                    meta: .init(
+                        format: meta["format"] as? String ?? "wordpiece",
+                        lowercase: meta["lowercase"] as? Bool ?? true,
+                        strip_accents: meta["strip_accents"] as? Bool ?? true,
+                        max_input_chars_per_word: meta["max_input_chars_per_word"] as? Int ?? 100,
+                        max_sequence_length: meta["max_sequence_length"] as? Int ?? 64,
+                        unk_token: meta["unk_token"] as? String ?? "[UNK]",
+                        cls_token: meta["cls_token"] as? String ?? "[CLS]",
+                        sep_token: meta["sep_token"] as? String ?? "[SEP]",
+                        pad_token: meta["pad_token"] as? String ?? "[PAD]",
+                        vocab_size: meta["vocab_size"] as? Int ?? 14288
+                    ),
+                    vocab: vocabDict
+                )
+            } catch {
+                return minimalVocab()
+            }
+        }
+        return minimalVocab()
+    }
+
+    private func minimalVocab() -> WordPieceVocab {
+        // Fallback: minimal valid vocab for basic testing
         return WordPieceVocab(
             meta: .init(
                 format: "wordpiece",
