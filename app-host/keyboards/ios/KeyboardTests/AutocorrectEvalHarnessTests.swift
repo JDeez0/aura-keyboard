@@ -109,7 +109,49 @@ final class AutocorrectEvalHarnessTests: XCTestCase {
         // neighbour-key edit from very common ones. The absolute rule: a real
         // word is never auto-corrected.
         "witty", "fable", "mire", "wit", "thy", "ode", "lore",
+        // Founder's 2026-08-25 error report: texting register + brands. These
+        // were OOV and got mangled (gmail->goal, tryna->trans, yo->to,
+        // dyk->day, finna->final, ai->air, rly->ray, hella->hell). Now lexicon
+        // vocabulary via extend_lexicon_texting.py — this is the permanent
+        // gate that they stay protected.
+        "gmail", "tryna", "yo", "dyk", "finna", "ai", "rly", "hella",
+        "yall", "ig", "sm", "welp", "rizz", "venmo", "chatgpt", "sus",
+        "ofc", "wdym", "srsly", "tmrw", "abt", "ppl",
     ]
+
+    /// (typed, wanted) dropped-apostrophe contractions. Restoration only works
+    /// for contractions the lexicon contains, so this also gates the
+    /// contraction block in extend_lexicon_texting.py ("mustve"->"muscle" was
+    /// the founder's 2026-08-25 report).
+    private let contractionRestorations: [(typed: String, wanted: String)] = [
+        ("mustve", "must've"), ("wouldve", "would've"), ("shouldve", "should've"),
+        ("couldve", "could've"), ("mightve", "might've"), ("thatd", "that'd"),
+        ("thatll", "that'll"), ("itd", "it'd"), ("itll", "it'll"),
+        ("howd", "how'd"), ("whered", "where'd"), ("whens", "when's"),
+        ("oclock", "o'clock"), ("maam", "ma'am"), ("theyd", "they'd"),
+        ("youre", "you're"), ("im", "I'm"),   // pre-existing behaviour, kept honest
+    ]
+
+    func testContractionRestorations() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["AURA_EVAL"] == "1",
+                          "heavy eval harness; run with AURA_EVAL=1")
+        let (lexicon, lm) = try loadRealCorrector()
+        let (keyboard, frames) = qwerty()
+        for (typed, wanted) in contractionRestorations {
+            let taps = centerTaps(for: typed, frames: frames)
+            let decision = TapAwareCorrector.decide(
+                literal: typed, taps: taps, keyboard: taps == nil ? nil : keyboard,
+                previousWord: nil, lexicon: lexicon, languageModel: lm)
+            XCTAssertEqual(decision, .autocorrect(wanted),
+                           "\(typed) should restore to \(wanted), got \(decision)")
+        }
+        // "yall" is deliberately a WORD (texting register), so it must NOT
+        // restore to "y'all" — the stripped-form-is-a-word exclusion.
+        let yall = TapAwareCorrector.decide(
+            literal: "yall", taps: centerTaps(for: "yall", frames: frames),
+            keyboard: keyboard, previousWord: nil, lexicon: lexicon, languageModel: lm)
+        XCTAssertEqual(yall, .leaveLiteral, "yall is vocabulary, not a dropped apostrophe")
+    }
 
     // MARK: Evaluation
 
