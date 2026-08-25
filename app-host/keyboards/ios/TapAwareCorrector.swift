@@ -97,11 +97,13 @@ public enum TapAwareCorrector {
                               languageModel: ContextLanguageModel,
                               parameters: WordCorrectionDecider.Parameters = .default,
                               penalties: SpatialWordScorer.Penalties = .default,
-                              maxCandidates: Int = 24) -> CorrectionDecision {
+                              maxCandidates: Int = 24,
+                              additionalKnownWords: Set<String> = []) -> CorrectionDecision {
         rankedDecide(literal: literal, taps: taps, keyboard: keyboard,
                      previousWord: previousWord, lexicon: lexicon,
                      languageModel: languageModel, parameters: parameters,
-                     penalties: penalties, maxCandidates: maxCandidates).decision
+                     penalties: penalties, maxCandidates: maxCandidates,
+                     additionalKnownWords: additionalKnownWords).decision
     }
 
     /// `decide` plus the full cheapest-first candidate ordering — the suggestion
@@ -115,7 +117,8 @@ public enum TapAwareCorrector {
                                     languageModel: ContextLanguageModel,
                                     parameters: WordCorrectionDecider.Parameters = .default,
                                     penalties: SpatialWordScorer.Penalties = .default,
-                                    maxCandidates: Int = 24)
+                                    maxCandidates: Int = 24,
+                                    additionalKnownWords: Set<String> = [])
         -> (decision: CorrectionDecision, ranked: [WordCorrectionDecider.RankedCandidate]) {
         // Capitalisation FIRST, before the letters-only guard below. An
         // apostrophe is not a letter, so that guard returned `.leaveLiteral`
@@ -156,7 +159,12 @@ public enum TapAwareCorrector {
         // becomes "I" — that changes case, not identity.
         if lowered.count == 1 { return (.leaveLiteral, []) }
 
+        // Learned personal vocabulary counts as known: the absolute rule (a
+        // real word is never auto-corrected) extends to the user's own words.
+        // Learned words are PROTECTION-ONLY — they never become correction
+        // targets, candidates, or split halves.
         let literalIsKnownWord = lexicon.rank(of: lowered) != nil
+            || additionalKnownWords.contains(lowered)
 
         // A dropped apostrophe is not a typo — every letter is right and in
         // order — but edit distance cannot see that: "youre" is one edit from

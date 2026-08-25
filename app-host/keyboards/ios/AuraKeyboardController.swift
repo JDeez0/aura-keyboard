@@ -2368,9 +2368,43 @@ final class AuraKeyboardController: UIInputViewController {
                                       model: ContextLanguageModel,
                                       predictor: NextWordPredictor?)?
 
+    // MARK: Learned personal vocabulary (pre-flight/03 §"Learned vocabulary")
+
+    /// The user's own words, learned on-device so autocorrect stops fighting
+    /// them. Lives in THIS process's sandbox only — the host never sees typed
+    /// text, so its wipe button raises a token in shared defaults instead of
+    /// touching the file (see AuraWire.learnedWordsWipeRequestKey).
+    private var learnedWords = LearnedWordsStore()
+    private let learnedWordsQueue = DispatchQueue(label: "aura.learnedWords", qos: .utility)
+
+    private func persistLearnedWords() {
+        let snapshot = learnedWords
+        learnedWordsQueue.async { LearnedWordsFile.save(snapshot) }
+    }
+
+    /// Load off the keystroke path, honour any pending host wipe, and only
+    /// then expose the store to the correctors.
+    private func loadLearnedWords() {
+        let bundle = Bundle(for: AuraKeyboardController.self)
+        learnedWordsQueue.async { [weak self] in
+            let blockText = bundle.url(forResource: "lexicon-blocklist", withExtension: "txt")
+                .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+            var store = LearnedWordsFile.load(
+                blockedWords: LearnedWordsStore.parseBlocklist(blockText))
+            let requested = (UserDefaults(suiteName: AuraWire.sharedContainerIdentifier)?
+                .object(forKey: AuraWire.learnedWordsWipeRequestKey) as? NSNumber)?
+                .uint64Value ?? 0
+            if store.honourWipeToken(requested) {
+                LearnedWordsFile.save(store)
+            }
+            DispatchQueue.main.async { self?.learnedWords = store }
+        }
+    }
+
     private func loadSuggestionEngine() {
         guard !languageAssetsLoadStarted else { return }
         languageAssetsLoadStarted = true
+        loadLearnedWords()
 
         if let cached = Self.cachedAssets {
             suggestionEngine = LexiconSuggestionEngine(lexicon: cached.lexicon)
@@ -2909,23 +2943,28 @@ final class AuraKeyboardController: UIInputViewController {
         // "The user kept this word once already" suppresses re-correcting it —
         // read on main, applied in the result.
         let userKeptWord = engine.hasUserKept(word)
+        // Learned vocabulary read on main, carried into the closure by value.
+        let personalWords = learnedWords.knownWords
 
         suggestionQueue.async { [weak self] in
+            let isKnown = lexicon.rank(of: word.lowercased()) != nil
+                || personalWords.contains(word.lowercased())
             let (rawDecision, ranked) = TapAwareCorrector.rankedDecide(
                 literal: word, taps: taps, keyboard: geometry,
                 previousWord: previous, lexicon: lexicon,
-                languageModel: languageModel)
+                languageModel: languageModel,
+                additionalKnownWords: personalWords)
             let decision = userKeptWord ? .leaveLiteral : rawDecision
             let commitTarget = TapAwareCorrector.barCommitTarget(
                 literal: word, decision: decision,
-                literalIsKnownWord: lexicon.rank(of: word.lowercased()) != nil)
+                literalIsKnownWord: isKnown)
             let completions = lexicon.completions(prefix: word.lowercased(),
                                                   limit: SuggestionBarView.slotCount)
             let bar = SuggestionComposer.correctionBar(literal: word,
                                                        commitTarget: commitTarget,
                                                        ranked: ranked,
                                                        completions: completions,
-                                                       literalIsKnownWord: lexicon.rank(of: word.lowercased()) != nil,
+                                                       literalIsKnownWord: isKnown,
                                                        limit: SuggestionBarView.slotCount)
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -2978,6 +3017,11 @@ final class AuraKeyboardController: UIInputViewController {
         // The user just told us this correction was wrong — same signal as
         // rejecting it from the suggestion bar.
         suggestionEngine?.rememberUserChoice(plan.insert)
+        // And the strong learning signal: their word was right. Learned
+        // immediately, not vote-counted (pre-flight/03 §"Learned vocabulary").
+        if learnedWords.learnFromRevert(correction.literal) {
+            persistLearnedWords()
+        }
         rebuildLayout()
     }
 
@@ -3780,6 +3824,15 @@ extension AuraKeyboardController: KeyboardViewDelegate {
                 if Self.useContextCorrector {
                     committedWord = applyContextCorrection(for: word, before: before,
                                                            engine: engine) ?? word
+                    // The word was committed untouched and is unknown: that is
+                    // one vote toward learning it (admitted at two votes —
+                    // pre-flight/03 §"Learned vocabulary"). `mayAssist` above
+                    // already excludes password/URL/email/card fields.
+                    if committedWord == word,
+                       engine.lexicon.rank(of: word.lowercased()) == nil,
+                       learnedWords.observeKeptWord(word) {
+                        persistLearnedWords()
+                    }
                 } else if let correction = engine.autocorrection(for: word),
                           correction.isDefault {
                     let corrected = LexiconSuggestionEngine.matchCase(of: word, to: correction.text)
@@ -3860,10 +3913,12 @@ extension AuraKeyboardController: KeyboardViewDelegate {
                 keyboard: geometry,
                 previousWord: previous,
                 lexicon: engine.lexicon,
-                languageModel: contextLanguageModel)
+                languageModel: contextLanguageModel,
+                additionalKnownWords: learnedWords.knownWords)
         }
 
         let literalIsKnownWord = engine.lexicon.rank(of: word.lowercased()) != nil
+            || learnedWords.contains(word)
         guard let target = TapAwareCorrector.barCommitTarget(
             literal: word, decision: decision,
             literalIsKnownWord: literalIsKnownWord) else { return nil }
@@ -4030,6 +4085,9 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
             // Same signal as rejecting the correction any other way: stop
             // changing this word for the rest of the session.
             suggestionEngine?.rememberUserChoice(offer.literal)
+            if learnedWords.learnFromRevert(offer.literal) {
+                persistLearnedWords()
+            }
             rebuildLayout()
             scheduleDocumentSync()
             return
@@ -4039,12 +4097,22 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
             // The user is telling us the word is fine. Stop offering to change
             // it for the rest of the session.
             suggestionEngine?.rememberUserChoice(word)
+            // An explicit "my word is right" tap carries revert strength.
+            if learnedWords.learnFromRevert(word) {
+                persistLearnedWords()
+            }
             bar.clearSuggestions()
             return
         }
 
         modeMachine.handle(.spaceInserted)
         lastSpaceInsertedAt = Date()
+        // Accepting a replacement for a LEARNED word says it was probably a
+        // memorised typo — quiet demotion (founder: wipe-all + auto-demote).
+        if !word.isEmpty, word.lowercased() != suggestion.text.lowercased(),
+           learnedWords.demote(word) {
+            persistLearnedWords()
+        }
         // For a PREDICTION tap the current word is empty, so the "replacement"
         // is a plain insert; for a correction/completion it swaps the word.
         replaceCurrentWord(with: suggestion.text)

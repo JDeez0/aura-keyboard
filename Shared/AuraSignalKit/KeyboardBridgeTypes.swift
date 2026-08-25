@@ -55,6 +55,14 @@ public enum AuraWire {
     /// Config pushed host → keyboard. Matches `StoreFile.keyboardConfig` in the host app.
     public static let configFilename = "aura-keyboard-config.json"
 
+    /// Host → keyboard: "wipe the learned-vocabulary file". A monotonically
+    /// increasing UInt64 token; the keyboard remembers the last token it
+    /// honoured and wipes when it sees a larger one. The words themselves
+    /// live in the KEYBOARD'S OWN sandbox — never the shared container — so
+    /// this token is the only part of the feature the host can touch: the
+    /// host never sees typed text, including learned words (pre-flight/03).
+    public static let learnedWordsWipeRequestKey = "aura.learnedWordsWipeRequest"
+
     /// The build tag the keyboard stamps on its heartbeat. Bump when the keyboard's
     /// half of any of these contracts changes shape.
     public static let keyboardBuildTag = SignalSourceTag(unsafeTrusted: "kbd-v1")

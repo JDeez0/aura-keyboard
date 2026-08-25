@@ -89,6 +89,7 @@ let package = Package(
             exclude: [
                 "README.md",
                 "lexicon-en.txt",
+                "lexicon-blocklist.txt",
                 "unigram-en.txt",
                 "bigram-en.txt",
                 "nb_v0.json",
@@ -112,6 +113,8 @@ let package = Package(
                 "FullAccessGate.swift",
                 "KeyboardChromePolicy.swift",
                 "LanguageModelLoader.swift",
+                // Store logic is pure; file I/O is `#if canImport(Darwin)`.
+                "LearnedWords.swift",
                 // The App-Group container lookup is behind `#if canImport(Darwin)`, the
                 // same guard `Core/Persistence/FileStore.swift` uses. The decode and
                 // policy logic — which is all the tests touch — is pure Foundation.

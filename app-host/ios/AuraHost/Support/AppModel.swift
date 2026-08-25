@@ -414,10 +414,23 @@ final class AppModel: ObservableObject {
         try? deps.documentStore.exportJSON(document)
     }
 
+    /// Ask the keyboard to wipe its learned-vocabulary file. The words live
+    /// in the KEYBOARD's own sandbox — the host never sees typed text
+    /// (pre-flight/03) — so this raises a monotonic token in shared defaults
+    /// and the keyboard honours it on its next activation.
+    func requestLearnedWordsWipe() {
+        let defaults = UserDefaults(suiteName: AuraWire.sharedContainerIdentifier)
+        let current = (defaults?.object(forKey: AuraWire.learnedWordsWipeRequestKey)
+            as? NSNumber)?.uint64Value ?? 0
+        defaults?.set(NSNumber(value: current + 1),
+                      forKey: AuraWire.learnedWordsWipeRequestKey)
+    }
+
     /// Everything. Rules, reflections, preferences, onboarding, the signal buffer, the
     /// shared state, and any running lockout.
     func deleteAllData() async {
         await endAllLockouts()
+        requestLearnedWordsWipe()
         deps.signals.clear()
         try? deps.documentStore.erase()
         deps.crisisCounter.resetCrisisEncounterCount()

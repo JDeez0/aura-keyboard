@@ -207,6 +207,9 @@ struct SettingsView: View {
         Section {
             NavigationLink("What Aura keeps") { PrivacyInventoryView() }
             NavigationLink("Diagnostics") { DiagnosticsView() }
+            Button("Clear learned words") {
+                model.requestLearnedWordsWipe()
+            }
             Button("Export my data") {
                 if let data = model.exportData() { exportURL = ExportPayload(data: data) }
             }
@@ -216,7 +219,7 @@ struct SettingsView: View {
         } header: {
             Text("Your data")
         } footer: {
-            Text("The export is the actual file Aura stores, byte for byte — not a summary of it.")
+            Text("The export is the actual file Aura stores, byte for byte — not a summary of it. Learned words are the keyboard's autocorrect vocabulary; clearing takes effect the next time the keyboard opens.")
         }
     }
 

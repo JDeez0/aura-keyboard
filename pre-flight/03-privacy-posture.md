@@ -32,12 +32,14 @@ consequences for engineering and copy.
 
 ## 1. The one-sentence posture
 
-**The sentence to use:**
+**The sentence to use** (revised 2026-08-25 for learned vocabulary — founder-approved carve-out;
+"never stores it" was retired because the keyboard now stores single frequent words):
 
-> **Aura reads what you type only on your phone, only in memory, and never stores it, uploads it, or
-> shows it to anyone — including us. Aura has no servers and no account. What it keeps is a short,
-> coarse record of *when* it noticed you were escalating, and whatever you chose to write in Aura
-> itself. All of it stays on your device, and you can delete it in one tap.**
+> **Aura reads what you type only on your phone, only in memory, and never uploads it or shows it
+> to anyone — including us. Aura has no servers and no account. What it keeps, on your device only:
+> a short, coarse record of *when* it noticed you were escalating, the single words you type often
+> (so autocorrect learns your vocabulary), and whatever you chose to write in Aura itself. All of
+> it can be deleted in one tap.**
 
 **Why the old sentence is retired.** It read *"Only anonymous, derived signals (an escalation score, a
 timestamp) ever leave the keyboard — and only to show you your own insights."* Two problems: "anonymous"
@@ -54,16 +56,40 @@ harmlessness that the audit disproved.
 | "100% secure" / "unhackable" / "military-grade" | Already forbidden by `claims-language.md`; now CI-enforced. |
 | "Nothing you type ever leaves your phone" — **used alone, without the qualifier below** | Currently true of the *text*, and the strongest thing Aura can say. But it must be paired with an honest statement about what *is* kept, or it implies "we keep nothing", which is false. |
 
-**The permitted strong form**, which is literally true once the audit's fixes land:
+**The permitted strong form** (revised 2026-08-25 — the old form said "nothing you type is ever
+written down, even on your phone", which learned vocabulary makes false):
 
-> **Nothing you type ever leaves your phone — and nothing you type is ever written down, even on your
-> phone. Aura keeps only a coarse note of when it stepped in.**
+> **Nothing you type ever leaves your phone. On the phone itself, Aura writes down only two things:
+> a coarse note of when it stepped in, and single words you type often, so autocorrect learns your
+> vocabulary. Both clear in one tap.**
 
 ---
 
 ## 2. The four pillars
 
-### 1. No raw-text persistence — anywhere
+### 1. No raw-text persistence — anywhere, with ONE narrow carve-out
+
+**Learned vocabulary (added 2026-08-25, founder-approved).** The keyboard persists SINGLE
+lower-cased words — never sentences, pairs, or punctuation — that the user typed and kept twice, or
+restored by reverting an autocorrection, so autocorrect stops fighting their vocabulary
+(`LearnedWords.swift`). Every property is load-bearing and each has a mechanism:
+
+- **Keyboard-sandbox only, never the App Group** — the host never sees typed text; its "Clear
+  learned words" button raises a wipe token (`AuraWire.learnedWordsWipeRequestKey`) that the
+  keyboard honours on next activation. Mechanism: `LearnedWordsFile.url()` uses the extension's own
+  Library directory; a test asserts the store honours wipe tokens exactly once.
+- **Admission-gated** (2 kept uses or 1 revert), letters-only 2–24 chars, slur-blocklist screened
+  (bundled `lexicon-blocklist.txt`, byte-identical to `scripts/data/` — test-enforced), capacity
+  1000 with LRU eviction, no timestamps (a logical tick, so the file does not narrate when words
+  were typed — iOS's `dynamic-text.dat` drew forensic attention for exactly that).
+- **Excluded from backup, `CompleteUntilFirstUserAuthentication`, never logged, never synced**; the
+  keyboard process has no network capability at all (pillar 2).
+- **Reversible**: accepting a correction away from a learned word demotes it; "Clear learned words"
+  and "Delete everything" both wipe it (§4).
+- Fields where assistance is off (password / URL / email / card — `permitsTextAssistance`) never
+  feed learning.
+
+Everything below still applies to RUNNING TEXT, which remains never-persisted in any form:
 
 - The keyboard holds typed text in an **in-RAM buffer** only
   (`app-host/keyboards/ios/TextRingBuffer.swift`), bounded at 512 characters.
@@ -166,6 +192,7 @@ CI rule CI-4e fails any PR that changes the signal schema without changing this 
 | ❌ | Which app you were typing in (`appBundleID`) | **removed from the signal** | — | — | — | n/a |
 | ❌ | Your date of birth (age gate) | used to compute 18+, then discarded | — | — | — | n/a |
 | ❌ | Which apps you shielded, in readable form | Apple's opaque `ApplicationToken`s — Aura cannot read them either | — | — | — | n/a |
+| ✅ | **Learned vocabulary** — single words typed twice or restored by revert | Keyboard extension sandbox (never App Group) | `CompleteUntilFirstUserAuthentication` | **Excluded** | Until demoted, evicted (cap 1000, LRU), or wiped | "Clear learned words" + "delete everything" |
 | ✅ | **Escalation level** (3 values) + rounded timestamp + rule id | App Group file | `CompleteUntilFirstUserAuthentication` (extensions must read it while locked) | **Excluded** | Drained by the host app; ring of 64, ≤1 h | via "delete everything" |
 | ✅ | **Reflection transcripts** — what you and the bot said | Host app document | `Complete` | **Excluded** | **90 days default**, user-adjustable incl. "keep forever"; hard cap 2 000 entries | per-entry + delete all |
 | ✅ | **Your rules and goal text** — written by you, in Aura | Host app document | `Complete` | **Excluded** | Until you delete them | per-rule + delete all |
