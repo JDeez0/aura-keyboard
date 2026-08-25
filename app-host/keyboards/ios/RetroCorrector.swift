@@ -115,10 +115,60 @@ public enum RetroCorrector {
         Rule(literal: "lets", corrected: "let's",
              leftBlockers: [], requiresSentenceStart: true,
              gerundConfirms: false, followers: baseVerbs),
+
+        // "id you want" -> "if you want" (founder report, 2026-08-25). d and f
+        // are neighbours, and "id" is a real word ("photo id"), so the space-
+        // press corrector is forbidden from touching it — and the slip
+        // corrector deliberately excludes 2-letter words after "i id" became
+        // "i is". This is the mechanism that CAN reach it: the following word.
+        // The follower set is what comes after "if" but never after the noun
+        // "id" — no noun takes a bare pronoun or determiner straight after it
+        // ("id you", "id the") — and the blockers are the words that mark the
+        // noun ("photo id", "my id"), each of which is also a word "if" cannot
+        // follow, so blocking them costs nothing.
+        Rule(literal: "id", corrected: "if",
+             leftBlockers: idNounMarkers, requiresSentenceStart: false,
+             gerundConfirms: false, followers: [
+                 "you", "u", "ya", "ur", "i", "im", "we", "they", "he", "she",
+                 "it", "its", "that", "this", "the", "a", "an", "my", "your",
+                 "anyone", "someone", "everyone", "anybody", "somebody",
+                 "nothing", "anything", "something", "not", "so", "possible",
+                 "needed", "necessary", "thats", "theres", "youre", "hes",
+                 "shes", "theyre",
+             ]),
+
+        // "id love to" -> "I'd love to". The other reading of the same slip-
+        // less token: dropping the apostrophe from "I'd" (restoration can't
+        // fire — "id" is a word). Followers are verbs and adverbs that follow
+        // a modal but never the noun and never "if": "if love" / "if rather"
+        // are not English, so the two id-rules cannot collide. Deliberately
+        // excluded followers, each a real "if" continuation: "say" (if, say,
+        // ten people), "just" (if just one), "still" (if still needed),
+        // "already", "also".
+        Rule(literal: "id", corrected: "I'd",
+             leftBlockers: idNounMarkers, requiresSentenceStart: false,
+             gerundConfirms: false, followers: [
+                 "love", "like", "rather", "prefer", "go", "be", "have",
+                 "need", "want", "take", "get", "do", "try", "come", "stay",
+                 "wait", "suggest", "recommend", "appreciate", "imagine",
+                 "assume", "guess", "bet", "never", "probably", "definitely",
+                 "honestly",
+             ]),
     ]
 
-    private static let index: [String: Rule] = {
-        Dictionary(uniqueKeysWithValues: rules.map { ($0.literal, $0) })
+    /// Left contexts where "id" is the noun ("photo id", "my id"). Every one
+    /// of them is also a word "if" cannot follow, so they are pure safety.
+    private static let idNounMarkers: Set<String> = [
+        "photo", "student", "user", "login", "touch", "face", "apple",
+        "caller", "voter", "employee", "tax", "fake", "valid", "new", "real",
+        "my", "your", "his", "her", "their", "our", "an", "the", "this",
+        "that", "email",
+    ]
+
+    /// A literal may carry several rules ("id" -> "if" or "I'd"), with
+    /// disjoint follower sets deciding which fires.
+    private static let index: [String: [Rule]] = {
+        Dictionary(grouping: rules, by: { $0.literal })
     }()
 
     /// A gerund or present participle, approximated without a tagger. Short
@@ -144,23 +194,28 @@ public enum RetroCorrector {
     public static func correction(previousWord: String,
                                   beforePrevious: String?,
                                   nextWord: String) -> String? {
-        guard let rule = index[previousWord.lowercased()] else { return nil }
+        guard let candidates = index[previousWord.lowercased()] else { return nil }
 
         // Never rewrite a token capitalised mid-sentence — it is a name.
         if previousWord.first?.isUppercase == true, beforePrevious != nil { return nil }
 
-        if rule.requiresSentenceStart, beforePrevious != nil { return nil }
-        if let before = beforePrevious?.lowercased(), rule.leftBlockers.contains(before) {
-            return nil
+        for rule in candidates {
+            if rule.requiresSentenceStart, beforePrevious != nil { continue }
+            if let before = beforePrevious?.lowercased(), rule.leftBlockers.contains(before) {
+                continue
+            }
+
+            let next = nextWord.lowercased()
+            let confirmed = (rule.gerundConfirms && isGerund(next)) || rule.followers.contains(next)
+            guard confirmed else { continue }
+
+            // Carry the typed capitalisation, so "Were going" becomes "We're
+            // going". A correction that carries its own capital ("I'd") keeps it.
+            guard previousWord.first?.isUppercase == true,
+                  rule.corrected.first?.isUppercase == false else { return rule.corrected }
+            return rule.corrected.prefix(1).uppercased() + rule.corrected.dropFirst()
         }
-
-        let next = nextWord.lowercased()
-        let confirmed = (rule.gerundConfirms && isGerund(next)) || rule.followers.contains(next)
-        guard confirmed else { return nil }
-
-        // Carry the typed capitalisation, so "Were going" becomes "We're going".
-        guard previousWord.first?.isUppercase == true else { return rule.corrected }
-        return rule.corrected.prefix(1).uppercased() + rule.corrected.dropFirst()
+        return nil
     }
 
     /// The three words the rules need, read from the document text as it stood

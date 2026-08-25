@@ -56,6 +56,31 @@ final class ConfusionSetCorrectorTests: XCTestCase {
         }
     }
 
+    // MARK: Companions to the texting-vocabulary pack (2026-08-25)
+
+    /// "sm" and "gpt" entered the lexicon as protected texting vocabulary, and
+    /// each sits one adjacent key from a very common word (am, got). These
+    /// entries give the shielded slip its fix back — they ship WITH the
+    /// lexicon additions and must be removed together.
+    func testSlipIntoProtectedTextingWordsIsStillFixed() {
+        XCTAssertEqual(correct("sm", after: "i"), "am")
+        XCTAssertEqual(correct("gpt", after: "i"), "got")
+        XCTAssertEqual(correct("gpt", after: "just"), "got")
+        XCTAssertEqual(correct("gpt", after: "she"), "got")
+    }
+
+    func testTextingReadingsOfSmAndGptSurvive() {
+        // "love you sm" — nothing before it triggers, so it stands.
+        XCTAssertNil(correct("sm", after: "you"))
+        XCTAssertNil(correct("sm", after: nil))
+        // The model reading: named after determiners, "use", "chat", "ask".
+        for previous in ["the", "use", "chat", "ask", "with", "about"] {
+            XCTAssertNil(correct("gpt", after: previous), "\"\(previous) gpt\" is the model")
+        }
+        // "that gpt update" is the model, so "that" is deliberately no trigger.
+        XCTAssertNil(correct("gpt", after: "that"))
+    }
+
     func testNeverTouchesAWordCapitalisedMidSentence() {
         // The "Fable" guard: a capital mid-sentence is a name, not a typo.
         XCTAssertNil(correct("Cant", after: "william"))

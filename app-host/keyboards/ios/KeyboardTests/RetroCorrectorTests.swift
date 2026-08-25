@@ -55,6 +55,49 @@ final class RetroCorrectorTests: XCTestCase {
         XCTAssertEqual(fix("your", before: "so", next: "right"), "you're")
     }
 
+    /// "id you want" -> "if you want" (founder report 2026-08-25). The
+    /// space-press corrector may not touch "id" — it is a real word — so the
+    /// following word is the only evidence that can reach it.
+    func testFollowerDecidesIdIsIf() {
+        XCTAssertEqual(fix("id", before: "see", next: "you"), "if")
+        XCTAssertEqual(fix("id", before: "even", next: "that"), "if")
+        XCTAssertEqual(fix("id", before: "asking", next: "anyone"), "if")
+        XCTAssertEqual(fix("id", before: "know", next: "possible"), "if")
+        XCTAssertEqual(fix("id", next: "you"), "if")            // sentence start
+        XCTAssertEqual(fix("Id", next: "the"), "If")            // carries case
+    }
+
+    /// The other reading of the same token: a dropped apostrophe from "I'd".
+    /// Verbs and modal-adverbs follow "I'd" but can never follow "if" or the
+    /// noun, so the two id-rules cannot collide.
+    func testFollowerDecidesIdIsIWould() {
+        XCTAssertEqual(fix("id", before: "said", next: "love"), "I'd")
+        XCTAssertEqual(fix("id", before: "but", next: "rather"), "I'd")
+        XCTAssertEqual(fix("id", next: "probably"), "I'd")      // sentence start
+        XCTAssertEqual(fix("Id", next: "love"), "I'd")          // keeps its capital
+    }
+
+    /// "photo id", "my id", "user id" — the noun stays a noun no matter what
+    /// follows. Every blocker is also a word "if" cannot follow, so blocking
+    /// costs nothing.
+    func testIdNounMarkersBlockBothIdRules() {
+        for marker in ["photo", "student", "user", "my", "your", "the", "an"] {
+            XCTAssertNil(fix("id", before: marker, next: "you"),
+                         "\"\(marker) id\" is the noun")
+            XCTAssertNil(fix("id", before: marker, next: "love"),
+                         "\"\(marker) id\" is the noun")
+        }
+    }
+
+    /// Followers deliberately excluded from the I'd rule because they are real
+    /// "if" continuations: "if, say, ten people", "if just one", "if still
+    /// needed". Precision beats reach here.
+    func testAmbiguousIdFollowersFireNeitherRule() {
+        for follower in ["say", "just", "still", "already", "also", "card"] {
+            XCTAssertNil(fix("id", before: "see", next: follower))
+        }
+    }
+
     /// Sentence-initial only. "lets you" is a fifth of all occurrences of
     /// "lets" and is the correct third-person verb, and the subject can be any
     /// noun at all, so no blocker list could ever be complete.

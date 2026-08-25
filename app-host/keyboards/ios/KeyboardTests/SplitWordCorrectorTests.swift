@@ -71,6 +71,98 @@ final class SplitWordCorrectorTests: XCTestCase {
     }
 }
 
+/// The 2026-08-25 widening (founder: n-for-space "was always meant to be a
+/// space"): two-letter very-common halves, apostrophe-restored halves,
+/// evidence-tiered length floors, and the confident space-slip that may beat
+/// single-word correction.
+final class SplitWideningTests: XCTestCase {
+
+    private func makeLexicon() -> Lexicon {
+        // Rank order matters: the first entries are "very common" (rank <=
+        // 300 in the real lexicon); "qi" is deliberately given a rank beyond
+        // the very-common gate.
+        var entries: [(word: String, rank: Int32)] = [
+            "it", "so", "ok", "see", "what", "here", "i'm", "working",
+            "works", "hoping", "somewhat", "the", "and", "you",
+        ].enumerated().map { (word: $1, rank: Int32($0)) }
+        entries.append((word: "qi", rank: 400))
+        return Lexicon(entries: entries)
+    }
+
+    private func makeModel() -> BigramLanguageModel {
+        BigramLanguageModel(unigramLogProbabilities: ["somewhat": -4.0, "the": -1.0],
+                            bigramLogProbabilities: [:])
+    }
+
+    func testTwoLetterVeryCommonLeftHalfSplits() {
+        let split = SplitWordCorrector.split(literal: "itnworking", lexicon: makeLexicon())
+        XCTAssertEqual(split?.text, "it working")
+    }
+
+    func testTwoLetterLeftHalfMustBeVeryCommon() {
+        // "qi" is a word, but at rank 400 a two-letter half proves nothing.
+        XCTAssertNil(SplitWordCorrector.split(literal: "qinworking", lexicon: makeLexicon()))
+    }
+
+    func testRestoredContractionHalfCarriesItsCapital() {
+        XCTAssertEqual(
+            SplitWordCorrector.splitPreservingCase(literal: "imnhere", lexicon: makeLexicon()),
+            "I'm here")
+    }
+
+    func testSpaceRowStrayRelaxesTheFloorToSix() {
+        // Same shape, same length: the n (space row) splits, the x does not.
+        XCTAssertEqual(SplitWordCorrector.split(literal: "itnsee", lexicon: makeLexicon())?.text,
+                       "it see")
+        XCTAssertNil(SplitWordCorrector.split(literal: "itxsee", lexicon: makeLexicon()))
+    }
+
+    func testConfidentSpaceSlipBeatsTheSingleWordReading() {
+        // "sonwhat" is two edits from "somewhat", and single-word correction
+        // used to win by running first. A dropped space-row letter between
+        // two of the most common words in the language is the likelier
+        // reading, and must pre-empt.
+        let decision = TapAwareCorrector.decide(
+            literal: "sonwhat", taps: nil, keyboard: nil, previousWord: nil,
+            lexicon: makeLexicon(), languageModel: makeModel())
+        XCTAssertEqual(decision, .autocorrect("so what"))
+    }
+
+    func testTapAtTheBottomOfNIsEvidence() {
+        // Five letters is under every rank-based floor — only the tap's own
+        // position can justify the split.
+        let rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+        var frames: [Character: LayoutRect] = [:]
+        for (r, row) in rows.enumerated() {
+            for (i, ch) in Array(row).enumerated() {
+                frames[ch] = LayoutRect(x: Double(i) * 26, y: Double(r) * 50,
+                                        width: 26, height: 42)
+            }
+        }
+        let keyboard = SpatialWordScorer.Keyboard(keyFrames: frames)
+        func tap(_ ch: Character, low: Bool = false) -> TouchDecoder.Point {
+            let f = frames[ch]!
+            return (x: f.x + f.width / 2, y: f.y + f.height * (low ? 0.95 : 0.5))
+        }
+        let lexicon = makeLexicon()
+        let model = makeModel()
+
+        // "sonok" with the n tapped at the bottom edge: "so ok".
+        let evidenced = TapAwareCorrector.decide(
+            literal: "sonok",
+            taps: [tap("s"), tap("o"), tap("n", low: true), tap("o"), tap("k")],
+            keyboard: keyboard, previousWord: nil, lexicon: lexicon, languageModel: model)
+        XCTAssertEqual(evidenced, .autocorrect("so ok"))
+
+        // The same word with a center tap on n stays under the length floor.
+        let centered = TapAwareCorrector.decide(
+            literal: "sonok",
+            taps: [tap("s"), tap("o"), tap("n"), tap("o"), tap("k")],
+            keyboard: keyboard, previousWord: nil, lexicon: lexicon, languageModel: model)
+        XCTAssertNotEqual(centered, .autocorrect("so ok"))
+    }
+}
+
 /// The length prior: how many keys you pressed is evidence about how long the
 /// word is. Founder report 2026-08-14 — five taps meaning "would" were
 /// corrected to the four-letter "wild".

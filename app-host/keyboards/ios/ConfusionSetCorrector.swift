@@ -92,6 +92,34 @@ public enum ConfusionSetCorrector {
                          "one", "system", "app"],
               sentenceStartTriggers: true),
 
+        // "sm" entered the lexicon as texting shorthand ("love you sm"), which
+        // also made it a PROTECTED word — and it sits one adjacent key from
+        // "am" (a/s), so "i am" typed with a slip becomes "i sm" and the
+        // ordinary corrector may no longer touch it. "sm" never follows "i"
+        // in its own reading, so the one trigger is decisive. This entry ships
+        // WITH the lexicon addition (extend_lexicon_texting.py) as its safety
+        // companion — remove one only with the other.
+        Entry(literal: "sm", corrected: "am",
+              triggers: ["i"],
+              blockers: [],
+              sentenceStartTriggers: false),
+
+        // "gpt" (the model) is protected vocabulary one adjacent key from
+        // "got" (o/p): "i got it" slips into "i gpt it". Personal subject
+        // pronouns and "just" decide it — nobody writes "i gpt" meaning the
+        // model. "that"/"there" are deliberately NOT triggers ("that gpt
+        // update" is the model), and the blockers mark the model reading
+        // ("use gpt", "chat gpt"). Companion to the lexicon addition, same
+        // as "sm".
+        Entry(literal: "gpt", corrected: "got",
+              triggers: ["i", "you", "we", "they", "he", "she", "it", "who",
+                         "just"],
+              blockers: ["the", "a", "an", "use", "using", "used", "chat",
+                         "ask", "asked", "asking", "with", "on", "my", "your",
+                         "like", "than", "then", "and", "or", "to", "for",
+                         "from", "about", "of", "vs", "versus"],
+              sentenceStartTriggers: false),
+
         // "ill" the adjective follows a copula or an intensifier. Only sentence
         // start triggers the contraction, which is deliberately narrow.
         Entry(literal: "ill", corrected: "I'll",

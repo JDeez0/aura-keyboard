@@ -209,6 +209,29 @@ public enum TapAwareCorrector {
             return (.autocorrect(corrected), [.init(word: corrected, cost: 0)])
         }
 
+        let spaceSlips = likelySpaceSlipIndices(literal: lowered, taps: taps, keyboard: keyboard)
+
+        // TWO WORDS JOINED BY A SPACE-ROW LETTER, decided BEFORE the ranker.
+        // The general splitter runs last-resort (a misspelling is usually the
+        // likelier reading of one long token), but that ordering turned
+        // "sonwhat" into "somewhat" when the user meant "so what". When the
+        // stray letter borders the space bar and both halves are the user's
+        // own letters spelling very common words — or when the stray letter's
+        // tap physically landed at the bottom edge of its key — the split IS
+        // the likelier reading, and it must win. Guards live in
+        // SplitWordCorrector.confidentSpaceSlip.
+        if !literalIsKnownWord,
+           let confident = SplitWordCorrector.confidentSpaceSlip(
+               literal: lowered, lexicon: lexicon, likelySpaceSlipIndices: spaceSlips) {
+            var text = confident.text.split(separator: " ")
+                .map { SplitWordCorrector.capitalisedPronoun(String($0)) }
+                .joined(separator: " ")
+            if literal.first?.isUppercase == true, text.first?.isUppercase != true {
+                text = text.prefix(1).uppercased() + text.dropFirst()
+            }
+            return (.autocorrect(text), [.init(word: text, cost: 0)])
+        }
+
         let maxDistance = lowered.count <= 2 ? 1 : 2
         var neighbours = lexicon.neighbours(of: lowered, maxDistance: maxDistance, limit: maxCandidates)
         if literalIsKnownWord {
@@ -240,7 +263,8 @@ public enum TapAwareCorrector {
             // words run together ("thisnworking"), so this is where splitting
             // belongs — it must be reachable here, not only after ranking.
             if !literalIsKnownWord,
-               let split = SplitWordCorrector.splitPreservingCase(literal: literal, lexicon: lexicon) {
+               let split = SplitWordCorrector.splitPreservingCase(
+                   literal: literal, lexicon: lexicon, likelySpaceSlipIndices: spaceSlips) {
                 return (.autocorrect(split), [.init(word: split, cost: 0)])
             }
             return (.leaveLiteral, [])
@@ -261,7 +285,8 @@ public enum TapAwareCorrector {
         // "oct red" (both halves are real words, both over the length floor).
         // A misspelling is always the likelier reading of one long token.
         if case .leaveLiteral = decision, !literalIsKnownWord,
-           let split = SplitWordCorrector.splitPreservingCase(literal: literal, lexicon: lexicon) {
+           let split = SplitWordCorrector.splitPreservingCase(
+               literal: literal, lexicon: lexicon, likelySpaceSlipIndices: spaceSlips) {
             return (.autocorrect(split), [.init(word: split, cost: 0)])
         }
 
@@ -326,6 +351,32 @@ public enum TapAwareCorrector {
         }
 
         return (decision, ranked)
+    }
+
+    /// How deep into a key's bottom band a tap must land to count as a slip
+    /// toward the space bar, as a fraction of key height. 0.72 means the
+    /// bottom 28% — deep enough that ordinary center taps (and the harness's
+    /// synthetic ones) never qualify.
+    static var spaceSlipBandFraction: Double = 0.72
+
+    /// Character positions whose tap physically argues "that was the space":
+    /// the letter borders the space bar AND the finger landed in the bottom
+    /// band of its key. Only meaningful when there is one tap per character.
+    static func likelySpaceSlipIndices(literal: String,
+                                       taps: [TouchDecoder.Point]?,
+                                       keyboard: SpatialWordScorer.Keyboard?) -> Set<Int> {
+        guard let taps, let keyboard else { return [] }
+        let letters = Array(literal.lowercased())
+        guard taps.count == letters.count else { return [] }
+        var slips: Set<Int> = []
+        for (index, letter) in letters.enumerated()
+        where SplitWordCorrector.spaceRowNeighbours.contains(letter) {
+            guard let frame = keyboard.frame(for: letter) else { continue }
+            if taps[index].y > frame.y + frame.height * spaceSlipBandFraction {
+                slips.insert(index)
+            }
+        }
+        return slips
     }
 
     /// Extra cost for a candidate whose FIRST letter differs from what was
