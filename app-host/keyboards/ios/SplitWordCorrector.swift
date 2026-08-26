@@ -342,11 +342,21 @@ public enum SplitWordCorrector {
     }
 
     public static func splitPreservingCase(literal: String, lexicon: Lexicon,
+                                           model: ContextLanguageModel? = nil,
+                                           previousWord: String? = nil,
                                            likelySpaceSlipIndices: Set<Int> = []) -> String? {
         let found = split(literal: literal, lexicon: lexicon,
                           likelySpaceSlipIndices: likelySpaceSlipIndices)
             ?? fuzzySplit(literal: literal, lexicon: lexicon)
-        guard let raw = found?.text else { return nil }
+        // Three or more words, one-letter words, or a two-edit repair in one
+        // part — the cases one cut cannot express ("inamntesinf" -> "i am
+        // testing", founder device report 2026-08-25) — go to the general
+        // segmenter, strictly after the measured two-word paths said nothing.
+        let raw2 = found?.text
+            ?? WordSegmenter.segment(literal: literal, lexicon: lexicon,
+                                     model: model, previousWord: previousWord,
+                                     likelySpaceSlipIndices: likelySpaceSlipIndices)?.text
+        guard let raw = raw2 else { return nil }
         let text = raw.split(separator: " ")
             .map { capitalisedPronoun(String($0)) }
             .joined(separator: " ")

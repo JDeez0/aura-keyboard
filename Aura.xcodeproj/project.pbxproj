@@ -21,6 +21,7 @@
 		0CEB54150E2BB560EDE6546D /* ShieldConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EBD609C5BABCD8A5FD4A694 /* ShieldConfig.swift */; };
 		116ED09A817BCB4E85679437 /* TapAwareCorrector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44D5719584F66775460420EE /* TapAwareCorrector.swift */; };
 		1217A2155E473F94A6E4921B /* KeyboardBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EC65A677B99E4F1AC4A1F5C /* KeyboardBridge.swift */; };
+		12A6DA1AAF33634D3D3D47C5 /* WordSegmenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92BDBD067AC5F07FB4BA643D /* WordSegmenter.swift */; };
 		167CECF8350224749BB422C0 /* KeyboardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2AFD19561B04DB42572D433 /* KeyboardLayout.swift */; };
 		174A81AFD6D73B9FFF91648B /* AuraSignalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D10D13191DA3200E3BB86089 /* AuraSignalKit.framework */; };
 		178D6212B5C090579E2D1052 /* AuraShieldActionExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9423DA1BFC5DEA30D16E487F /* AuraShieldActionExtension.swift */; };
@@ -415,6 +416,7 @@
 		8FAEB01087535AEEDDEF8183 /* Identifiers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Identifiers.swift; sourceTree = "<group>"; };
 		9126A3726B6FC265BA94B8AF /* RuleEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleEditorView.swift; sourceTree = "<group>"; };
 		9264AC44D6403833214DDCC0 /* ShieldControlling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShieldControlling.swift; sourceTree = "<group>"; };
+		92BDBD067AC5F07FB4BA643D /* WordSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordSegmenter.swift; sourceTree = "<group>"; };
 		9423DA1BFC5DEA30D16E487F /* AuraShieldActionExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuraShieldActionExtension.swift; sourceTree = "<group>"; };
 		9551F264F47D72692B2B9B88 /* RuleEvaluating.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleEvaluating.swift; sourceTree = "<group>"; };
 		971BC112BE313D5DE7529710 /* ReflectionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflectionListView.swift; sourceTree = "<group>"; };
@@ -796,6 +798,7 @@
 				45B819EFA276DEA110783164 /* TouchDecoder.swift */,
 				6BD50E37DF7653B76086B245 /* unigram-en.txt */,
 				88CD179E80BF331A2FC34333 /* WordCorrectionDecider.swift */,
+				92BDBD067AC5F07FB4BA643D /* WordSegmenter.swift */,
 			);
 			path = ios;
 			sourceTree = "<group>";
@@ -1285,6 +1288,7 @@
 				90E747B8003652E8D95ED97A /* TextRingBuffer.swift in Sources */,
 				4AFABBC7E21FABCAD466E9CC /* TouchDecoder.swift in Sources */,
 				66CA69DD1A8491F7385ED62A /* WordCorrectionDecider.swift in Sources */,
+				12A6DA1AAF33634D3D3D47C5 /* WordSegmenter.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

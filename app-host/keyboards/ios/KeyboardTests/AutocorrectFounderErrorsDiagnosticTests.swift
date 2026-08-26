@@ -117,6 +117,14 @@ final class AutocorrectFounderErrorsDiagnosticTests: XCTestCase {
         ("seenyou",       "see you",       "gonna"),
         ("comenover",     "come over",     nil),
         ("hellonhow",     "hello how",     nil),
+        // Multi-word chains (founder device report 2026-08-25: "Inamntesinf"
+        // meant "I am testing"). Three words, one-letter parts, and one
+        // two-edit repair — WordSegmenter territory.
+        ("inamntesinf",   "i am testing",  nil),
+        ("inamntesting",  "i am testing",  nil),
+        ("iamnhere",      "i am here",     nil),
+        ("hownarenyou",   "how are you",   nil),
+        ("whatntimenisnit", "what time is it", nil),
     ]
 
     func testNChainSplits() throws {

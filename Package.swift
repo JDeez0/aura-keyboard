@@ -134,6 +134,7 @@ let package = Package(
                 "ContextSlipCorrector.swift",
                 "SpaceCursorDrag.swift",
                 "SplitWordCorrector.swift",
+                "WordSegmenter.swift",
                 "SuggestionComposer.swift",
                 "SpatialWordScorer.swift",
                 "TapAwareCorrector.swift",

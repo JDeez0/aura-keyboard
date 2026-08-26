@@ -272,7 +272,8 @@ public enum TapAwareCorrector {
             // belongs — it must be reachable here, not only after ranking.
             if !literalIsKnownWord,
                let split = SplitWordCorrector.splitPreservingCase(
-                   literal: literal, lexicon: lexicon, likelySpaceSlipIndices: spaceSlips) {
+                   literal: literal, lexicon: lexicon, model: languageModel,
+                   previousWord: previousWord, likelySpaceSlipIndices: spaceSlips) {
                 return (.autocorrect(split), [.init(word: split, cost: 0)])
             }
             return (.leaveLiteral, [])
@@ -294,7 +295,8 @@ public enum TapAwareCorrector {
         // A misspelling is always the likelier reading of one long token.
         if case .leaveLiteral = decision, !literalIsKnownWord,
            let split = SplitWordCorrector.splitPreservingCase(
-               literal: literal, lexicon: lexicon, likelySpaceSlipIndices: spaceSlips) {
+               literal: literal, lexicon: lexicon, model: languageModel,
+               previousWord: previousWord, likelySpaceSlipIndices: spaceSlips) {
             return (.autocorrect(split), [.init(word: split, cost: 0)])
         }
 
