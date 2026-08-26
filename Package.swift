@@ -144,6 +144,9 @@ let package = Package(
                 "TextRingBuffer.swift",
                 "TouchDecoder.swift",
                 "WordCorrectionDecider.swift",
+                // EscalationJudge + NudgeFeedbackBias — the redesign of the flagging
+                // pipeline. Pure Foundation; replaces the old gate chain.
+                "EscalationJudge.swift",
             ],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
