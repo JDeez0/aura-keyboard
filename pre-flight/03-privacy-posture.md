@@ -89,6 +89,16 @@ restored by reverting an autocorrection, so autocorrect stops fighting their voc
 - Fields where assistance is off (password / URL / email / card — `permitsTextAssistance`) never
   feed learning.
 
+**Apple on-device intelligence (approved 2026-08-25, [PLANNED — no build does this yet;
+this paragraph activates with the Foundation Models judge]).** The keyboard may show the
+in-progress draft to APPLE'S ON-DEVICE system model (Foundation Models framework) to judge
+whether to interject — the same trust class as the OS spellchecker and supplementary
+lexicon, which already see typed text as a matter of course. The inference daemon is
+Apple's, runs on the phone, and sends nothing to any network; Apple's framework contract
+says on-device requests are not persisted. The keyboard still links no networking
+framework (pillar 2 unchanged, PG003 still enforced). Public copy stays: "nothing you
+type ever leaves your phone."
+
 Everything below still applies to RUNNING TEXT, which remains never-persisted in any form:
 
 - The keyboard holds typed text in an **in-RAM buffer** only
