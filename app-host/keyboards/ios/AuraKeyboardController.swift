@@ -70,6 +70,12 @@ final class AuraKeyboardController: UIInputViewController {
     /// Minimum gap between two cards, regardless of message boundaries.
     private static let nudgeCooldown: TimeInterval = 120
 
+    /// gh#256: run the Foundation Models spike on appearance. Diagnostic
+    /// builds only — flip OFF (or delete with the spike file) once the spike
+    /// has reported. Once per process, tracked by the launched flag.
+    static let runFoundationModelsSpike = true
+    static var foundationModelsSpikeLaunched = false
+
     // MARK: - Logging
 
     /// `Logger` interpolation of a non-literal is `private` by default, so a
@@ -1835,6 +1841,40 @@ final class AuraKeyboardController: UIInputViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             self?.noteMemoryBucket(stage: .settled)
         }
+
+        // gh#256 SPIKE (diagnostic build only — remove the flag when the
+        // spike reports). Once per process, a few seconds after the keyboard
+        // settles, run the Foundation Models probe and stream its counters
+        // into the suggestion bar. Synthetic corpus only; see
+        // FoundationModelsSpike.swift. Typing overwrites the bar — the test
+        // protocol is "open the keyboard, do not type, photograph the bar".
+        #if canImport(FoundationModels)
+        if Self.runFoundationModelsSpike, !Self.foundationModelsSpikeLaunched,
+           #available(iOS 26.0, *) {
+            Self.foundationModelsSpikeLaunched = true
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                await FoundationModelsSpike.run { line in
+                    self?.suggestionBar.setSuggestions([Suggestion(text: line, kind: .literal)])
+                }
+                self?.noteMemoryBucket(stage: .settled)   // footprint after the batch
+            }
+        }
+        #else
+        // gh#256, build-2 probe: this branch compiling at all — on an Xcode 26
+        // toolchain whose SDK certainly CONTAINS the framework — means the
+        // module cannot be imported in an app-extension target, which answers
+        // the spike's core question at compile time. Constant string, in both
+        // the binary (strings-greppable) and the syslog.
+        if Self.runFoundationModelsSpike, !Self.foundationModelsSpikeLaunched {
+            Self.foundationModelsSpikeLaunched = true
+            log.notice("[fmspike] canImport(FoundationModels) is FALSE in the keyboard target")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                self?.suggestionBar.setSuggestions(
+                    [Suggestion(text: "FM2 no-import-in-extension", kind: .literal)])
+            }
+        }
+        #endif
 
         // 2026-08-09 (KNOWN-12): the correction half of
         // `useSystemHeightOffsetTrick` — thread 799003's fix corrects to the

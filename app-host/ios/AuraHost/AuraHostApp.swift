@@ -17,6 +17,9 @@ struct AuraHostApp: App {
     init() {
         // KNOWN-12 host-side geometry capture (DEBUG-only no-op in Release).
         KeyboardFrameDiagnostic.shared.install()
+        // gh#256: Foundation Models differential probe (diagnostic; remove
+        // with the spike). Logs only; never blocks launch.
+        FoundationModelsProbe.run()
     }
 
     var body: some Scene {

@@ -95,6 +95,8 @@ let package = Package(
                 "nb_v0.json",
                 "KeyboardTests",
                 "Tests",
+                // iOS-26 SDK only (FoundationModels); built by Xcode on macOS.
+                "FoundationModelsSpike.swift",
                 // UIKit. Cannot compile on Linux; built by Xcode on macOS.
                 "AuraKeyboardController.swift",
                 "KaomojiPanelView.swift",
