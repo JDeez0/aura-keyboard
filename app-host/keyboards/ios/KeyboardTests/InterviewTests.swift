@@ -435,7 +435,22 @@ final class InterviewTests: XCTestCase {
         XCTAssertEqual(pastes, 1)
     }
 
+
+    /// The tokeniser strips digits, so "2am" arrives as the bare word "am" —
+    /// and the old workaround of listing "am" as a pattern matched the verb
+    /// in almost every self-description ("I am always angry"), pre-ticking
+    /// the late-night signal and ANDing one more silencer into the rule.
+    func testTheVerbAmIsNotLateNight() {
+        XCTAssertFalse(Interview.suggestedSignals(from: "i am always so angry at him")
+            .contains(.hourOfDay))
+        XCTAssertTrue(Interview.suggestedSignals(from: "i send stuff at 2am i regret")
+            .contains(.hourOfDay))
+        XCTAssertTrue(Interview.suggestedSignals(from: "late night rants")
+            .contains(.hourOfDay))
+    }
+
 }
+
 
 final class PersonalCalibrationTests: XCTestCase {
 

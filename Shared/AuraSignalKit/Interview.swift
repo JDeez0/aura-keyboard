@@ -264,7 +264,17 @@ public enum Interview {
         let words = Set(t.split(whereSeparator: { !$0.isLetter && $0 != "\'" }).map(String.init))
         var found: Set<SignalKind> = []
         func any(_ patterns: [String]) -> Bool {
-            patterns.contains { $0.contains(" ") ? t.contains($0) : words.contains($0) }
+            // Patterns with a space OR a digit fall back to the substring
+            // test: the tokeniser splits on non-letters, so "2am" can never
+            // appear as a token — its letters arrive as the bare word "am".
+            // The old workaround listed "am" itself as a pattern, which
+            // matched the verb in "I am angry" and pre-ticked the late-night
+            // signal for nearly every description (founder's "parameters
+            // aren't meaningful" report, 2026-08-26 audit) — one more AND
+            // condition silencing the rule.
+            patterns.contains {
+                $0.contains(where: { !$0.isLetter }) ? t.contains($0) : words.contains($0)
+            }
         }
 
         if any(["long", "lengthy", "essay", "paragraph", "rant", "wall of text",
@@ -272,7 +282,7 @@ public enum Interview {
         if any(["angry", "mean", "cruel", "abusive", "nasty", "harsh", "rage",
                 "furious", "lash out", "say things i", "horrible", "vicious",
                 "hurtful", "aggressive"]) { found.insert(.hostility) }
-        if any(["night", "late", "2am", "3am", "bed", "midnight", "am",
+        if any(["night", "late", "2am", "3am", "4am", "bed", "midnight",
                 "drunk", "drinking", "wasted", "tipsy"]) { found.insert(.hourOfDay) }
         if any(["weekend", "friday", "saturday", "sunday", "night out"]) { found.insert(.dayOfWeek) }
         if any(["drunk", "drinking", "wasted", "tipsy", "typos", "sloppy",
