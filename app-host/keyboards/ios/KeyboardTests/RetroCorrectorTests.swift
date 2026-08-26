@@ -98,6 +98,28 @@ final class RetroCorrectorTests: XCTestCase {
         }
     }
 
+    /// "dint knoq" -> "don't know" (founder report 2026-08-26). The noun
+    /// reading exists only as "by dint of", so "by" is the whole blocker
+    /// list, and a bare verb after "dint" belongs to the auxiliary alone.
+    func testDintBeforeAVerbIsDont() {
+        XCTAssertEqual(fix("dint", before: "i", next: "know"), "don't")
+        XCTAssertEqual(fix("dint", next: "even"), "don't")        // sentence start
+        XCTAssertEqual(fix("Dint", next: "care"), "Don't")        // carries case
+        XCTAssertNil(fix("dint", before: "by", next: "know"), "by dint of")
+        XCTAssertNil(fix("dint", before: "i", next: "of"), "not a follower")
+    }
+
+    /// The retro halves of cant/wont: the immediate ConfusionSet entries need
+    /// a subject pronoun on the left; these catch "cant believe this" at a
+    /// sentence start via the verb that follows.
+    func testCantAndWontBeforeAVerb() {
+        XCTAssertEqual(fix("cant", next: "believe"), "can't")
+        XCTAssertEqual(fix("cant", before: "sorry", next: "make"), "can't")
+        XCTAssertEqual(fix("wont", before: "she", next: "stop"), "won't")
+        XCTAssertNil(fix("cant", before: "political", next: "really"), "the noun")
+        XCTAssertNil(fix("wont", before: "his", next: "never"), "the habit noun")
+    }
+
     /// Sentence-initial only. "lets you" is a fifth of all occurrences of
     /// "lets" and is the correct third-person verb, and the subject can be any
     /// noun at all, so no blocker list could ever be complete.

@@ -125,7 +125,45 @@ final class AutocorrectFounderErrorsDiagnosticTests: XCTestCase {
         ("iamnhere",      "i am here",     nil),
         ("hownarenyou",   "how are you",   nil),
         ("whatntimenisnit", "what time is it", nil),
+        // Trailing separator: the space ending the LAST word also landed on
+        // n (founder report 2026-08-26, "We don't knownyetnifn").
+        ("knownyetnifn",  "know yet if",    "don't"),
+        ("knownyetnif",   "know yet if",    "don't"),
     ]
+
+    /// Phrase-level slips (founder report 2026-08-26): "dint knoq" must end
+    /// as "don't know". Simulates the real commit order — each word decided
+    /// with its left context, then the retro pass with the following word.
+    func testPhraseSlips_dintKnoq() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["AURA_EVAL"] == "1",
+                          "heavy eval harness; run with AURA_EVAL=1")
+        let (lexicon, lm) = try loadRealCorrector()
+        let (keyboard, frames) = qwerty()
+
+        // Word 1: "dint" — removed from the lexicon by
+        // extend_lexicon_texting.py precisely so this fires at the space
+        // press. Measured before removal: "dent" (one adjacent edit) loses to
+        // "don't" on frequency, with or without left context.
+        for previous in [Optional("i"), nil] {
+            let dint = TapAwareCorrector.decide(
+                literal: "dint", taps: centerTaps(for: "dint", frames: frames),
+                keyboard: keyboard, previousWord: previous, lexicon: lexicon, languageModel: lm)
+            XCTAssertEqual(dint, .autocorrect("don't"),
+                           "dint (prev \(previous ?? "-")) should become don't instantly")
+        }
+
+        // Word 2: "knoq" — q is one key from w.
+        let knoq = TapAwareCorrector.decide(
+            literal: "knoq", taps: centerTaps(for: "knoq", frames: frames),
+            keyboard: keyboard, previousWord: "don't", lexicon: lexicon, languageModel: lm)
+        XCTAssertEqual(knoq, .autocorrect("know"), "knoq is one adjacent key from know")
+
+        // The retro backstop still stands for any "dint" that survives to
+        // the document (e.g. an old draft): follower evidence says don't.
+        XCTAssertEqual(
+            RetroCorrector.correction(previousWord: "dint", beforePrevious: "i", nextWord: "know"),
+            "don't")
+    }
 
     func testNChainSplits() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["AURA_EVAL"] == "1",

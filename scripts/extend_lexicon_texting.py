@@ -156,7 +156,38 @@ PROMOTIONS = {  # word -> new rank (must already exist in the lexicon)
 # contains these as words. whats/heres/hows/wheres were removed the same way
 # in commit 6ff923d; whens/whys were missed then. "the whys" survives via the
 # pluralised-noun guard (ConfusionSetCorrector.isPluralisedNoun).
-REMOVALS = ["whens", "whys"]
+#
+# "dint" (rank ~47k): shields the i->o slip for "don't" behind the real-word
+# rule (founder report 2026-08-26, "dint knoq"). Measured on the harness:
+# without it, "dint" autocorrects straight to "don't" with or without
+# context. The literary "by dint of" loses protection — accepted: one revert
+# (or two kept uses) teaches the learned-words store to protect it again for
+# that user, and the revert chip makes the first fix one tap to undo.
+REMOVALS = ["whens", "whys", "dint"]
+
+# The rest of the dint class, found by a systematic audit (2026-08-26): every
+# lexicon word at rank > 30k sitting ONE ADJACENT-KEY substitution from a
+# top-300 word or a contraction — i.e. deep-tail entries whose main effect is
+# shielding a common word's fat-finger slip behind the real-word rule
+# ("thad" shields "that", "fou" shields "you", "spacial" is literally a
+# misspelling of "spatial" living in the dictionary). Hand-reviewed against
+# the founder's fable principle: every word a person might genuinely type
+# stays (mow, jot, whet, yelp, mire, croup, maim, terns, hake, dud, lats,
+# derails...); what goes is archaic, dialectal, or residue. Each removal is
+# one-tap revertible on device, and the learned-words store re-protects any
+# word a user actually uses. Audit: scripts/audit_slip_shields.py.
+SLIP_SHIELD_REMOVALS = [
+    "pard", "hus", "gere", "gree", "sita", "shr", "bey", "shew", "idem",
+    "moet", "hoke", "hae", "hie", "internat", "thad", "lune", "mong",
+    "eben", "aby", "twi", "alk", "nama", "vireo", "bast", "doss", "kine",
+    "thar", "rood", "mads", "aet", "gest", "dree", "fou", "blok", "oke",
+    "inti", "oud", "yous", "ivs", "yow", "jere", "stater", "kame", "jame",
+    "sone", "hames", "waw", "shat", "thess", "leys", "lade", "mors",
+    "kist", "leta", "homs", "wyo", "spacial", "oast", "hest", "ghats",
+    "ghat", "sere", "wite", "dags", "frae", "botel", "sheol", "meed",
+    "mede", "soke", "kail", "lur", "hews", "hoad", "shoa", "jook", "dahs",
+    "hods", "hod", "yean", "phons", "dight", "sene", "feal", "dhow",
+]
 
 # NOTE the acronym anchor: the existing 64-acronym block sits at rank ~400,
 # but rank buys these words nothing they need (protection is lexicon
@@ -279,7 +310,7 @@ def main():
     print("\n== additions ==")
     for name, fresh in all_new.items():
         print(f"  {name}: {len(fresh)} new  ({', '.join(fresh)})")
-    removals = [w for w in REMOVALS if w in existing]
+    removals = [w for w in REMOVALS + SLIP_SHIELD_REMOVALS if w in existing]
     print(f"== removals (restoration blockers) ==\n  {', '.join(removals) or '(none)'}")
 
     if not args.apply:

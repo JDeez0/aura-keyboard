@@ -154,6 +154,35 @@ public enum RetroCorrector {
                  "assume", "guess", "bet", "never", "probably", "definitely",
                  "honestly",
              ]),
+
+        // "dint knoq" -> "don't know" (founder report, 2026-08-26). "dint"
+        // is a real word (rank ~47k, "by dint of") so the space-press
+        // corrector is forbidden — and its only genuine usage carries "by"
+        // in front, which is the entire blocker list. The follower is what
+        // separates the auxiliary from the archaism: nothing follows the
+        // noun "dint" but "of", and a bare verb after "dint" is a sentence
+        // only the contraction can head. ("didn't" is the other reading of
+        // the slip; the founder's call is "don't".)
+        Rule(literal: "dint", corrected: "don't",
+             leftBlockers: ["by"], requiresSentenceStart: false,
+             gerundConfirms: false, followers: negatedAuxiliaryFollowers),
+
+        // "cant"/"wont" + verb, the retro halves of the ConfusionSet entries:
+        // those fire immediately after a subject pronoun ("i cant"), but a
+        // sentence-start or unusual left context left "cant believe this"
+        // standing. The blockers are the same noun contexts the immediate
+        // rules protect.
+        Rule(literal: "cant", corrected: "can't",
+             leftBlockers: ["the", "a", "an", "my", "your", "his", "her",
+                            "their", "our", "its", "of", "political",
+                            "religious", "moral", "prison", "thieves"],
+             requiresSentenceStart: false,
+             gerundConfirms: false, followers: negatedAuxiliaryFollowers),
+        Rule(literal: "wont", corrected: "won't",
+             leftBlockers: ["his", "her", "my", "your", "their", "our",
+                            "was", "is", "are", "be", "as", "usual"],
+             requiresSentenceStart: false,
+             gerundConfirms: false, followers: negatedAuxiliaryFollowers),
     ]
 
     /// Left contexts where "id" is the noun ("photo id", "my id"). Every one
@@ -164,6 +193,27 @@ public enum RetroCorrector {
         "my", "your", "his", "her", "their", "our", "an", "the", "this",
         "that", "email",
     ]
+
+    /// What follows a negated auxiliary ("don't/can't/won't ___") but never
+    /// follows the rare-noun readings of dint/cant/wont: bare verbs plus the
+    /// adverbs that sit between the auxiliary and its verb ("don't even
+    /// know"). Shared by the three contraction-slip rules below.
+    private static let negatedAuxiliaryFollowers: Set<String> = Set([
+        "know", "think", "care", "want", "need", "like", "love", "have",
+        "get", "see", "say", "tell", "understand", "remember", "forget",
+        "mean", "feel", "mind", "matter", "worry", "believe", "trust",
+        "blame", "ask", "answer", "text", "call", "reply", "respond",
+        "listen", "look", "move", "stop", "start", "leave", "stay", "wait",
+        "bother", "push", "touch", "judge", "panic", "stress", "expect",
+        "deserve", "belong", "agree", "disagree", "regret", "apologize",
+        "wanna", "gotta",
+        "even", "really", "actually", "ever", "always", "never", "usually",
+        "just", "also", "still", "quite", "wanna",
+    ]).union([
+        "go", "do", "try", "make", "take", "come", "keep", "talk", "meet",
+        "eat", "play", "work", "give", "run", "walk", "watch", "hope",
+        "hang", "grab", "check", "find",
+    ])
 
     /// A literal may carry several rules ("id" -> "if" or "I'd"), with
     /// disjoint follower sets deciding which fires.
