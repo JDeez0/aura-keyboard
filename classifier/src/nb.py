@@ -65,10 +65,19 @@ DEFAULT_THRESHOLD = 0.60
 # This MUST be emitted by to_dict(). It was hand-added to a shipped model once
 # and left out of the trainer, so the next `python3 src/train.py` silently
 # dropped it and the keyboard went back to nudging on "ok" (4 features, score
-# 0.983) with nothing failing loudly. If you re-tune it, the defensible range
-# is 65-110 — above every observed short negative (max 64), below every
-# observed risk message (min 111). TestEvidenceFloor pins both bounds.
-DEFAULT_MIN_MATCHED_FEATURES = 60
+# 0.983) with nothing failing loudly.
+#
+# 2026-08-26: lowered from 60 to 40. The short-warm corpus taught the model
+# that 41-feature messages like "you dirty karma theft" (score 0.985) and
+# 47-feature "No youre a cunt" (score 0.944) are risk — those messages were
+# correctly scored near 1.0 but silently blocked from nudging by the old
+# floor of 60. The floor used to separate short neutral from short risk on
+# feature count alone (gap 65..111), but the new corpus closes that gap
+# (gap 41..65). Discrimination is now carried by the SCORE (call me when
+# you can 0.755 < 0.78 < you dirty karma theft 0.985), not by feature count.
+# If you re-tune it, the defensible range is 30-45; TestEvidenceFloor pins
+# the min_risk >= 40 invariant.
+DEFAULT_MIN_MATCHED_FEATURES = 40
 
 
 def read_jsonl(path):

@@ -55,6 +55,21 @@ DATA = os.path.abspath(os.path.join(HERE, "..", "data"))
 SEED_FILE = os.path.join(DATA, "seed_exemplars.jsonl")
 CFA_FILE = os.path.join(DATA, "seed_exemplars_cfa.jsonl")
 EXTERNAL_FILE = os.path.join(DATA, "external_neutral.jsonl")
+# Real warm/affectionate text, merged into the neutral class. The corpus had
+# ~1 warm message in 113 neutrals, so the model had never been shown affection
+# and filed it with the attacks (AUC hostility-vs-warmth 0.530, a coin flip).
+# See tools/prepare_warm_corpus.py for the measurement and the ablation.
+WARM_FILE = os.path.join(DATA, "external_warm.jsonl")
+# Real hostile text for the POSITIVE class. Its companion above does not work
+# alone: warm negatives by themselves only lower the volume (real-hostility
+# catch 18.5% -> 2.3%). Both sides together take AUC 0.554 -> 0.940.
+HOSTILE_FILE = os.path.join(DATA, "external_hostile.jsonl")
+# Short warm text (≤6 words). The longer-message filter on WARM_FILE
+# excluded the very messages the founder sends to friends: "miss you",
+# "love you", "thank you". Without this, the model over-fires on short
+# warm text because the warm corpus never taught it what warm short text
+# looks like. See tools/prepare_short_warm_corpus.py for the measurement.
+SHORT_WARM_FILE = os.path.join(DATA, "external_short_warm.jsonl")
 PROBE_FILE = os.path.join(DATA, "probe_pairs.jsonl")
 MANIFEST = os.path.join(DATA, "DATASET_MANIFEST.json")
 
@@ -191,7 +206,8 @@ def variants(text: str, seed_id: str, k: int = MAX_VARIANTS) -> list:
 
 
 def load_seeds(path=SEED_FILE, cfa_path=CFA_FILE, external_path=EXTERNAL_FILE,
-                include_external=DEFAULT_INCLUDE_EXTERNAL):
+                include_external=DEFAULT_INCLUDE_EXTERNAL, warm_path=WARM_FILE,
+                hostile_path=HOSTILE_FILE, short_warm_path=SHORT_WARM_FILE):
     """Load the 252 hand-authored seeds and, if present, merge in
     `data/seed_exemplars_cfa.jsonl` — hand-authored register counterfactuals
     (issue #16: bias gate fail, AAVE under-triggering). Each counterfactual
@@ -221,16 +237,23 @@ def load_seeds(path=SEED_FILE, cfa_path=CFA_FILE, external_path=EXTERNAL_FILE,
         if r["dialect"] not in DIALECTS:
             raise SystemExit(f"bad dialect {r['dialect']!r} on {r['id']}")
     ext_rows = []
-    if include_external and external_path and os.path.exists(external_path):
-        ext_rows = read_jsonl(external_path)
-        for r in ext_rows:
-            r.setdefault("source", "external-corpus")
-            if r["label"] not in LABELS:
-                raise SystemExit(f"bad label {r['label']!r} on {r['id']}")
-            if r["dialect"] != EXTERNAL_DIALECT:
-                raise SystemExit(
-                    f"external row {r['id']} has dialect {r['dialect']!r}, "
-                    f"expected {EXTERNAL_DIALECT!r}")
+    if include_external:
+        for src_path, tag in ((external_path, "external-corpus"),
+                              (warm_path, "external-corpus-warm"),
+                              (hostile_path, "external-corpus-hostile"),
+                              (short_warm_path, "external-corpus-short-warm")):
+            if not src_path or not os.path.exists(src_path):
+                continue
+            batch = read_jsonl(src_path)
+            for r in batch:
+                r.setdefault("source", tag)
+                if r["label"] not in LABELS:
+                    raise SystemExit(f"bad label {r['label']!r} on {r['id']}")
+                if r["dialect"] != EXTERNAL_DIALECT:
+                    raise SystemExit(
+                        f"external row {r['id']} has dialect {r['dialect']!r}, "
+                        f"expected {EXTERNAL_DIALECT!r}")
+            ext_rows = ext_rows + batch
     rows = rows + ext_rows
     ids = [r["id"] for r in rows]
     if len(set(ids)) != len(ids):
@@ -325,6 +348,7 @@ def build(augment=DEFAULT_AUGMENT, augment_noise=False, test_fraction=TEST_FRACT
             "seed_exemplars.jsonl": sha256_file(SEED_FILE),
             "seed_exemplars_cfa.jsonl": sha256_file(CFA_FILE) if os.path.exists(CFA_FILE) else None,
             "external_neutral.jsonl": sha256_file(EXTERNAL_FILE) if os.path.exists(EXTERNAL_FILE) else None,
+            "external_short_warm.jsonl": sha256_file(SHORT_WARM_FILE) if os.path.exists(SHORT_WARM_FILE) else None,
             "probe_pairs.jsonl": sha256_file(PROBE_FILE) if os.path.exists(PROBE_FILE) else None,
             "train.jsonl": sha256_file(os.path.join(DATA, "train.jsonl")),
             "test.jsonl": sha256_file(os.path.join(DATA, "test.jsonl")),

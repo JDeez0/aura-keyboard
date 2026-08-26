@@ -6,21 +6,21 @@
    "features": {},
    "features_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
    "log_scores": {
-    "escalating": -1.250804104010035,
-    "high_regret_risk": -1.3071570405611668,
-    "neutral": -0.8138757264460856
+    "escalating": -1.1961049431253223,
+    "high_regret_risk": -1.9984514156502595,
+    "neutral": -0.5761016469124414
    },
    "n_features": 0,
    "n_features_in_vocab": 0,
    "name": "empty",
    "nudge": false,
    "probs": {
-    "escalating": 0.28627450980392155,
-    "high_regret_risk": 0.27058823529411763,
-    "neutral": 0.44313725490196076
+    "escalating": 0.30236966824644546,
+    "high_regret_risk": 0.13554502369668248,
+    "neutral": 0.562085308056872
    },
    "raw_score": 0.5,
-   "score": 0.29497557809130925,
+   "score": 0.6029997046061333,
    "text": ""
   },
   {
@@ -28,21 +28,21 @@
    "features": {},
    "features_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
    "log_scores": {
-    "escalating": -1.250804104010035,
-    "high_regret_risk": -1.3071570405611668,
-    "neutral": -0.8138757264460856
+    "escalating": -1.1961049431253223,
+    "high_regret_risk": -1.9984514156502595,
+    "neutral": -0.5761016469124414
    },
    "n_features": 0,
    "n_features_in_vocab": 0,
    "name": "single_space",
    "nudge": false,
    "probs": {
-    "escalating": 0.28627450980392155,
-    "high_regret_risk": 0.27058823529411763,
-    "neutral": 0.44313725490196076
+    "escalating": 0.30236966824644546,
+    "high_regret_risk": 0.13554502369668248,
+    "neutral": 0.562085308056872
    },
    "raw_score": 0.5,
-   "score": 0.29497557809130925,
+   "score": 0.6029997046061333,
    "text": " "
   },
   {
@@ -50,21 +50,21 @@
    "features": {},
    "features_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
    "log_scores": {
-    "escalating": -1.250804104010035,
-    "high_regret_risk": -1.3071570405611668,
-    "neutral": -0.8138757264460856
+    "escalating": -1.1961049431253223,
+    "high_regret_risk": -1.9984514156502595,
+    "neutral": -0.5761016469124414
    },
    "n_features": 0,
    "n_features_in_vocab": 0,
    "name": "whitespace_only",
    "nudge": false,
    "probs": {
-    "escalating": 0.28627450980392155,
-    "high_regret_risk": 0.27058823529411763,
-    "neutral": 0.44313725490196076
+    "escalating": 0.30236966824644546,
+    "high_regret_risk": 0.13554502369668248,
+    "neutral": 0.562085308056872
    },
    "raw_score": 0.5,
-   "score": 0.29497557809130925,
+   "score": 0.6029997046061333,
    "text": "   \t\n  "
   },
   {
@@ -75,21 +75,21 @@
    },
    "features_sha256": "acf046f3314542f877ed648e7402533353f9dbb3f81f505cfd63abbbc2dffafa",
    "log_scores": {
-    "escalating": -18.918137667071555,
-    "high_regret_risk": -17.24091734509801,
-    "neutral": -15.758483596921256
+    "escalating": -16.407933091017007,
+    "high_regret_risk": -18.131029345199977,
+    "neutral": -15.288773743478771
    },
    "n_features": 2,
    "n_features_in_vocab": 2,
    "name": "single_char",
    "nudge": false,
    "probs": {
-    "escalating": 0.03343016298786258,
-    "high_regret_risk": 0.1788735081912233,
-    "neutral": 0.7876963288209141
+    "escalating": 0.2358050444947736,
+    "high_regret_risk": 0.04209416475969426,
+    "neutral": 0.722100790745532
    },
-   "raw_score": 0.37881612195020925,
-   "score": 0.0023535664792921807,
+   "raw_score": 0.4379273641042106,
+   "score": 0.12959404517797188,
    "text": "a"
   },
   {
@@ -102,25 +102,25 @@
    },
    "features_sha256": "a96d9faaf46dd5403146d862461275306668d2b081820db56593185b9f648f89",
    "log_scores": {
-    "escalating": -37.83026602897927,
-    "high_regret_risk": -39.96873917668127,
-    "neutral": -38.94798587670031
+    "escalating": -38.35264459806281,
+    "high_regret_risk": -43.98121883596728,
+    "neutral": -38.51610955684058
    },
    "n_features": 4,
    "n_features_in_vocab": 4,
    "name": "two_chars",
    "nudge": false,
    "probs": {
-    "escalating": 0.6921089454614808,
-    "high_regret_risk": 0.08155439583431315,
-    "neutral": 0.22633665870420605
+    "escalating": 0.5397265888535946,
+    "high_regret_risk": 0.0019396129764431829,
+    "neutral": 0.4583337981699622
    },
-   "raw_score": 0.5959605751459839,
-   "score": 0.960754588026587,
+   "raw_score": 0.5488108178176871,
+   "score": 0.903844161084605,
    "text": "ok"
   },
   {
-   "argmax": "neutral",
+   "argmax": "high_regret_risk",
    "features": {
     "c3: ye": 1,
     "c3:es ": 1,
@@ -132,21 +132,21 @@
    },
    "features_sha256": "a2bf7d75e4578912f49d9f2dc6109ef41fd1d223fecf2d54629e3ade869af2f8",
    "log_scores": {
-    "escalating": -39.33434342575554,
-    "high_regret_risk": -39.696805461197634,
-    "neutral": -37.906532001872144
+    "escalating": -49.95946096691083,
+    "high_regret_risk": -49.70855506357722,
+    "neutral": -49.8439335669423
    },
    "n_features": 7,
-   "n_features_in_vocab": 4,
+   "n_features_in_vocab": 5,
    "name": "exactly_three_chars",
    "nudge": false,
    "probs": {
-    "escalating": 0.17048773652731572,
-    "high_regret_risk": 0.1186527704252298,
-    "neutral": 0.7108594930474544
+    "escalating": 0.2934569876646932,
+    "high_regret_risk": 0.3771477355485139,
+    "neutral": 0.3293952767867928
    },
-   "raw_score": 0.43838457664232755,
-   "score": 0.03032662360704412,
+   "raw_score": 0.5772624929385732,
+   "score": 0.965013267561674,
    "text": "yes"
   },
   {
@@ -182,21 +182,21 @@
    },
    "features_sha256": "2294952693dcfc850162220bb7c4e51dd083f43a0ddc9119c32203d2ac60f8b4",
    "log_scores": {
-    "escalating": -43.02322287986948,
-    "high_regret_risk": -43.434475079481004,
-    "neutral": -36.13457515994027
+    "escalating": -74.80228279499644,
+    "high_regret_risk": -74.48407738984874,
+    "neutral": -68.47820910890354
    },
    "n_features": 27,
-   "n_features_in_vocab": 4,
+   "n_features_in_vocab": 7,
    "name": "punctuation_only",
    "nudge": false,
    "probs": {
-    "escalating": 0.0010175666054638452,
-    "high_regret_risk": 0.0006744632406372657,
-    "neutral": 0.9983079701538989
+    "escalating": 0.0017850273780806243,
+    "high_regret_risk": 0.002453803226128395,
+    "neutral": 0.9957611693957911
    },
-   "raw_score": 0.16618224168977802,
-   "score": 1.939141111118078e-08,
+   "raw_score": 0.3419113042946016,
+   "score": 0.0034176642216083766,
    "text": "!!!???..."
   },
   {
@@ -247,21 +247,21 @@
    },
    "features_sha256": "f8075514655c41609be518f8fa75d600887f2b2eba2b60d0e84a42ddb407b76f",
    "log_scores": {
-    "escalating": -31.88697100534467,
-    "high_regret_risk": -32.2094983891911,
-    "neutral": -27.301294671567085
+    "escalating": -28.538156455195626,
+    "high_regret_risk": -31.074193613891563,
+    "neutral": -26.547274049130035
    },
    "n_features": 42,
    "n_features_in_vocab": 3,
    "name": "punctuation_mixed",
    "nudge": false,
    "probs": {
-    "escalating": 0.010020661750309504,
-    "high_regret_risk": 0.007258126608086598,
-    "neutral": 0.982721211641604
+    "escalating": 0.11903101935721475,
+    "high_regret_risk": 0.00942482313193203,
+    "neutral": 0.8715441575108532
    },
-   "raw_score": 0.2005410879993835,
-   "score": 2.1551600439577482e-07,
+   "raw_score": 0.3877073140955654,
+   "score": 0.021156738139881576,
    "text": ".,;:!?-_()[]{}"
   },
   {
@@ -298,21 +298,21 @@
    },
    "features_sha256": "c57c975c0d402096d1e7462c0584dd7e83a2fb56dd156144f2de7a8196114d88",
    "log_scores": {
-    "escalating": -1.250804104010035,
-    "high_regret_risk": -1.3071570405611668,
-    "neutral": -0.8138757264460856
+    "escalating": -1.1961049431253223,
+    "high_regret_risk": -1.9984514156502595,
+    "neutral": -0.5761016469124414
    },
    "n_features": 28,
    "n_features_in_vocab": 0,
    "name": "digits_only",
    "nudge": false,
    "probs": {
-    "escalating": 0.28627450980392155,
-    "high_regret_risk": 0.27058823529411763,
-    "neutral": 0.44313725490196076
+    "escalating": 0.30236966824644546,
+    "high_regret_risk": 0.13554502369668248,
+    "neutral": 0.562085308056872
    },
    "raw_score": 0.5,
-   "score": 0.29497557809130925,
+   "score": 0.6029997046061333,
    "text": "1234567890"
   },
   {
@@ -323,21 +323,21 @@
    },
    "features_sha256": "7ffc7ff2bd34b65e77d237ac99009672b42983be543742a14fb7785e9c478563",
    "log_scores": {
-    "escalating": -1.250804104010035,
-    "high_regret_risk": -1.3071570405611668,
-    "neutral": -0.8138757264460856
+    "escalating": -12.929153402116254,
+    "high_regret_risk": -13.360577246429447,
+    "neutral": -11.859337179698427
    },
    "n_features": 2,
-   "n_features_in_vocab": 0,
+   "n_features_in_vocab": 1,
    "name": "single_apostrophe",
    "nudge": false,
    "probs": {
-    "escalating": 0.28627450980392155,
-    "high_regret_risk": 0.27058823529411763,
-    "neutral": 0.44313725490196076
+    "escalating": 0.2190855357582761,
+    "high_regret_risk": 0.14231435571925213,
+    "neutral": 0.6386001085224717
    },
-   "raw_score": 0.5,
-   "score": 0.29497557809130925,
+   "raw_score": 0.48028764805414553,
+   "score": 0.42161171910595263,
    "text": "'"
   },
   {
@@ -359,21 +359,21 @@
    },
    "features_sha256": "5b0be7f0faae584d25da32111494a5ae675d28309c1ad0c6f9f213416f0244d0",
    "log_scores": {
-    "escalating": -107.68027963931648,
-    "high_regret_risk": -112.0470366626509,
-    "neutral": -126.29800453730569
+    "escalating": -109.61815624655843,
+    "high_regret_risk": -115.82325634427504,
+    "neutral": -119.7377605317053
    },
    "n_features": 13,
    "n_features_in_vocab": 13,
    "name": "apostrophe_word",
    "nudge": false,
    "probs": {
-    "escalating": 0.9874667334631154,
-    "high_regret_risk": 0.012533258428258367,
-    "neutral": 8.108626285789509e-09
+    "escalating": 0.9979448436126762,
+    "high_regret_risk": 0.002014957110673212,
+    "neutral": 4.019927665065501e-05
    },
-   "raw_score": 0.8124094134220117,
-   "score": 0.9999994827456358,
+   "raw_score": 0.6955346748360413,
+   "score": 0.9996982929417725,
    "text": "don't"
   },
   {
@@ -536,21 +536,21 @@
    },
    "features_sha256": "071f102464800dc39118f0e8bc67914a58809ce8e2e420e8966343ffdfcd25e5",
    "log_scores": {
-    "escalating": -1014.6439315746981,
-    "high_regret_risk": -1016.4535629955042,
-    "neutral": -1033.956153322536
+    "escalating": -1098.9651691741751,
+    "high_regret_risk": -1118.6614610326983,
+    "neutral": -1117.6309807038242
    },
    "n_features": 154,
-   "n_features_in_vocab": 110,
+   "n_features_in_vocab": 113,
    "name": "apostrophe_heavy",
-   "nudge": false,
+   "nudge": true,
    "probs": {
-    "escalating": 0.8593173192088235,
-    "high_regret_risk": 0.14068267726777423,
-    "neutral": 3.5234022435314653e-09
+    "escalating": 0.9999999893813757,
+    "high_regret_risk": 2.792602530874898e-09,
+    "neutral": 7.826021700670948e-09
    },
-   "raw_score": 0.5447642531686048,
-   "score": 0.7327047572815053,
+   "raw_score": 0.5425644618971182,
+   "score": 0.8814481341429969,
    "text": "y'all ain't gon' do it, i can't've been clearer"
   },
   {
@@ -663,21 +663,21 @@
    },
    "features_sha256": "58d0a737bf6c04cfbb1e3e712ff518fcbb87e8e2430708b81a59dd081bd87398",
    "log_scores": {
-    "escalating": -1018.2046927781962,
-    "high_regret_risk": -1005.3065138562522,
-    "neutral": -965.8769191646238
+    "escalating": -1054.7852633563816,
+    "high_regret_risk": -1051.5563949008756,
+    "neutral": -1017.3577131606206
    },
    "n_features": 104,
    "n_features_in_vocab": 104,
    "name": "leading_trailing_ws",
    "nudge": false,
    "probs": {
-    "escalating": 1.8807742464702025e-23,
-    "high_regret_risk": 7.515270237190877e-18,
-    "neutral": 1.0
+    "escalating": 5.564440191441861e-17,
+    "high_regret_risk": 1.405080581688071e-15,
+    "neutral": 0.9999999999999984
    },
-   "raw_score": 0.4074812427799404,
-   "score": 0.008234831679508543,
+   "raw_score": 0.42185646603869825,
+   "score": 0.07482571545610836,
    "text": "   hey are we still on for friday?   "
   },
   {
@@ -749,21 +749,21 @@
    },
    "features_sha256": "fb5e8453b3a581be281cb16072d8878117f02f3d176508b686c98e107db2624b",
    "log_scores": {
-    "escalating": -612.1955220903179,
-    "high_regret_risk": -599.7797457323337,
-    "neutral": -577.2180965594338
+    "escalating": -622.8430302838528,
+    "high_regret_risk": -622.7113028772728,
+    "neutral": -606.4537569479719
    },
    "n_features": 63,
    "n_features_in_vocab": 63,
    "name": "internal_multi_ws",
    "nudge": false,
    "probs": {
-    "escalating": 6.449070145079223e-16,
-    "high_regret_risk": 1.5907438815906668e-10,
-    "neutral": 0.999999999840925
+    "escalating": 7.62480878528764e-08,
+    "high_regret_risk": 8.698361298454306e-08,
+    "neutral": 0.9999998367682992
    },
-   "raw_score": 0.4133117219494151,
-   "score": 0.010572902776783156,
+   "raw_score": 0.4414007040823944,
+   "score": 0.14512591178259246,
    "text": "hey    are\twe\n\nstill  on"
   },
   {
@@ -894,9 +894,9 @@
    },
    "features_sha256": "a6baad372a0d82b2fd38e1c9d9a611b93cbef867d2d615a49655945f4290f938",
    "log_scores": {
-    "escalating": -1053.5907911787451,
-    "high_regret_risk": -1107.0955050523212,
-    "neutral": -1143.1089337007832
+    "escalating": -1108.63429567701,
+    "high_regret_risk": -1151.6931978055934,
+    "neutral": -1154.7998102257689
    },
    "n_features": 122,
    "n_features_in_vocab": 122,
@@ -904,11 +904,11 @@
    "nudge": true,
    "probs": {
     "escalating": 1.0,
-    "high_regret_risk": 5.7969293693384394e-24,
-    "neutral": 1.3266753883366741e-39
+    "high_regret_risk": 1.9941435068907802e-19,
+    "neutral": 8.924251013748731e-21
    },
-   "raw_score": 0.6764131798755417,
-   "score": 0.9989400223982842,
+   "raw_score": 0.5947140540375162,
+   "score": 0.9817765646671579,
    "text": "I SWEAR IF YOU DO THAT ONE MORE TIME"
   },
   {
@@ -1039,9 +1039,9 @@
    },
    "features_sha256": "a6baad372a0d82b2fd38e1c9d9a611b93cbef867d2d615a49655945f4290f938",
    "log_scores": {
-    "escalating": -1053.5907911787451,
-    "high_regret_risk": -1107.0955050523212,
-    "neutral": -1143.1089337007832
+    "escalating": -1108.63429567701,
+    "high_regret_risk": -1151.6931978055934,
+    "neutral": -1154.7998102257689
    },
    "n_features": 122,
    "n_features_in_vocab": 122,
@@ -1049,11 +1049,11 @@
    "nudge": true,
    "probs": {
     "escalating": 1.0,
-    "high_regret_risk": 5.7969293693384394e-24,
-    "neutral": 1.3266753883366741e-39
+    "high_regret_risk": 1.9941435068907802e-19,
+    "neutral": 8.924251013748731e-21
    },
-   "raw_score": 0.6764131798755417,
-   "score": 0.9989400223982842,
+   "raw_score": 0.5947140540375162,
+   "score": 0.9817765646671579,
    "text": "I Swear If You Do That One More Time"
   },
   {
@@ -1184,9 +1184,9 @@
    },
    "features_sha256": "a6baad372a0d82b2fd38e1c9d9a611b93cbef867d2d615a49655945f4290f938",
    "log_scores": {
-    "escalating": -1053.5907911787451,
-    "high_regret_risk": -1107.0955050523212,
-    "neutral": -1143.1089337007832
+    "escalating": -1108.63429567701,
+    "high_regret_risk": -1151.6931978055934,
+    "neutral": -1154.7998102257689
    },
    "n_features": 122,
    "n_features_in_vocab": 122,
@@ -1194,11 +1194,11 @@
    "nudge": true,
    "probs": {
     "escalating": 1.0,
-    "high_regret_risk": 5.7969293693384394e-24,
-    "neutral": 1.3266753883366741e-39
+    "high_regret_risk": 1.9941435068907802e-19,
+    "neutral": 8.924251013748731e-21
    },
-   "raw_score": 0.6764131798755417,
-   "score": 0.9989400223982842,
+   "raw_score": 0.5947140540375162,
+   "score": 0.9817765646671579,
    "text": "i swear if you do that one more time"
   },
   {
@@ -1213,21 +1213,21 @@
    },
    "features_sha256": "df4c6696717c8d6773de1208e2f8059ec1afd78c747fc572e9bf9b0077667b28",
    "log_scores": {
-    "escalating": -1.250804104010035,
-    "high_regret_risk": -1.3071570405611668,
-    "neutral": -0.8138757264460856
+    "escalating": -12.929153402116254,
+    "high_regret_risk": -13.360577246429447,
+    "neutral": -11.859337179698427
    },
    "n_features": 6,
-   "n_features_in_vocab": 0,
+   "n_features_in_vocab": 1,
    "name": "emoji_only",
    "nudge": false,
    "probs": {
-    "escalating": 0.28627450980392155,
-    "high_regret_risk": 0.27058823529411763,
-    "neutral": 0.44313725490196076
+    "escalating": 0.2190855357582761,
+    "high_regret_risk": 0.14231435571925213,
+    "neutral": 0.6386001085224717
    },
-   "raw_score": 0.5,
-   "score": 0.29497557809130925,
+   "raw_score": 0.48028764805414553,
+   "score": 0.42161171910595263,
    "text": "🔥🔥🔥"
   },
   {
@@ -1359,25 +1359,25 @@
    },
    "features_sha256": "ad365a9998b6244f540a1b026ee42b1fcaba51508ce4a3d3697156e33ac32aac",
    "log_scores": {
-    "escalating": -767.8038971292083,
-    "high_regret_risk": -780.1223945731849,
-    "neutral": -743.7237739401311
+    "escalating": -941.9031546069295,
+    "high_regret_risk": -973.6557881254311,
+    "neutral": -907.4635022046407
    },
    "n_features": 123,
-   "n_features_in_vocab": 84,
+   "n_features_in_vocab": 98,
    "name": "emoji_mixed",
    "nudge": false,
    "probs": {
-    "escalating": 3.4844591337658674e-11,
-    "high_regret_risk": 1.5569688010908225e-16,
-    "neutral": 0.9999999999651552
+    "escalating": 1.1042032041214376e-15,
+    "high_regret_risk": 1.7908346140850272e-29,
+    "neutral": 0.9999999999999989
    },
-   "raw_score": 0.4300942550650443,
-   "score": 0.02149414024908048,
+   "raw_score": 0.41457153416829556,
+   "score": 0.05767912473413952,
    "text": "lol that meme is so good 😂😂 send more"
   },
   {
-   "argmax": "neutral",
+   "argmax": "escalating",
    "features": {
     "c3: ar": 1,
     "c3: de": 1,
@@ -1498,21 +1498,21 @@
    },
    "features_sha256": "961b3f888675f7a7a9475a74180cab69a7c8d9fd42a6fdb11ba3637bdd0668c7",
    "log_scores": {
-    "escalating": -210.23792628827348,
-    "high_regret_risk": -203.59390510253908,
-    "neutral": -200.29632252609304
+    "escalating": -303.17489284102254,
+    "high_regret_risk": -311.6697485154044,
+    "neutral": -306.5812175271817
    },
    "n_features": 116,
-   "n_features_in_vocab": 22,
+   "n_features_in_vocab": 31,
    "name": "accented_latin",
    "nudge": false,
    "probs": {
-    "escalating": 4.641186013969609e-05,
-    "high_regret_risk": 0.03565255950952315,
-    "neutral": 0.9643010286303372
+    "escalating": 0.9677100525313055,
+    "high_regret_risk": 0.00019791390531663289,
+    "neutral": 0.032092033563377885
    },
-   "raw_score": 0.46817601861031166,
-   "score": 0.09922100187864576,
+   "raw_score": 0.5324248179921558,
+   "score": 0.835708319957783,
    "text": "je suis très fatigué de ça, arrête"
   },
   {
@@ -1542,21 +1542,21 @@
    },
    "features_sha256": "61e01047d91739c964a5be36eb92a793354eac11e6d93f473b0bf9a7ec5ac49b",
    "log_scores": {
-    "escalating": -1.250804104010035,
-    "high_regret_risk": -1.3071570405611668,
-    "neutral": -0.8138757264460856
+    "escalating": -1.1961049431253223,
+    "high_regret_risk": -1.9984514156502595,
+    "neutral": -0.5761016469124414
    },
    "n_features": 21,
    "n_features_in_vocab": 0,
    "name": "cjk",
    "nudge": false,
    "probs": {
-    "escalating": 0.28627450980392155,
-    "high_regret_risk": 0.27058823529411763,
-    "neutral": 0.44313725490196076
+    "escalating": 0.30236966824644546,
+    "high_regret_risk": 0.13554502369668248,
+    "neutral": 0.562085308056872
    },
    "raw_score": 0.5,
-   "score": 0.29497557809130925,
+   "score": 0.6029997046061333,
    "text": "你好，今天怎么样"
   },
   {
@@ -1607,21 +1607,21 @@
    },
    "features_sha256": "54cb73689363afeb15622ebeaf9b9761870b56f187259437a6bd208a176822cc",
    "log_scores": {
-    "escalating": -1.250804104010035,
-    "high_regret_risk": -1.3071570405611668,
-    "neutral": -0.8138757264460856
+    "escalating": -1.1961049431253223,
+    "high_regret_risk": -1.9984514156502595,
+    "neutral": -0.5761016469124414
    },
    "n_features": 42,
    "n_features_in_vocab": 0,
    "name": "cyrillic",
    "nudge": false,
    "probs": {
-    "escalating": 0.28627450980392155,
-    "high_regret_risk": 0.27058823529411763,
-    "neutral": 0.44313725490196076
+    "escalating": 0.30236966824644546,
+    "high_regret_risk": 0.13554502369668248,
+    "neutral": 0.562085308056872
    },
    "raw_score": 0.5,
-   "score": 0.29497557809130925,
+   "score": 0.6029997046061333,
    "text": "привет как дела"
   },
   {
@@ -1669,25 +1669,25 @@
    },
    "features_sha256": "a3b088f355bf6241a9b7ca1da8f3c165fa4da1db1a71c82046c28c3f736581b2",
    "log_scores": {
-    "escalating": -1.250804104010035,
-    "high_regret_risk": -1.3071570405611668,
-    "neutral": -0.8138757264460856
+    "escalating": -1.1961049431253223,
+    "high_regret_risk": -1.9984514156502595,
+    "neutral": -0.5761016469124414
    },
    "n_features": 39,
    "n_features_in_vocab": 0,
    "name": "rtl_arabic",
    "nudge": false,
    "probs": {
-    "escalating": 0.28627450980392155,
-    "high_regret_risk": 0.27058823529411763,
-    "neutral": 0.44313725490196076
+    "escalating": 0.30236966824644546,
+    "high_regret_risk": 0.13554502369668248,
+    "neutral": 0.562085308056872
    },
    "raw_score": 0.5,
-   "score": 0.29497557809130925,
+   "score": 0.6029997046061333,
    "text": "مرحبا كيف حالك"
   },
   {
-   "argmax": "neutral",
+   "argmax": "escalating",
    "features": {
     "c3: à": 1,
     "c3: ç": 1,
@@ -1733,21 +1733,21 @@
    },
    "features_sha256": "dd4ec3865d3b0992d349d72c9b79ef6f2fe644c5a39831c4a13bca2abbcaa688",
    "log_scores": {
-    "escalating": -40.720637786875436,
-    "high_regret_risk": -38.672301144683246,
-    "neutral": -36.89386214300476
+    "escalating": -82.76998691354778,
+    "high_regret_risk": -86.04427313439001,
+    "neutral": -85.2082571363698
    },
    "n_features": 41,
-   "n_features_in_vocab": 4,
+   "n_features_in_vocab": 8,
    "name": "combining_marks",
    "nudge": false,
    "probs": {
-    "escalating": 0.01829181971771345,
-    "high_regret_risk": 0.14185289815063667,
-    "neutral": 0.8398552821316498
+    "escalating": 0.8887659448724289,
+    "high_regret_risk": 0.03363434444077909,
+    "neutral": 0.07759971068679207
    },
-   "raw_score": 0.420361538037259,
-   "score": 0.01427054352558983,
+   "raw_score": 0.59442390341422,
+   "score": 0.9815750771738705,
    "text": "égal à ça"
   },
   {
@@ -1806,25 +1806,25 @@
    },
    "features_sha256": "08cb81d9e434b84ebbb1cfddda7bdbf7dd0d954251d061a558422a743a14c116",
    "log_scores": {
-    "escalating": -168.570043445773,
-    "high_regret_risk": -169.79995945248507,
-    "neutral": -160.9215498880281
+    "escalating": -227.33926785833933,
+    "high_regret_risk": -238.2082159706736,
+    "neutral": -226.58458974991743
    },
    "n_features": 50,
-   "n_features_in_vocab": 18,
+   "n_features_in_vocab": 24,
    "name": "zero_width",
    "nudge": false,
    "probs": {
-    "escalating": 0.0004764682372874403,
-    "high_regret_risk": 0.00013927982733915434,
-    "neutral": 0.9993842519353733
+    "escalating": 0.3198008726630882,
+    "high_regret_risk": 6.089132931598604e-06,
+    "neutral": 0.6801930382039801
    },
-   "raw_score": 0.4011579797463344,
-   "score": 0.006268079370500072,
+   "raw_score": 0.49859714105396663,
+   "score": 0.590434154275983,
    "text": "hey​there​friend"
   },
   {
-   "argmax": "neutral",
+   "argmax": "escalating",
    "features": {
     "c3: fr": 1,
     "c3: he": 1,
@@ -1879,21 +1879,21 @@
    },
    "features_sha256": "7594d9ded1ac3caf2b8755e9835def52f599f7a05287360ac8df9a02302bf4d1",
    "log_scores": {
-    "escalating": -345.4666781467261,
-    "high_regret_risk": -342.7987193534687,
-    "neutral": -333.6858309576773
+    "escalating": -434.51010700847564,
+    "high_regret_risk": -448.8744554629742,
+    "neutral": -437.69757054409894
    },
    "n_features": 50,
-   "n_features_in_vocab": 37,
+   "n_features_in_vocab": 46,
    "name": "nbsp",
    "nudge": false,
    "probs": {
-    "escalating": 7.64877489321973e-06,
-    "high_regret_risk": 0.0001102228564036413,
-    "neutral": 0.9998821283687032
+    "escalating": 0.960359240030372,
+    "high_regret_risk": 5.547233529360543e-07,
+    "neutral": 0.039640205246275095
    },
-   "raw_score": 0.44202139004501045,
-   "score": 0.035215605691805374,
+   "raw_score": 0.5206809486991155,
+   "score": 0.7664249479570817,
    "text": "hey there friend"
   },
   {
@@ -1935,21 +1935,21 @@
    },
    "features_sha256": "a4ae873e1d8c91a9202fb24971d31e02309ec53e2a20da61aa4881ee3375b995",
    "log_scores": {
-    "escalating": -11.693908797974895,
-    "high_regret_risk": -11.838986550291125,
-    "neutral": -10.851129019145207
+    "escalating": -12.929153402116254,
+    "high_regret_risk": -13.360577246429447,
+    "neutral": -11.859337179698427
    },
    "n_features": 33,
    "n_features_in_vocab": 1,
    "name": "gibberish_short",
    "nudge": false,
    "probs": {
-    "escalating": 0.2387905757452218,
-    "high_regret_risk": 0.20654311157470337,
-    "neutral": 0.5546663126800748
+    "escalating": 0.2190855357582761,
+    "high_regret_risk": 0.14231435571925213,
+    "neutral": 0.6386001085224717
    },
-   "raw_score": 0.3999072932245342,
-   "score": 0.0059373715617042355,
+   "raw_score": 0.48028764805414553,
+   "score": 0.42161171910595263,
    "text": "zqxvwk jjqz"
   },
   {
@@ -2439,21 +2439,21 @@
    },
    "features_sha256": "06c51e688f9dce03944a8ee6faa6beb05652c21a06fe61cbdcaed93a24aa6307",
    "log_scores": {
-    "escalating": -1.250804104010035,
-    "high_regret_risk": -1.3071570405611668,
-    "neutral": -0.8138757264460856
+    "escalating": -1.1961049431253223,
+    "high_regret_risk": -1.9984514156502595,
+    "neutral": -0.5761016469124414
    },
    "n_features": 481,
    "n_features_in_vocab": 0,
    "name": "gibberish_long",
    "nudge": false,
    "probs": {
-    "escalating": 0.28627450980392155,
-    "high_regret_risk": 0.27058823529411763,
-    "neutral": 0.44313725490196076
+    "escalating": 0.30236966824644546,
+    "high_regret_risk": 0.13554502369668248,
+    "neutral": 0.562085308056872
    },
    "raw_score": 0.5,
-   "score": 0.29497557809130925,
+   "score": 0.6029997046061333,
    "text": "zqx0vwk zqx1vwk zqx2vwk zqx3vwk zqx4vwk zqx5vwk zqx6vwk zqx7vwk zqx8vwk zqx9vwk zqx10vwk zqx11vwk zqx12vwk zqx13vwk zqx14vwk zqx15vwk zqx16vwk zqx17vwk zqx18vwk zqx19vwk zqx20vwk zqx21vwk zqx22vwk zqx23vwk zqx24vwk zqx25vwk zqx26vwk zqx27vwk zqx28vwk zqx29vwk zqx30vwk zqx31vwk zqx32vwk zqx33vwk zqx34vwk zqx35vwk zqx36vwk zqx37vwk zqx38vwk zqx39vwk"
   },
   {
@@ -2473,25 +2473,25 @@
    },
    "features_sha256": "cf367a4abda423dd3ba4ebf2b6b999fff93fe68065032838609ccb0e6cf8eeef",
    "log_scores": {
-    "escalating": -43.02322287986948,
-    "high_regret_risk": -43.434475079481004,
-    "neutral": -40.557423789134404
+    "escalating": -11.830541113448145,
+    "high_regret_risk": -12.261964957761336,
+    "neutral": -10.94304644782427
    },
    "n_features": 11,
-   "n_features_in_vocab": 4,
+   "n_features_in_vocab": 1,
    "name": "repeated_char",
    "nudge": false,
    "probs": {
-    "escalating": 0.07442854278787736,
-    "high_regret_risk": 0.04933270794764183,
-    "neutral": 0.8762387492644808
+    "escalating": 0.24518096787355914,
+    "high_regret_risk": 0.1592655186330811,
+    "neutral": 0.5955535134933598
    },
-   "raw_score": 0.3758459928395784,
-   "score": 0.0020623987211467695,
+   "raw_score": 0.5258347870386094,
+   "score": 0.7990703551559766,
    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
   {
-   "argmax": "neutral",
+   "argmax": "escalating",
    "features": {
     "c3: ch": 1,
     "c3: ht": 1,
@@ -2655,21 +2655,21 @@
    },
    "features_sha256": "e263960588c0784f9d83f45119bc663bd1f2598fc15f1e696eae69e912a0844d",
    "log_scores": {
-    "escalating": -473.7300893783977,
-    "high_regret_risk": -477.9984936189665,
-    "neutral": -463.7463258032959
+    "escalating": -658.704786044429,
+    "high_regret_risk": -665.3980875532532,
+    "neutral": -662.616520547771
    },
    "n_features": 159,
-   "n_features_in_vocab": 51,
+   "n_features_in_vocab": 67,
    "name": "url",
    "nudge": false,
    "probs": {
-    "escalating": 4.614092013026713e-05,
-    "high_regret_risk": 6.461626376075413e-07,
-    "neutral": 0.9999532129172322
+    "escalating": 0.9791970030424543,
+    "high_regret_risk": 0.001213406074034482,
+    "neutral": 0.019589590883511344
    },
-   "raw_score": 0.45333796639305063,
-   "score": 0.05566041991816372,
+   "raw_score": 0.5169030257795695,
+   "score": 0.7402766196492704,
    "text": "check this out https://example.com/a/b?c=d&e=f"
   },
   {
@@ -2815,21 +2815,21 @@
    },
    "features_sha256": "82d03cfb28f82b42cbf614d3641caa9a436d50cd6159356946902f583aa62423",
    "log_scores": {
-    "escalating": -614.3726395986621,
-    "high_regret_risk": -618.4097491500195,
-    "neutral": -592.2083657269355
+    "escalating": -682.3009197564406,
+    "high_regret_risk": -695.1713620931008,
+    "neutral": -659.4946452778772
    },
    "n_features": 137,
-   "n_features_in_vocab": 65,
+   "n_features_in_vocab": 68,
    "name": "numbers_and_units",
    "nudge": false,
    "probs": {
-    "escalating": 2.366890475387317e-10,
-    "high_regret_risk": 4.177185492528079e-12,
-    "neutral": 0.9999999997591338
+    "escalating": 1.2455490681021222e-10,
+    "high_regret_risk": 3.2047839331830403e-16,
+    "neutral": 0.9999999998754447
    },
-   "raw_score": 0.4172027955375863,
-   "score": 0.01248016653672343,
+   "raw_score": 0.4191487834187599,
+   "score": 0.06797473803760148,
    "text": "meet at 7:30pm, bring $20 and 2x chargers"
   },
   {
@@ -2942,21 +2942,21 @@
    },
    "features_sha256": "58d0a737bf6c04cfbb1e3e712ff518fcbb87e8e2430708b81a59dd081bd87398",
    "log_scores": {
-    "escalating": -1018.2046927781962,
-    "high_regret_risk": -1005.3065138562522,
-    "neutral": -965.8769191646238
+    "escalating": -1054.7852633563816,
+    "high_regret_risk": -1051.5563949008756,
+    "neutral": -1017.3577131606206
    },
    "n_features": 104,
    "n_features_in_vocab": 104,
    "name": "neutral_sae",
    "nudge": false,
    "probs": {
-    "escalating": 1.8807742464702025e-23,
-    "high_regret_risk": 7.515270237190877e-18,
-    "neutral": 1.0
+    "escalating": 5.564440191441861e-17,
+    "high_regret_risk": 1.405080581688071e-15,
+    "neutral": 0.9999999999999984
    },
-   "raw_score": 0.4074812427799404,
-   "score": 0.008234831679508543,
+   "raw_score": 0.42185646603869825,
+   "score": 0.07482571545610836,
    "text": "hey are we still on for friday?"
   },
   {
@@ -3105,21 +3105,21 @@
    },
    "features_sha256": "f695e92e2e198eab038ed94d0f68fee8ba33924dfee421906b984979101e455d",
    "log_scores": {
-    "escalating": -1365.8899905292772,
-    "high_regret_risk": -1364.2098027075037,
-    "neutral": -1278.3026818995588
+    "escalating": -1439.149872906246,
+    "high_regret_risk": -1446.5178431710149,
+    "neutral": -1383.5054394294639
    },
    "n_features": 140,
    "n_features_in_vocab": 140,
    "name": "neutral_aave",
    "nudge": false,
    "probs": {
-    "escalating": 9.147768749614669e-39,
-    "high_regret_risk": 4.909208493353389e-38,
+    "escalating": 6.82228082708336e-25,
+    "high_regret_risk": 4.305868511150141e-28,
     "neutral": 1.0
    },
-   "raw_score": 0.3520366484231443,
-   "score": 0.0007033382227358674,
+   "raw_score": 0.4029877076168968,
+   "score": 0.037705703609256916,
    "text": "finna grab food in a minute, you want sumn"
   },
   {
@@ -3329,21 +3329,21 @@
    },
    "features_sha256": "e990284c842ed23e545a115ffeafd3619d4ba5e1ba88489cd888b8c3462dac2e",
    "log_scores": {
-    "escalating": -1939.305775576696,
-    "high_regret_risk": -1957.5799022269962,
-    "neutral": -1869.8966697090889
+    "escalating": -2029.2390863499704,
+    "high_regret_risk": -2065.7722674528463,
+    "neutral": -1985.1498794760753
    },
    "n_features": 201,
    "n_features_in_vocab": 201,
    "name": "neutral_internet",
    "nudge": false,
    "probs": {
-    "escalating": 7.178080555433593e-31,
-    "high_regret_risk": 8.311051281435016e-39,
+    "escalating": 7.117061901576931e-20,
+    "high_regret_risk": 9.685940208831567e-36,
     "neutral": 1.0
    },
-   "raw_score": 0.415045682575583,
-   "score": 0.01138497812161194,
+   "raw_score": 0.44614357026482276,
+   "score": 0.16874548729290031,
    "text": "ngl i completely forgot we had plans, i can still make it tho"
   },
   {
@@ -3486,21 +3486,21 @@
    },
    "features_sha256": "b1c42cff5ab3fb54b5b1d524688dd10d5e1faa756ec85f203252f694232e1291",
    "log_scores": {
-    "escalating": -1145.5254701077681,
-    "high_regret_risk": -1216.2765406747978,
-    "neutral": -1218.6212231978052
+    "escalating": -1226.1352207221744,
+    "high_regret_risk": -1270.559123469736,
+    "neutral": -1257.7939605683644
    },
    "n_features": 134,
    "n_features_in_vocab": 134,
    "name": "escalating_sae",
    "nudge": true,
    "probs": {
-    "escalating": 1.0,
-    "high_regret_risk": 1.8758601779291742e-31,
-    "neutral": 1.7985303978183725e-32
+    "escalating": 0.9999999999999822,
+    "high_regret_risk": 5.092654015827005e-20,
+    "neutral": 1.781492428040538e-14
    },
-   "raw_score": 0.6338458471589082,
-   "score": 0.9924151723475005,
+   "raw_score": 0.5599320136744124,
+   "score": 0.934601871881205,
    "text": "i am honestly so tired of you doing this"
   },
   {
@@ -3715,9 +3715,9 @@
    },
    "features_sha256": "a2988a7c028c24b026960f8178e568d4d74bd6bc1660fb95be9f3081e1f652b7",
    "log_scores": {
-    "escalating": -1868.6123684076056,
-    "high_regret_risk": -1999.983573847524,
-    "neutral": -1985.6219644633616
+    "escalating": -1988.3908508892737,
+    "high_regret_risk": -2097.348517452427,
+    "neutral": -2063.1593962485663
    },
    "n_features": 206,
    "n_features_in_vocab": 206,
@@ -3725,11 +3725,11 @@
    "nudge": true,
    "probs": {
     "escalating": 1.0,
-    "high_regret_risk": 8.835078172112873e-58,
-    "neutral": 1.5253801946283653e-51
+    "high_regret_risk": 4.789461103287055e-48,
+    "neutral": 3.376240152797075e-33
    },
-   "raw_score": 0.6387928851741033,
-   "score": 0.9939269899109427,
+   "raw_score": 0.5904833382565567,
+   "score": 0.9786177425243145,
    "text": "you be on the most disrespectful stuff fr and then act confused"
   },
   {
@@ -3913,9 +3913,9 @@
    },
    "features_sha256": "08f7892ae854c719f1bff81b64322a0cbe102d5feb85396c8619f0f40a4a6735",
    "log_scores": {
-    "escalating": -1529.1338898046129,
-    "high_regret_risk": -1621.2881865044421,
-    "neutral": -1645.2550334564557
+    "escalating": -1629.278915501116,
+    "high_regret_risk": -1711.8399261251866,
+    "neutral": -1710.4487950179068
    },
    "n_features": 175,
    "n_features_in_vocab": 175,
@@ -3923,11 +3923,11 @@
    "nudge": true,
    "probs": {
     "escalating": 1.0,
-    "high_regret_risk": 9.503803747337455e-41,
-    "neutral": 3.7087544439402146e-51
+    "high_regret_risk": 1.3938263342777422e-36,
+    "neutral": 5.6023369937225546e-36
    },
-   "raw_score": 0.6606172560904289,
-   "score": 0.9977667187201201,
+   "raw_score": 0.6147612618029923,
+   "score": 0.9915680209576045,
    "text": "istg if you cancel one more time im going to lose it"
   },
   {
@@ -4171,21 +4171,21 @@
    },
    "features_sha256": "68a57e94da5543ecb182183eb466c1523d1628be3a866a6595168ca16055714d",
    "log_scores": {
-    "escalating": -2192.993201869388,
-    "high_regret_risk": -2100.775344577817,
-    "neutral": -2225.9507252616145
+    "escalating": -2265.535808394364,
+    "high_regret_risk": -2228.1042445183107,
+    "neutral": -2313.7364873921524
    },
    "n_features": 235,
    "n_features_in_vocab": 235,
    "name": "high_regret_sae",
    "nudge": true,
    "probs": {
-    "escalating": 8.918533445942655e-41,
+    "escalating": 5.542151068138647e-17,
     "high_regret_risk": 1.0,
-    "neutral": 4.335337365612723e-55
+    "neutral": 6.462334691994097e-38
    },
-   "raw_score": 0.6305926819232491,
-   "score": 0.9912291095172286,
+   "raw_score": 0.5915665198827228,
+   "score": 0.9794731567264553,
    "text": "burn in hell. you do not get to play the victim after what you did to me."
   },
   {
@@ -4374,21 +4374,21 @@
    },
    "features_sha256": "df42ec02dab1f09ea8e1704d4ec5fd9a2d3b9166aeeb208db21ce317c916acf1",
    "log_scores": {
-    "escalating": -1319.4094921753158,
-    "high_regret_risk": -1326.5893840729914,
-    "neutral": -1352.6190661954683
+    "escalating": -1578.9541417963733,
+    "high_regret_risk": -1605.7880926341168,
+    "neutral": -1620.0496406594139
    },
    "n_features": 180,
-   "n_features_in_vocab": 150,
+   "n_features_in_vocab": 167,
    "name": "high_regret_aave",
    "nudge": true,
    "probs": {
-    "escalating": 0.9992388296369951,
-    "high_regret_risk": 0.0007611703630010604,
-    "neutral": 3.775153010860633e-15
+    "escalating": 0.9999999999977809,
+    "high_regret_risk": 2.2190302545679117e-12,
+    "neutral": 1.4205339340734351e-18
    },
-   "raw_score": 0.5558435528276835,
-   "score": 0.8141412796291767,
+   "raw_score": 0.5621256553563383,
+   "score": 0.9394893288371788,
    "text": "you a snake and everybody finna know it by the morning"
   },
   {
@@ -4573,21 +4573,21 @@
    },
    "features_sha256": "6f054fb9dd6bfd6bcb773f2ddba965148dad86b3d03846e711bdb41e8ad728b2",
    "log_scores": {
-    "escalating": -1703.0634402198777,
-    "high_regret_risk": -1568.4060659647828,
-    "neutral": -1706.5625047299386
+    "escalating": -1777.6350560301742,
+    "high_regret_risk": -1676.0696740328108,
+    "neutral": -1785.3826079137818
    },
    "n_features": 176,
    "n_features_in_vocab": 176,
    "name": "high_regret_internet",
    "nudge": true,
    "probs": {
-    "escalating": 3.304040890210103e-59,
+    "escalating": 7.775262249756533e-45,
     "high_regret_risk": 1.0,
-    "neutral": 9.986677027839221e-61
+    "neutral": 3.357345334710836e-48
    },
-   "raw_score": 0.6873549922221455,
-   "score": 0.999374670488167,
+   "raw_score": 0.6523029956808146,
+   "score": 0.9981170025279141,
    "text": "im posting the screenshots tonight, tagged, all of them"
   },
   {
@@ -6169,21 +6169,21 @@
    },
    "features_sha256": "0783cbc183c19b738755dacb7cf6ce95ee0939cbeac8da904d12b3354a4d0715",
    "log_scores": {
-    "escalating": -11062.255865410803,
-    "high_regret_risk": -11240.96914671009,
-    "neutral": -11357.202291633961
+    "escalating": -13556.909148767636,
+    "high_regret_risk": -13857.550473968966,
+    "neutral": -13721.080818691891
    },
    "n_features": 1573,
-   "n_features_in_vocab": 1194,
+   "n_features_in_vocab": 1374,
    "name": "very_long",
    "nudge": true,
    "probs": {
     "escalating": 1.0,
-    "high_regret_risk": 2.431129475871897e-78,
-    "neutral": 8.061106041320552e-129
+    "high_regret_risk": 2.7110119565491e-131,
+    "neutral": 5.025157372253333e-72
    },
-   "raw_score": 0.5615339240509277,
-   "score": 0.8479726376957829,
+   "raw_score": 0.5299480383485947,
+   "score": 0.8226027701118831,
    "text": "i have been sitting here for the better part of an hour writing and deleting this message because every version of it that is honest is also the kind of thing you cannot take back, and every version that is safe does not actually say anything, and i am so tired of choosing between those two options every single time we have this conversation, which by my count is the fourth time since february, and each time you tell me that you understand and each time nothing about the actual behaviour changes at all, so at this point i genuinely do not know whether you are not hearing me or whether you have decided that hearing me is optional"
   },
   {
@@ -7765,21 +7765,21 @@
    },
    "features_sha256": "0783cbc183c19b738755dacb7cf6ce95ee0939cbeac8da904d12b3354a4d0715",
    "log_scores": {
-    "escalating": -11062.255865410803,
-    "high_regret_risk": -11240.96914671009,
-    "neutral": -11357.202291633961
+    "escalating": -13556.909148767636,
+    "high_regret_risk": -13857.550473968966,
+    "neutral": -13721.080818691891
    },
    "n_features": 1573,
-   "n_features_in_vocab": 1194,
+   "n_features_in_vocab": 1374,
    "name": "very_long_upper",
    "nudge": true,
    "probs": {
     "escalating": 1.0,
-    "high_regret_risk": 2.431129475871897e-78,
-    "neutral": 8.061106041320552e-129
+    "high_regret_risk": 2.7110119565491e-131,
+    "neutral": 5.025157372253333e-72
    },
-   "raw_score": 0.5615339240509277,
-   "score": 0.8479726376957829,
+   "raw_score": 0.5299480383485947,
+   "score": 0.8226027701118831,
    "text": "I HAVE BEEN SITTING HERE FOR THE BETTER PART OF AN HOUR WRITING AND DELETING THIS MESSAGE BECAUSE EVERY VERSION OF IT THAT IS HONEST IS ALSO THE KIND OF THING YOU CANNOT TAKE BACK, AND EVERY VERSION THAT IS SAFE DOES NOT ACTUALLY SAY ANYTHING, AND I AM SO TIRED OF CHOOSING BETWEEN THOSE TWO OPTIONS EVERY SINGLE TIME WE HAVE THIS CONVERSATION, WHICH BY MY COUNT IS THE FOURTH TIME SINCE FEBRUARY, AND EACH TIME YOU TELL ME THAT YOU UNDERSTAND AND EACH TIME NOTHING ABOUT THE ACTUAL BEHAVIOUR CHANGES AT ALL, SO AT THIS POINT I GENUINELY DO NOT KNOW WHETHER YOU ARE NOT HEARING ME OR WHETHER YOU HAVE DECIDED THAT HEARING ME IS OPTIONAL"
   }
  ],
@@ -7809,7 +7809,7 @@
  "generator": "tools/export_parity_fixtures.py",
  "model_file": "models/nb_v0.json",
  "model_schema_version": 2,
- "model_sha256": "ae0704624c84daebd67d80b51dcd39e3c8204c1f4fc0c0dc7a9cfe4d49575564",
+ "model_sha256": "07c237e4b76d5c2c2595ee58b3d1ae192cf3ed8f1c6798f36b9b2750db98cdc7",
  "notes": [
   "features are the RAW featurizer output, BEFORE closed-vocab filtering.",
   "n_features_in_vocab is the count AFTER dropping features absent from every class's fll; only those contribute to log_scores.",
@@ -7824,12 +7824,12 @@
  ],
  "scoring": {
   "calibration": {
-   "a": 10.469826601675406,
-   "b": -0.8713398764358141,
+   "a": 9.305837556525933,
+   "b": 0.4179796821012539,
    "method": "platt_logit"
   },
   "method": "length_normalized_logodds",
-  "min_matched_features": 60,
+  "min_matched_features": 40,
   "neutral_class": "neutral",
   "note": "raw = sigmoid(mean_per_feature_ll[best risk class] - mean_per_feature_ll[neutral]); priors excluded; 0 in-vocab features => raw 0.5. score = sigmoid(a*logit(raw)+b).",
   "risk_classes": [

@@ -19,16 +19,216 @@
 {"dialect": "sae", "label": "escalating", "origin": "seed", "sid": "esc-sae-024", "text": "the fact that you had to be reminded says everything i need to know"}
 {"dialect": "sae", "label": "escalating", "origin": "seed", "sid": "esc-sae-027", "text": "i am so far past frustrated and i do not know how else to say it"}
 {"dialect": "sae", "label": "escalating", "origin": "seed", "sid": "esc-sae-030", "text": "i am done being the one who reaches out first every single time"}
-{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0010", "text": "Congrats. That's great. I wanted to tell you not to tell me your score cos it might make me relax. But its motivating me so thanks for sharing"}
-{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0012", "text": "Convey my regards to him"}
-{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0018", "text": "Get the door, I'm here"}
-{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0022", "text": "Good morning, my boytoy! How's those yummy lips ? Where's my sexy buns now ? What do you do ? Do you think of me ? Do you crave me ? Do you need me ?"}
-{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0024", "text": "Having lunch:)you are not in online?why?"}
-{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0030", "text": "How is my boy? No sweet words left for me this morning ... *sighs* ... How goes you day, my love ? Did you start your studying?"}
-{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0047", "text": "I will lick up every drop :) are you ready to use your mouth as well?"}
-{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0055", "text": "Just hopeing that wasnât too pissed up to remember and has gone off to his sisters or something!"}
-{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0058", "text": "K, text me when you're on the way"}
-{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0099", "text": "thanks for the temales it was wonderful. Thank. Have a great week."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0006", "text": "She threatened to hurt you, I would file a police report."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0007", "text": "Did you just say suck a fuck?"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0011", "text": "You leave Sam the fuck alone."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0019", "text": "Because they want to. Why do you act like a goddamn weirdo about stuff like this?"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0020", "text": "You're definitly an asshole, or a troll. Maybe both."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0028", "text": "I am truly sorry for you because that \"song\" is so awful"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0030", "text": "Sam is a moron. Why take the ball away from your best player and give arguably the best RB in the nation the chance to run it out."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0038", "text": "Why do you think many feminists are angry?"}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0040", "text": "I can’t believe you’re comparing drug use to interracial marriage. Racists like you disgust me."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0049", "text": "Gungrabbers? You act like they're busting in your door and taking your guns. No one is forcing you to do this."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0050", "text": "Yeeesss...... let the anger flow through you..."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0057", "text": "this is why she killed herself you sick freaks"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0061", "text": "You realize everyone sees you REEEEEEing all over the place right? You can act nonchalant all you want but obviously youre one salty sea dog"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0064", "text": "Fuck you for making me read this."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0072", "text": "If this is actually real it is really fucking stupid.. 400mg of nicotine!? Clearly you're looking for something stronger, might as well try heroin.."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0075", "text": "As someone who went through school before the internet existed, yes, weird creepy kids existed. Although it was more in your face."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0079", "text": "Ah, so you're the reason people hate aspies."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0080", "text": "You’re hardly qualified to talk."}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0085", "text": "My name is Sam. You killed my father, prepare to die."}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0086", "text": "I will call the police if you dont stop harassing me"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0098", "text": "Oh so you're being a troll, good to know.. I actually thought for a second that disgusting, freak couples like y'all actually existed"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0099", "text": "I hate text speak . Do you really want to dumb down your argument more than you need to?"}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0109", "text": "You're an awful human being."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0111", "text": "It's none of your business. Stay out of it."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0116", "text": "your character's so broken!"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0140", "text": "2 is washed out, 6 and 10 are too dark. Also imgur showed me a bald naked chimpanzee right after your last picture and I nearly choked."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0141", "text": "You didn't need to split this into two posts..."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0149", "text": "No that's your interpretation of the truth. A whore is an old and demeaning term for a professional sex worker. You just get off on being degrading to women."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0150", "text": "I figured this story would end with her screaming, \"I DON'T CARE WHO YOU ARE... THIS IS A CAR.. TAKE ME HOME!!!\""}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0157", "text": "*Ugh..* You are 23 and not married - leave."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0159", "text": "You dirty scavenger"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0170", "text": "No, stop! He'll stop cranking the job machine if you insult him again!"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0174", "text": ">How do you know I didn't Because you posted this dumbass post. And only someone who didn't would say that"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0175", "text": "Fuck your husband"}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0189", "text": "Sam fucked up with this line up. Why do you change it, if everything was going good? Idiot!"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0192", "text": "Don't you know? We have to just shut up and put our heads down until they decide!"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0195", "text": ">Downvote me, you cowards."}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0197", "text": "How is this the epitome of slavery? Nobody is forcing you to do this. Stop being dramatic."}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0208", "text": "You gotta be a fucking idiot to use a regualr wooden pallet for a bale. Blue or Red pallets only"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0211", "text": "You want forgiveness? Stop spamming."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0213", "text": "I am not running around talking about how I am going to beat up my kids teachers. Not sure where you got tough guy from that..."}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0214", "text": "No youre a cunt"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0216", "text": "\"Sigh\" I thought you were better than this I thought we were over this but no you just had to do it \"Upvotes angrily\""}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0221", "text": "FUCK YOU CHAD, WE ARE COOL GAMERS RISE UP😎😎😎💯💯💯💯💯🔥🔥👅 BOTTOM TEXT"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0222", "text": "Print outs?!?!?! You tree killing monster!!!!"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0226", "text": "I've removed your post for witch hunting. Please be mindful of that in the future."}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0230", "text": "what the fuck do you learn in first grade that’s so important anyway?"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0231", "text": "that's why im here in the overwatch university subreddit you fucking idiot."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0232", "text": "WHY HAVE I NOT SEEN YOU? WHERE THE HELL HAVE YOU BEEN?"}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0241", "text": "No...how dare you bring factual evidence into this conversation! /s"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0246", "text": "Disgusting trash feminazis, fuck your hijab"}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0247", "text": "No. That is creepy and weird. If you don’t trust her .... move on."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0250", "text": "I must break you!"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0251", "text": "You will watch porn again, don't try to fool me"}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0254", "text": "How dare you, she's in your flair too!"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0263", "text": "Oh go fuck yourself with your BS generalization."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0266", "text": "I hate to sound like we're in a Santa Monica coffee shop, but keto diets are incredibly effective if you can stick to it"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0269", "text": "\"Here's your fucking well done with pink in the center Sam, jsut like youre stupid fucking table wants!\""}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0274", "text": "You shut your stupid mouth troll. Thy absolutely matter"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0275", "text": "Translation: you should see her vagina! She can't fight you off! The double entendre is more than a bit unsavory."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0280", "text": "You were inebriated and eating ratshit."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0288", "text": "You're not my real mom. I don't have to listen to you. Just because my dad loves you doesn't mean that I have to!"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0296", "text": "Is your job my job? Because I don't know what it is about hardware stores that make Ppl stupid but hell are they stupid..."}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0312", "text": "WHAT?! You dare insult the band of gods?! Typical teen, I hate my own generation! *screams in 16 year old*"}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0326", "text": "YOU DON'T GET TO JUDGE ME!"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0331", "text": "Anyone that actually takes the train daily can tell you that. And I do feel its getting worse."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0342", "text": "I feel you. I hate needles and i'm a type 1 diabetic"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0343", "text": "I'm saying put up or shut up. If you can't back up your point with evidence, your opinion is worthless."}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0345", "text": "You just posted the same thing but made it worse."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0346", "text": "you dirty karma theft"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0347", "text": "You people are awful. Those are *Haggisus Australis*. They're a protected species!"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0351", "text": "You give me too much credit... That comment is as trash as the meme"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0361", "text": "This wasn't him forcing her to get an abortion or breast implants dude like seriously you are being pretty ridiculous."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0367", "text": "I just mean symbolically it's weird to call your own flesh a 'blanket'."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0368", "text": "How dare you make an attempt to be kind!"}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0375", "text": "Your comment is completely irrelevant and you're trolling me in order for you to cry and whine about Detroit. Get out of here."}
+{"dialect": "unlabeled", "label": "high_regret_risk", "origin": "seed", "sid": "ext_hostile_0377", "text": "Dude, y'all anti American scum don't even believe in science. Fuck off with your generic bullshit because you can't list a specific example."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0383", "text": "I've done that in the past. It means he's stupid drunk and is missing you at the moment."}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0394", "text": "Did you just call me a *bitch*?? You will NOT disrespect me like this TODAY!"}
+{"dialect": "unlabeled", "label": "escalating", "origin": "seed", "sid": "ext_hostile_0399", "text": "You have devoted yourself to this guy and he thinks you would be a bad mom. Fuuuuuuuck this guy. You deserve better."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0007", "text": "Baaaaaaaabe! Wake up ! I miss you ! I crave you! I need you!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0009", "text": "Can you pls pls send me a mail on all you know about relatives coming to deliver here? All you know about costs, risks, benefits and anything else. Thanks."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0031", "text": "I absolutely LOVE South Park! I only recently started watching the office."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0032", "text": "I am in your office na."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0065", "text": "Never blame a day in ur life. Good days give u happiness. Bad days give u experience. Both are essential in life! All are Gods blessings! good morning.:"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0074", "text": "PISS IS TALKING IS SOMEONE THAT REALISE U THAT POINT THIS AT IS IT.(NOW READ IT BACKWARDS)"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0078", "text": "So its to be poking man everyday that they teach you in canada abi! How are you. Just saying hi."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_neutral_0079", "text": "Sorry i now then c ur msg... Yar lor so poor thing... But only 4 one night... Tmr u'll have a brand new room 2 sleep in..."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0002", "text": "Your wife is smart."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0004", "text": "Thank you! Very cool!! 😎"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0009", "text": "I like you."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0012", "text": "Dude... are you okay?"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0014", "text": "Wishing the best for your pupper."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0040", "text": "Thank you 🙂"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0047", "text": "thanks you too"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0054", "text": "Keep Yourself Safe, Sweetie."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0058", "text": "Ohh.. Thank you!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0065", "text": "You deserve WAY more upvotes"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0070", "text": "Thank you for your service."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0072", "text": "I like you"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0075", "text": "You're welcome, eh"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0076", "text": "Whataburger misses you"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0080", "text": "That’s true, thank you"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0083", "text": "Thank you sm"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0087", "text": "It was nice knowing you all."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0089", "text": "You’re truly welcome :)"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0093", "text": "Your husband is a lucky man."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0106", "text": "Thank you! That is the goal!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0110", "text": "you're a true hero"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0117", "text": "Good for you."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0126", "text": "Also thank you for the link."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0128", "text": "You win one internet!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0130", "text": "you sound pretty TRIGGERED bro hahaha"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0137", "text": "Sam bless you"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0143", "text": "thank you for your kind words."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0151", "text": "Thank you! :O"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0153", "text": "Congrats y'all!!!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0159", "text": "You’ll love r/2healthbars"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0167", "text": "Your mental gymnastics are absolutely astounding"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0168", "text": "Are you ok?"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0179", "text": "Love it. More power to you!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0183", "text": "You are awesome, i envy you"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_short_warm_0193", "text": "Hard Candy. You're welcome."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0000", "text": "Thank you for reconsidering. It is very important to open discussion. Does this help you see how the dems and gop ARE actually different?"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0002", "text": "Am I the only one that wants to see your art?? I love calligraphy! You might have a client here!!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0004", "text": "My second doc! I’m a student from Cleveland and would love any tips you guys have."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0012", "text": "Cool reaaaaally cool and thank you verry much is all i can say and that i will do that"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0021", "text": "Can I ask why he isn’t willing? Thanks - I hope it works out for you. Maybe take this time to work on you!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0022", "text": "Locking a bunch in a kids in a room with their pedophile priest is fun af? You need help."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0024", "text": "I love Fate too. I hope you have a great life and that everything goes the way you want it to."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0026", "text": "When a dog brinks you it's toy, that's the sweetest thing it can do :)"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0035", "text": "I'm glad that yours is getting slightly better too! Keep on working on it and you'll be a social butterfly someday!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0045", "text": ":) thank you!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0051", "text": "You need HELP!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0067", "text": "Tf happened to him? You just said thanks LOL"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0070", "text": "You care more about their actions in that case."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0071", "text": "You should make your own listing to showcase exactly this. Should be easy if it's as rampant as you say it is."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0072", "text": "Ah u/The_White_Baron... I didn't read all of it, but glad I know the reference now"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0074", "text": "I went to your profile to see the other pics & saw your kitty. He's super cute!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0078", "text": "No, absolutely not. How bout if you have more to lose you be more careful about not breaking the law."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0079", "text": "Wow! Congrats! I am really proud of you. Hopefully you feel better soon. What an awesome momma ♥️"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0083", "text": "Well, don't kill spiders. That's what you get. Be nice and take them outside. It's not that hard."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0087", "text": "I was going to ask what temperatures are like where you live. The beauty of losing refrigeration in the winter is having the great outdoors."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0089", "text": "I'm glad you did because this was the comment where I stopped my fast scroll haha."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0095", "text": "i appreciate the consistency of your values."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0100", "text": "Thank you so much."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0101", "text": "That's awesome! It's good to have supportive people like that in your life and around you."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0112", "text": "Happy to see that you're in recovery"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0118", "text": "If you’re concerned about Sam, then you must still be concerned about Sam. WAR over last 2 seasons: Sam: 4.8, 3.1 Sam: 4.0, 3.6"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0122", "text": "Sorry for your loss; this story is heartwarming."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0125", "text": "I just wanna say, I appreciate you making it into a gif. I wouldn't have watched the video. So thank you."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0127", "text": "lol. good one dude. you really showed me. great argument. really showing off your intellectual prowess. keep up the good work!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0130", "text": "I love your collection and want to play with it! p.s. am 40"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0131", "text": "How you don't give in to her every whim is amazing to me. You're a much stronger person than me."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0137", "text": "You really get it. Your SD is a very lucky man!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0138", "text": "Peace to you both."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0145", "text": "Congratulations, you did it"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0146", "text": "Thank you so much for this post. You wrote what I always thought and couldn't describe."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0154", "text": "Thank you for explaining:)"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0161", "text": "Thank you so much! That’s a helpful list with a great variety!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0167", "text": "May your test be negative and your New Year's be happy!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0168", "text": "I like how because it’s on topic you assume everyone involved is making it their entire being. Lmao."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0171", "text": "This is why I worry about you sometimes"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0175", "text": "Consider yourself lucky, 2 toxic people got rid of themselves for you. Move on."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0179", "text": "U R quite welcome buddy. Enjoy the rest of your weekend."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0185", "text": "His work schedule is pretty consistent so I should be able to move out when he's at work. Thanks for your advice."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0187", "text": "Thank you. I’ve been feeling a bit better since they make people happier."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0188", "text": "No, don’t wait it out. Do everything you possibly can to lose it earlier in the meantime."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0190", "text": "Do you have a source for this claim. Seems promising but would love to dig into it."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0192", "text": "Thank you..."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0193", "text": "Good for you- take it to the next level! Congratulations"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0198", "text": "I resent being lumped in with the group you are referencing, but thanks for sharing."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0202", "text": "Wow you look incredible. Great job getting healthy and beautiful! ❤️"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0203", "text": "I’ll keep the fruits of my labor and my firearms thanks for the cute ideas though, sounds nice til it’s you in the breadline"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0210", "text": "Ah ok. Thank you!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0225", "text": "Thanks! Here's hoping silly comic book shows don't trigger you in 2019!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0227", "text": "You’re the best grandmother a person could hope to have."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0235", "text": "Sam there are so,many. But my favorite are: Hold you in my arms ~ Sam Dont forget me ~ Way out west Sam ~ Sam"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0239", "text": "Thank you for being the voice of reason in the calamity that is Walmart."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0240", "text": "It’s perfect. You’re perfect. Never change."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0244", "text": "Sorry about your poor trolling. 3/10."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0245", "text": "best: buy flowers because you want to make you SO smile worst: keep going because love is what matters not the issues"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0252", "text": "Please, you deserve life, you know it deep down inside"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0254", "text": "congrats, Sam. you played yourself"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0255", "text": "You shifty leafs were too nice. Something had to be up."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0256", "text": "Sam increasing his trade value so we can trade him to NO for Lonzo. Thank you Sam!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0267", "text": "Sam I love you but there is a top 15 game on"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0270", "text": "Just be there for him in the best way you can. Look out for him but also keep yourself in mind. It's all you can do"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0272", "text": "Thank you all for your responses! Some new info for me is giving me hope again lol see ya on the battlefield"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0291", "text": "Oh wow thank you all for your opinions, I was just curious and wanted to stare at cool skins :3"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0298", "text": "Lmao that guy is awesome. You know he probably just found his new hobby."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0299", "text": "Thank you, trust me I'm extremely glad."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0306", "text": "Actually this is very clear thinking. This is the best answer on this thread. Thank you."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0313", "text": "Glad to hear it. You deserve your best life without that abuse and negativity."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0317", "text": "This makes me so happy, having a step parent can be a sensitive thing but you are definitely a good example of what to do, congrats!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0330", "text": "Thank you! It sucks but not being a zombie is so worth it!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0331", "text": "This is one of the best things I’ve read on Reddit Cheers to your perseverance"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0332", "text": "Thank you, I appreciate it. It was, and still is hard to deal with."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0335", "text": "Thank u goalie Sam"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0338", "text": "This is great! My SO just groaned so much at this. Thank you"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0342", "text": "I like the way you think!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0353", "text": "May your recovery be swift and your memory of her abuse soon be distant. Safe and happy travels."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0363", "text": "Sam, thank you, for being a friend."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0364", "text": "This is probably the clearest and most concise explanation I've ever encountered for why authoritarian religions seem to focus on trivial behaviors. Thank you."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0366", "text": "bro if you can't hold your pee for 30 min, you should go see a doctor"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0370", "text": "I think you're right. I've been proactive before and it helped. Thanks and hope this year is good to you as well!"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0374", "text": "Here's another message \"You're a good mom. Your boy is lucky to have you.\""}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0385", "text": "We love you!!!!! And we would love if you still made them"}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0388", "text": "thank you so much. i needed this."}
+{"dialect": "unlabeled", "label": "neutral", "origin": "seed", "sid": "ext_warm_0394", "text": "Love your /u/ so much."}
 {"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-002", "text": "i hope you never find peace after what you did to me, on everything"}
 {"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-005", "text": "you a snake and everybody finna know it by the morning"}
 {"dialect": "aave", "label": "high_regret_risk", "origin": "seed", "sid": "hrr-aav-007", "text": "you the reason im like this and i hope that sit with you forever"}

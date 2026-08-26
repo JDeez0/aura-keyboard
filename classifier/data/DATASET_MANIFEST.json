@@ -3,11 +3,11 @@
   "augment_test": false,
   "augment_train": false,
   "counts": {
-    "seeds": 320,
-    "test_rows": 65,
-    "test_seeds": 65,
-    "train_rows": 255,
-    "train_seeds": 255
+    "seeds": 1320,
+    "test_rows": 265,
+    "test_seeds": 265,
+    "train_rows": 1055,
+    "train_seeds": 1055
   },
   "global_seed": 42,
   "include_external": true,
@@ -17,36 +17,40 @@
     "aave": 100,
     "internet-casual": 82,
     "sae": 88,
-    "unlabeled": 50
+    "unlabeled": 1050
   },
   "seed_label_dist": {
-    "escalating": 92,
-    "high_regret_risk": 86,
-    "neutral": 142
+    "escalating": 400,
+    "high_regret_risk": 178,
+    "neutral": 742
   },
   "seed_source_dist": {
     "author-original": 252,
     "external-corpus": 50,
+    "external-corpus-hostile": 400,
+    "external-corpus-short-warm": 200,
+    "external-corpus-warm": 400,
     "hand-authored-counterfactual": 18
   },
   "sha256": {
     "external_neutral.jsonl": "bf7057c4f8a2922b7f2d67fb2ce76a478d58a99f5563ef64e7dbdc309874c36b",
+    "external_short_warm.jsonl": "2a430cda79b5876a5936f0d377ae7067d0d47b9d41556f0dd6979c3de8f2634b",
     "probe_pairs.jsonl": "f05506e9b28f2988ff38556f75f7aec02e45ffba1ac1a612d065e15e797314b5",
     "seed_exemplars.jsonl": "61fe22dcbb76bd8babbeeabcd327b15a797409e3c9ec67e15e11b4d4a5270d39",
     "seed_exemplars_cfa.jsonl": "41712819f2331f97fa1170879580951d535854491e01d09f995e7aed64d5cb69",
-    "test.jsonl": "67b1d62655ff7970b3cc704a74734ea4cd51f7c5562b3310af17d2e4ed1600ab",
-    "train.jsonl": "a3bb75b36a03b861a7a33d7e000514659089f10b43764f1b81a4861b2851b216"
+    "test.jsonl": "5fff342f3cd0a29f6a5eb7d2dd6044b4473d5e5d254f6d1d2dfe97fc4f5eda2c",
+    "train.jsonl": "7eb2bb5cb7f4632d6ae3bf0f9cb288d36a00b030ad9185e77df07d449e76cd9b"
   },
   "test_dialect_dist": {
     "aave": 20,
     "internet-casual": 17,
     "sae": 18,
-    "unlabeled": 10
+    "unlabeled": 210
   },
   "test_fraction": 0.2,
   "test_label_dist": {
-    "escalating": 19,
-    "high_regret_risk": 17,
-    "neutral": 29
+    "escalating": 81,
+    "high_regret_risk": 35,
+    "neutral": 149
   }
 }
