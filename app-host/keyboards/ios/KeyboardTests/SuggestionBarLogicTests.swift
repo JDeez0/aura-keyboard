@@ -130,6 +130,36 @@ final class SuggestionComposerTests: XCTestCase {
         XCTAssertEqual(bar[1].text, "The")
     }
 
+    /// A validly-typed confusable ("were") gets its contraction ("we're") as
+    /// a one-tap suggestion — never default, never in the bold commit slot.
+    func testContractionSlotIsANonDefaultTapSuggestion() {
+        let bar = SuggestionComposer.correctionBar(
+            literal: "were",
+            commitTarget: nil,
+            ranked: [],
+            completions: [],
+            contraction: "we're")
+        XCTAssertEqual(bar.map(\.text), ["were", "we're"])
+        XCTAssertTrue(bar.allSatisfy { !$0.isDefault },
+                      "a valid word is never silently replaced, not even by its contraction")
+        XCTAssertEqual(bar[1].kind, .correction)
+    }
+
+    /// The contraction suggestion never displaces a regular completion when
+    /// the bar is full — it fills a free slot last.
+    func testContractionFillsOnlyAFreeSlot() {
+        let bar = SuggestionComposer.correctionBar(
+            literal: "were",
+            commitTarget: nil,
+            ranked: [],
+            completions: ["werewolf"],
+            contraction: "we're",
+            limit: 2)
+        XCTAssertEqual(bar.map(\.text), ["were", "werewolf"],
+                       "the completion fills the slot; the contraction yields")
+    }
+
+
     func testPredictionBarPlain() {
         let bar = SuggestionComposer.predictionBar(predictions: ["are", "do", "is"])
         XCTAssertEqual(bar.map(\.text), ["are", "do", "is"])

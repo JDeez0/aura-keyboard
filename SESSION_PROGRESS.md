@@ -17,6 +17,34 @@ A dated record of **decisions, gates and material changes**. Newest first.
 
 ---
 
+## 2026-09-09 — Contractions: auto-commit where decisive, one-tap suggestions elsewhere
+
+**Decision / Change:** made typing contractions ("we're", "you're", "its") natural and
+conservative at the same time. (a) `RetroCorrector`'s following-word sets widened — the everyday
+predicatives ("your happy/sorry/ready/tired/here/done..."), bare intensifiers, and the
+sentence-initial "Were so/very/about to/home..." class now AUTO-COMMIT to the contraction when
+the right context makes it near-certain (a subject-less sentence-initial "were" cannot be the
+past tense; a possessive can't take "your here/not/that"). (b) A one-tap bar SUGGESTION for the
+valid-word confusables restoration cannot reach: `LexiconSuggestionEngine.contractionSuggestion`
+(an inverse index + an explicit `your→you're / their→they're / there→there's` table) offers
+the contraction as a non-default, never-auto slot — so typing "were" surfaces "we're" without
+breaking the founder rule that a correctly-typed real word is never silently rewritten.
+
+**Why:** the founder wanted "context to naturally suggest" contractions while typing. The OOV
+dropped-apostrophe spellings already auto-restored; the gap was the VALID-word confusables.
+
+**Impact:** contractions converge more often (auto where the evidence is decisive) and are
+always reachable one tap away where it is not. No new persisted state — no privacy change.
+
+**Evidence:** `RetroCorrector.swift`, `Autocorrect.swift` (`contractionSuggestion`),
+`SuggestionComposer.swift` (+`contraction` slot), `AuraKeyboardController.swift` (contraction
+bar wiring + removal of a duplicate `let decision` from the scheduleCorrectionBar acceptance
+integration — a latent type error the parse check can't catch, would have failed a Mac build).
+Tests in RetroCorrectorTests, ApostropheRestorationTests, SuggestionBarLogicTests. 936 pass;
+privacy guard + swift parse green.
+
+---
+
 ## 2026-09-09 — Autocorrect "knows it was right": accepted-corrections store + revert-safety
 
 **Decision / Change:** the autocorrect system learned the ACCEPTED side of a correction. New

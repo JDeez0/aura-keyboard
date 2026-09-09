@@ -46,6 +46,54 @@ final class ApostropheRestorationTests: XCTestCase {
     }
 }
 
+/// The bar-suggestion counterpart: a validly-typed word ("were", "its",
+/// "cant") whose contraction those exact letters spell is offered as a
+/// one-tap suggestion — never auto-committed, unlike `apostropheRestoration`
+/// which fixes the OOV dropped-apostrophe spellings.
+final class ContractionSuggestionTests: XCTestCase {
+
+    private func makeLexicon() -> Lexicon {
+        let words = ["you", "your", "were", "its", "well", "we're",
+                     "you're", "it's", "we'll", "i'm", "theirs"]
+        return Lexicon(entries: words.enumerated().map {
+            (word: $1, rank: Int32($0))
+        })
+    }
+
+    func testValidWordSuggestsItsContraction() {
+        let lexicon = makeLexicon()
+        XCTAssertEqual(lexicon.contractionSuggestion(for: "were"), "we're")
+        XCTAssertEqual(lexicon.contractionSuggestion(for: "its"), "it's")
+    }
+
+    func testExplicitPairsReachTheNonStrippableContractions() {
+        // "your" is not the stripped form of "you're" (that is "youre");
+        // these need the explicit table.
+        let words = ["your", "you're", "their", "they're", "there", "there's"]
+        let lexicon = Lexicon(entries: words.enumerated().map {
+            (word: $1, rank: Int32($0))
+        })
+        XCTAssertEqual(lexicon.contractionSuggestion(for: "your"), "you're")
+        XCTAssertEqual(lexicon.contractionSuggestion(for: "their"), "they're")
+        XCTAssertEqual(lexicon.contractionSuggestion(for: "there"), "there's")
+    }
+
+    func testValidWordWhoseLettersAreAlreadyContractionSuggestsNothing() {
+        // "we're" is already the contraction — nothing to suggest.
+        XCTAssertNil(makeLexicon().contractionSuggestion(for: "we're"))
+    }
+
+    func testOOVSpellingSuggestsNothing() {
+        // "youre" is handled by apostropheRestoration (auto), not the bar.
+        XCTAssertNil(makeLexicon().contractionSuggestion(for: "youre"))
+        XCTAssertNil(makeLexicon().contractionSuggestion(for: "qwertyu"))
+    }
+
+    func testLowerCaseLookupIsCaseInsensitive() {
+        XCTAssertEqual(makeLexicon().contractionSuggestion(for: "Were"), "we're")
+    }
+}
+
 /// With smart quotes on, the keyboard types U+2019 — including in the
 /// contractions it just inserted. Every lookup must fold that back, or a word
 /// Aura itself produced reads as out-of-vocabulary and becomes a target.

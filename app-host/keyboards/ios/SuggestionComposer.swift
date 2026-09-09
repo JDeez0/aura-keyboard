@@ -33,6 +33,7 @@ public enum SuggestionComposer {
                                      ranked: [WordCorrectionDecider.RankedCandidate],
                                      completions: [String],
                                      literalIsKnownWord: Bool = false,
+                                     contraction: String? = nil,
                                      limit: Int = 3) -> [Suggestion] {
         guard !literal.isEmpty, limit > 0 else { return [] }
         // A REAL word the user typed leads the bar as itself, plain — quotes
@@ -62,6 +63,15 @@ public enum SuggestionComposer {
         }
         for completion in completions {
             append(completion, kind: .completion)
+        }
+        // The contraction counterpart of a validly-typed word ("were" ->
+        // "we're", "its" -> "it's") as a one-tap suggestion, only if a slot
+        // remains. NEVER the default and never a completion of the typed
+        // spelling — "were" does not prefix-match "we're", so the bar would
+        // otherwise never show it (see `apostropheRestoration` for the OOV
+        // auto-restore counterpart, which this must not double with).
+        if let contraction {
+            append(contraction, kind: .correction)
         }
         return result
     }

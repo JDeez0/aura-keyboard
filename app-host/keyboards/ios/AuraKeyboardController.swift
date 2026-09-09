@@ -2510,7 +2510,7 @@ final class AuraKeyboardController: UIInputViewController {
     private func commitAcceptedCorrection() {
         guard let pending = pendingAcceptedCorrection else { return }
         pendingAcceptedCorrection = nil
-        if acceptedCorrections.recordAcceptance(literal: pending.literal, corrected: pending.corrected) {
+        if acceptedCorrections.recordAcceptance(pending.literal, pending.corrected) {
             persistAcceptedCorrections()
         }
         suggestionEngine?.rememberAcceptedCorrection(literal: pending.literal, corrected: pending.corrected)
@@ -3068,6 +3068,10 @@ final class AuraKeyboardController: UIInputViewController {
         let acceptedForm = engine.acceptedCorrection(forLiteral: word)
         let acceptedOverride = acceptedForm ?? ""
         let hasAcceptedOverride = acceptedForm != nil
+        // The contraction counterpart of a validly-typed word ("were" ->
+        // "we're"), offered as a non-default bar tap. Computed on main from
+        // the engine's pure inverse index; never auto-committed.
+        let contraction = engine.contractionSuggestion(for: word)
         // Learned vocabulary read on main, carried into the closure by value.
         let personalWords = learnedWords.knownWords
 
@@ -3084,7 +3088,6 @@ final class AuraKeyboardController: UIInputViewController {
             let decision: CorrectionDecision = userKeptWord ? .leaveLiteral
                 : hasAcceptedOverride ? .autocorrect(acceptedOverride)
                 : rawDecision
-            let decision = userKeptWord ? .leaveLiteral : rawDecision
             let commitTarget = TapAwareCorrector.barCommitTarget(
                 literal: word, decision: decision,
                 literalIsKnownWord: isKnown)
@@ -3095,6 +3098,7 @@ final class AuraKeyboardController: UIInputViewController {
                                                        ranked: ranked,
                                                        completions: completions,
                                                        literalIsKnownWord: isKnown,
+                                                       contraction: contraction,
                                                        limit: SuggestionBarView.slotCount)
             DispatchQueue.main.async {
                 guard let self else { return }

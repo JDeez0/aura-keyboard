@@ -55,6 +55,80 @@ final class RetroCorrectorTests: XCTestCase {
         XCTAssertEqual(fix("your", before: "so", next: "right"), "you're")
     }
 
+    // MARK: Widened contraction coverage (2026-09-09)
+    // The following-word set for the predicate pairs was widened to the
+    // everyday complements people actually type after we're/you're/they're/it's —
+    // "your here", "their tired", "its done", "Were so happy" (sentence
+    // start). Auto-commit so a valid possessive is never silently rewritten.
+
+    func testEverydayPredicativeComplementsFire() {
+        for next in ["happy", "sorry", "ready", "tired", "bored", "scared",
+                     "glad", "proud", "excited", "hungry", "alone", "done",
+                     "gone", "here", "there"] {
+            XCTAssertEqual(fix("your", before: "and", next: next), "you're",
+                           "'your \(next)' is the error for 'you're \(next)'")
+        }
+        for next in ["not", "never", "just", "really", "too", "about",
+                     "able", "gonna", "probably", "already", "always", "finally",
+                     "now", "also", "even"] {
+            XCTAssertEqual(fix("your", before: "hope", next: next), "you're",
+                           "'your \(next)' / 'you're \(next)'")
+        }
+        // "so" / "very" are sentence-start-only (were) because "your
+        // so-called" / "your very own" are real possessives.
+        XCTAssertNil(fix("your", before: "hope", next: "so"))
+        XCTAssertNil(fix("your", before: "hope", next: "very"))
+    }
+
+    func testWereFiresOnIntensifierAtSentenceStart() {
+        // Past-tense "Were" cannot head a bare subject-less fragment, so each
+        // of these is the contraction — the widest safe auto-commit for "we're".
+        for next in ["so", "very", "really", "too", "gonna", "about",
+                     "here", "back", "home", "not", "never", "probably",
+                     "happy", "tired", "done", "ready"] {
+            XCTAssertEqual(fix("were", next: next), "we're", "'Were \(next)'")
+        }
+    }
+
+    func testWereIntensifiersNeedSentenceStart() {
+        // Mid-sentence the intensifier is ambiguous — "they were so happy"
+        // is correct English and must survive.
+        for subject in ["they", "we", "people", "you"] {
+            for next in ["so", "very", "really", "probably", "happy", "tired"] {
+                XCTAssertNil(fix("were", before: subject, next: next),
+                             "'\(subject) were \(next)' is correct")
+            }
+        }
+    }
+
+    /// "their here" / "their not" — the common there/they're/their error plus
+    /// a determiner that the they're reading decides.
+    func testTheirFiresOnHereAndDeterminers() {
+        XCTAssertEqual(fix("their", before: "know", next: "here"), "they're")
+        XCTAssertEqual(fix("their", before: "said", next: "not"), "they're")
+        XCTAssertEqual(fix("their", before: "think", next: "tired"), "they're")
+    }
+
+    func testItsFiresOnHereAndFunctionWords() {
+        XCTAssertEqual(fix("its", before: "know", next: "here"), "it's")
+        XCTAssertEqual(fix("its", before: "know", next: "done"), "it's")
+        XCTAssertEqual(fix("its", before: "know", next: "about"), "it's")
+    }
+
+    /// The widening must NOT rewrite a genuine possessive. Each follower is a
+    /// common NOUN that a possessive can take; only sentence-initial "were"
+    /// reaches home/back (via wereSentenceStartFollowers), never your/their/its.
+    func testPossessiveCollocationsAreStillUntouched() {
+        for next in ["home", "back", "open", "closed", "free", "safe", "next"] {
+            XCTAssertNil(fix("your", before: "at", next: next), "'your \(next)' noun")
+            XCTAssertNil(fix("your", before: "is", next: next), "'is your \(next)'")
+        }
+        XCTAssertNil(fix("their", before: "at", next: "home"))
+        XCTAssertNil(fix("their", before: "left", next: "back"))
+        XCTAssertNil(fix("its", before: "cut", next: "open"))
+    }
+
+
     /// "id you want" -> "if you want" (founder report 2026-08-25). The
     /// space-press corrector may not touch "id" — it is a real word — so the
     /// following word is the only evidence that can reach it.

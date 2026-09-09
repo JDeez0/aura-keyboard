@@ -104,6 +104,26 @@ public struct Lexicon: Sendable {
     /// typed word is valid and the absolute rule (a real word is never corrected)
     /// owns the outcome; the contraction may still be offered in the bar.
     private let apostropheRestorations: [String: String]
+    /// stripped-form -> contraction, INCLUDING where the stripped form is
+    /// itself a real word ("its" -> "it's", "were" -> "we're"). These are
+    /// the valid-word confusables restoration cannot touch; the bar offers
+    /// them as one-tap suggestions, never auto-commits. See
+    /// `contractionSuggestion`.
+    private let contractionSuggestions: [String: String]
+
+    /// Bar-suggestion pairs the STRIPPED index cannot reach. Apostrophe-
+    /// dropping only covers the pairs where the typed form equals the
+    /// contracted form minus the apostrophe (were/we're, its/it's). But "your"
+    /// is not the stripped form of "you're" — that strips to "youre" (the e
+    /// of "you ARE" is dropped IN the contraction) — and "their" is not
+    /// "they're" stripped either. These are the two most common confusables
+    /// of all, so they are listed for the bar explicitly (tap-only, never
+    /// auto).
+    private static let explicitContractionSuggestions: [String: String] = [
+        "your": "you're",
+        "their": "they're",
+        "there": "there's",
+    ]
 
     public init(entries: [(word: String, rank: Int32)]) {
         let sorted = entries
@@ -157,6 +177,35 @@ public struct Lexicon: Sendable {
         }
         for key in ambiguous { restorations.removeValue(forKey: key) }
         self.apostropheRestorations = restorations.mapValues { $0.word }
+
+        // Bar-suggestion index: for every stripped spelling, the highest-rank
+        // contraction that those exact letters spell — whether or not the
+        // stripped form is itself a word. Unlike `restorations` above, this
+        // KEEPS the "stripped is a valid word" case (were/we're, its/it's,
+        // wed/we'd, ill/I'll) because those are exactly the valid-word
+        // confusables worth a one-tap suggestion.
+        var suggestions: [String: (word: String, rank: Int32)] = [:]
+        var ambiguousSuggestions: Set<String> = []
+        for (offset, word) in uniqueWords.enumerated() where word.contains("'") {
+            let stripped = word.replacingOccurrences(of: "'", with: "").lowercased()
+            guard !stripped.isEmpty, stripped.count >= 2 else { continue }
+            let rank = uniqueRanks[offset]
+            if let existing = suggestions[stripped] {
+                if rank < existing.rank {
+                    suggestions[stripped] = (word: word, rank: rank)
+                } else {
+                    ambiguousSuggestions.insert(stripped)
+                }
+            } else {
+                suggestions[stripped] = (word: word, rank: rank)
+            }
+        }
+        for key in ambiguousSuggestions { suggestions.removeValue(forKey: key) }
+        // Seed the pairs the stripping index cannot express (your/you're,
+        // their/they're, there/there's); the stripped forms then override so a
+        // collision resolves to the genuinely-strippable one.
+        for (key, value) in Self.explicitContractionSuggestions { suggestions[key] = (word: value, rank: 0) }
+        self.contractionSuggestions = suggestions.mapValues { $0.word }
     }
 
     /// The contraction the user meant when they left the apostrophe out, or nil
@@ -164,6 +213,22 @@ public struct Lexicon: Sendable {
     /// `apostropheRestorations`.
     public func apostropheRestoration(of word: String) -> String? {
         apostropheRestorations[Self.normalized(word)]
+    }
+
+    /// The CONTRACTION counterpart of a validly-typed word, for the bar's tap
+    /// suggestion — the inverse of `apostropheRestoration`. Where restoration
+    /// fixes an OOV spelling ("youre" -> "you're"), this answers "the user
+    /// typed a VALID word ('were', 'its', 'your') whose contraction those exact
+    /// letters spell ('we're', 'it's', 'you're')". Because the typed form IS a
+    /// real word, it is never auto-committed (founder rule): it is offered as
+    /// a one-tap suggestion so typing contractions feels natural without
+    /// second-guessing a correctly-typed word.
+    public func contractionSuggestion(for word: String) -> String? {
+        let key = Self.normalized(word)
+        guard !key.contains("'"), rank(of: key) != nil else { return nil }
+        let suggestion = contractionSuggestions[key]
+        guard let suggestion, suggestion.lowercased() != key else { return nil }
+        return suggestion
     }
 
     /// Lowercased, with a typographic apostrophe folded back to a straight one.

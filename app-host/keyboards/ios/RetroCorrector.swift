@@ -60,11 +60,55 @@ public enum RetroCorrector {
     ]
 
     /// Adjectives that follow "you're" far more often than they follow "your".
+    /// Shared by the were/your/its/their rules; a predicate or predicative
+    /// (adjective or adverb complement) after a possessive is a strong signal
+    /// that a contraction was meant — nobody writes "your happy" or "their
+    /// home" as a possessive, "its ready" is the error for "it's ready", and
+    /// at a sentence start "Were happy" is a subject-less fragment that a
+    /// past-tense "were" cannot head. Deliberately EXCLUDES gerunds (-ing
+    /// words), which the `gerundConfirms` flags already handle with their own
+    /// blockers — a bare "your running" / "their running shoes" possessive
+    /// must survive.
     private static let predicateAdjectives: Set<String> = [
         "welcome", "right", "wrong", "sure", "awesome", "amazing", "good",
         "great", "ok", "okay", "fine", "late", "early", "correct", "funny",
         "crazy", "kidding", "joking", "lucky", "smart", "nice", "sweet",
+        // Common predicatives/complements the classic set omitted — each an
+        // everyday "we're/you're/they're/it's ___" (never a possessive).
+        "happy", "sorry", "ready", "tired", "bored", "scared", "afraid",
+        "glad", "proud", "excited", "hungry", "thirsty", "lonely", "busy",
+        "alone", "done", "gone",
+        // Bare intensifiers and function words that a possessive cannot take
+        // before a complement: "you're really/too/quite" but never "your
+        // really" as a possessive. "so" / "very" are deliberately EXCLUDED:
+        // "your so-called friend" and "your very own/first" are real
+        // possessives that the bar's next-words would corrupt (those reach
+        // SENTENCE-INITIAL "Were so/very happy" via wereSentenceStartFollowers,
+        // where the subject-less fragment makes the contraction safe). Also
+        // excluded: common NOUN followers ("your home/back", "their open
+        // door", "her free time", "your safe space", "your next step").
+        "really", "too", "quite", "still", "just", "pretty",
+        "here", "there", "not", "never", "that", "gonna",
+        "about", "able", "now", "also", "even", "finally", "already",
+        "always", "probably",
     ]
+
+
+    /// Intensifier/adverb-followers that, after SENTENCE-INITIAL "were", can
+    /// only be the contraction: past-tense "were" (plural "be") requires a
+    /// subject pronoun or noun to follow — it cannot head a bare fragment the
+    /// way "we're" can. "Were so happy", "Were really going", "Were gonna"
+    /// are each the contraction; "so/very/gonna" etc. would need "they/you"
+    /// after past-tense "were". Kept separate from `predicateAdjectives` so
+    /// the sentence-start-only rule can safely include them without loosening
+    /// the mid-sentence rules.
+    private static let wereSentenceStartFollowers: Set<String> = [
+        "so", "very", "really", "too", "quite", "still", "just", "pretty",
+        "gonna", "about", "able", "not", "never", "here", "back", "home",
+        "all", "both", "almost", "nearly", "also", "even", "finally", "now",
+        "officially", "definitely", "probably", "already", "always",
+    ]
+
 
     static let rules: [Rule] = [
         // "Were going" -> "We're going". The strongest rule of the set, and the
@@ -77,7 +121,8 @@ public enum RetroCorrector {
         // left contexts for BOTH readings), which is why this never fires there.
         Rule(literal: "were", corrected: "we're",
              leftBlockers: pluralSubjects, requiresSentenceStart: true,
-             gerundConfirms: true, followers: predicateAdjectives),
+             gerundConfirms: true,
+             followers: Set(predicateAdjectives).union(wereSentenceStartFollowers)),
 
         // "your going" -> "you're going". The gerund needs help here: a
         // possessive can precede an attributive gerund ("your running shoes"),
