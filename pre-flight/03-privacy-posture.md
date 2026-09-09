@@ -89,6 +89,19 @@ restored by reverting an autocorrection, so autocorrect stops fighting their voc
 - Fields where assistance is off (password / URL / email / card — `permitsTextAssistance`) never
   feed learning.
 
+**Accepted corrections (added 2026-09-09, extends the learned-vocab carve-out).** The
+keyboard also persists the *accepted* side of autocorrect: a `literal → corrected` pair,
+both single lower-cased words, where the user kept a correction (typed past it to the next
+word with no revert). This is how the system "knows the autocorrect was correct" across
+sessions — so a word that was autocorrected stays corrected when the user goes back to edit,
+and re-typing the literal converges on the accepted correction (`AcceptedCorrections.swift`).
+Every learned-vocabulary property applies identically: keyboard-sandbox-only (same extension
+Library dir, host never sees it), device-only and excluded from backup, admission-gated
+(two kept corrections to believe), slur-blocklist screened on BOTH words, capacity-capped with
+LRU eviction, no timestamps — and reversible: an explicit revert removes the pair so a
+rejection is never fought by a stale acceptance. The host's existing "Clear learned words"
+wipe token clears this store too.
+
 **Apple on-device intelligence (approved 2026-08-25, [PLANNED — no build does this yet;
 this paragraph activates with the Foundation Models judge]).** The keyboard may show the
 in-progress draft to APPLE'S ON-DEVICE system model (Foundation Models framework) to judge
@@ -203,6 +216,7 @@ CI rule CI-4e fails any PR that changes the signal schema without changing this 
 | ❌ | Your date of birth (age gate) | used to compute 18+, then discarded | — | — | — | n/a |
 | ❌ | Which apps you shielded, in readable form | Apple's opaque `ApplicationToken`s — Aura cannot read them either | — | — | — | n/a |
 | ✅ | **Learned vocabulary** — single words typed twice or restored by revert | Keyboard extension sandbox (never App Group) | `CompleteUntilFirstUserAuthentication` | **Excluded** | Until demoted, evicted (cap 1000, LRU), or wiped | "Clear learned words" + "delete everything" |
+| ✅ | **Accepted corrections** — single `literal→corrected` word pairs kept twice (the "autocorrect was right" record) | Keyboard extension sandbox (never App Group) | `CompleteUntilFirstUserAuthentication` | **Excluded** | Until reverted, evicted (cap 1000, LRU), or wiped | "Clear learned words" + "delete everything" |
 | ✅ | **Escalation level** (3 values) + rounded timestamp + rule id | App Group file | `CompleteUntilFirstUserAuthentication` (extensions must read it while locked) | **Excluded** | Drained by the host app; ring of 64, ≤1 h | via "delete everything" |
 | ✅ | **Reflection transcripts** — what you and the bot said | Host app document | `Complete` | **Excluded** | **90 days default**, user-adjustable incl. "keep forever"; hard cap 2 000 entries | per-entry + delete all |
 | ✅ | **Your rules and goal text** — written by you, in Aura | Host app document | `Complete` | **Excluded** | Until you delete them | per-rule + delete all |

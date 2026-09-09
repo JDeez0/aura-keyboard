@@ -17,6 +17,39 @@ A dated record of **decisions, gates and material changes**. Newest first.
 
 ---
 
+## 2026-09-09 — Autocorrect "knows it was right": accepted-corrections store + revert-safety
+
+**Decision / Change:** the autocorrect system learned the ACCEPTED side of a correction. New
+`AcceptedCorrectionsStore` (durable, `pre-flight/03` carve-out) remembers `literal→corrected`
+pairs the user kept twice (typed past a correction with no revert), the controller graduates a
+kept correction at the next word boundary (`pendingAcceptedCorrection` →
+`commitAcceptedCorrection()`), and re-typing an accepted literal converges on that SAME accepted
+form — on BOTH correctors: the legacy `LexiconSuggestionEngine.autocorrection` and the active
+context-aware `TapAwareCorrector` path (`applyContextCorrection` + `scheduleCorrectionBar`),
+which now treat an accepted literal as a forced `.autocorrect(accepted)` decision. Explicitly: a
+backspace/caret-drag no longer reverts a corrected word unless the caret is still right after it
+(`revertCorrection` is now tail-anchored and `didDragCursorBy` clears the revert state).
+
+**Why:** the system previously only ever recorded *rejection*; every corrected word stayed
+tentative forever, so going back to edit re-triggered correction of settled words and a
+surviving backspace-revert deleted the *wrong* word after a caret move — "it reverts everything
+around it."
+
+**Impact:** the durable-knowledge privacy carve-out is extended by one records-class (same
+sandbox/backup/wipe discipline as learned vocabulary — founder approved for durable). Session
+revert behaviour is safer. `teh`-style literal re-typing converges on the accepted correction.
+`revertCorrection` now caret-anchors (never deletes a word that is no longer in front of the
+caret) and handles every commit style — space, word-ending punctuation, or no trailing
+character — by deleting exactly the corrected word plus its one commit character, instead of
+assuming a trailing space. Rejection always overrides acceptance, in the engine and the
+store.
+
+**Evidence:** `app-host/keyboards/ios/AcceptedCorrections.swift`,
+`AcceptedCorrectionsTests.swift`, `Autocorrect.swift`, `AuraKeyboardController.swift`,
+`pre-flight/03-privacy-posture.md`. All 622 Linux keyboard tests pass.
+
+---
+
 ## 2026-08-11 — KNOWN-12 fixed and closed; CI disabled in favor of the pre-commit gate
 
 **Change:** the launch-blocking iOS keyboard lockup (KNOWN-12, #201) is fixed by

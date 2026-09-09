@@ -385,6 +385,16 @@ public final class LexiconSuggestionEngine: SuggestionProviding {
     private var sessionWords: Set<String> = []
     private static let maxSessionWords = 64
 
+    /// literal -> corrected form the user KEPT this session — the mirror of
+    /// `sessionWords`. Seeded from the durable AcceptedCorrections store at
+    /// load and extended as corrections are committed-and-kept, so a literal
+    /// the user has already accepted a correction for is corrected to the
+    /// SAME accepted form (never re-litigated to a different candidate on
+    /// re-edit) and the pair never oscillates. In-memory only, cleared on
+    /// dismissal, exactly like `sessionWords`.
+    private var sessionAccepted: [String: String] = [:]
+    private static let maxSessionAccepted = 64
+
     /// Contacts + text-replacement pairs from `UILexicon`. Also user data:
     /// in-memory only, never written anywhere.
     private var supplementary: [String: String] = [:]
@@ -437,6 +447,16 @@ public final class LexiconSuggestionEngine: SuggestionProviding {
 
     public func autocorrection(for word: String) -> Suggestion? {
         let lowered = word.lowercased()
+        // An explicitly accepted literal→corrected pair (this session, seeded
+        // from the durable store) is a user-confirmed signal: they have kept
+        // this exact correction, so it overrides even the length heuristic —
+        // this is not a guess about a short word, it is what this user keeps.
+        // A REJECTION (`sessionWords`) always wins over an acceptance, so if
+        // this session the user has said the literal is fine, we never bring
+        // the accepted form back even if a stale acceptance is present.
+        if let accepted = sessionAccepted[lowered], !sessionWords.contains(lowered) {
+            return Suggestion(text: accepted, kind: .correction, isDefault: true)
+        }
         guard lowered.count >= Self.minimumLengthForAutocorrect else { return nil }
         guard !sessionWords.contains(lowered) else { return nil }
         guard lowered.allSatisfy({ $0.isLetter }) else { return nil }
@@ -476,6 +496,40 @@ public final class LexiconSuggestionEngine: SuggestionProviding {
         sessionWords.insert(lowered)
     }
 
+    /// Whether the user already kept a correction for this literal this
+    /// session — the partner of `hasUserKept`.
+    public func hasAcceptedCorrection(forLiteral literal: String) -> Bool {
+        sessionAccepted[literal.lowercased()] != nil
+    }
+
+    /// The corrected form the user kept for this literal this session.
+    public func acceptedCorrection(forLiteral literal: String) -> String? {
+        sessionAccepted[literal.lowercased()]
+    }
+
+    /// Record that the user kept a correction of `literal` → `corrected` (a
+    /// committed word that survived to the next word boundary without a
+    /// revert). Seeded from the durable store and extended live. Eligibility is
+    /// the durable store's own `isRecordable` so the session table and the
+    /// durable store can never diverge on what a recordable pair is.
+    public func rememberAcceptedCorrection(literal: String, corrected: String) {
+        let l = literal.lowercased()
+        let c = corrected.lowercased()
+        guard AcceptedCorrectionsStore.isRecordable(l, c) else { return }
+        if sessionAccepted.count >= Self.maxSessionAccepted,
+           sessionAccepted[l] == nil,
+           let evict = sessionAccepted.keys.first {
+            sessionAccepted.removeValue(forKey: evict)
+        }
+        sessionAccepted[l] = c
+    }
+
+    /// Drop an accepted correction — used when the user later REVERTS it, so a
+    /// rejection always wins over an earlier acceptance.
+    public func forgetAcceptedCorrection(forLiteral literal: String) {
+        sessionAccepted.removeValue(forKey: literal.lowercased())
+    }
+
     /// Merge OS-provided text replacements and contact names.
     public func setSupplementaryEntries(_ entries: [(userInput: String, documentText: String)]) {
         supplementary.removeAll(keepingCapacity: false)
@@ -489,6 +543,7 @@ public final class LexiconSuggestionEngine: SuggestionProviding {
     /// pressure.
     public func clearSessionState() {
         sessionWords.removeAll(keepingCapacity: false)
+        sessionAccepted.removeAll(keepingCapacity: false)
         supplementary.removeAll(keepingCapacity: false)
     }
 
@@ -503,6 +558,7 @@ public final class LexiconSuggestionEngine: SuggestionProviding {
     /// They are not field state and they are not this field's user text.
     public func clearFieldSessionState() {
         sessionWords.removeAll(keepingCapacity: false)
+        sessionAccepted.removeAll(keepingCapacity: false)
     }
 
     // MARK: Case

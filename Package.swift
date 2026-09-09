@@ -117,6 +117,9 @@ let package = Package(
                 "LanguageModelLoader.swift",
                 // Store logic is pure; file I/O is `#if canImport(Darwin)`.
                 "LearnedWords.swift",
+                // The accepted-corrections store: pure logic + a Darwin-only
+                // file loader, same split as LearnedWords.swift.
+                "AcceptedCorrections.swift",
                 // The App-Group container lookup is behind `#if canImport(Darwin)`, the
                 // same guard `Core/Persistence/FileStore.swift` uses. The decode and
                 // policy logic — which is all the tests touch — is pure Foundation.

@@ -514,6 +514,18 @@ final class AuraKeyboardController: UIInputViewController {
     /// better trade than guessing at unverified callback ordering.
     private var pendingRevertibleCorrection: (literal: String, corrected: String)?
 
+    /// The most recent autocorrection that was applied and NOT yet reverted.
+    /// If it survives to the next word-boundary commit (a space or
+    /// word-ending punctuation committing the following word), the user kept
+    /// it — the "the autocorrect was correct" signal — and it is recorded
+    /// into the durable acceptance store (AcceptedCorrections.swift) at that
+    /// boundary. Cleared on every revert path so a rejection is never counted
+    /// as an acceptance, and on dismissal/field-reset/drag like its revert
+    /// counterpart. In-memory only: the DURABLE copy lives in
+    /// `acceptedCorrections`, written on the commit boundary, not per
+    /// keystroke.
+    private var pendingAcceptedCorrection: (literal: String, corrected: String)?
+
     /// The pre-correction literal offered as a bar chip right after an
     /// automatic correction — the subtle "a correction just happened" signal,
     /// and the tap-to-undo. Unlike `pendingRevertibleCorrection` (consumed by
@@ -2255,6 +2267,7 @@ final class AuraKeyboardController: UIInputViewController {
         nudge.reset()
         suggestionBar?.clearSuggestions()
         pendingRevertibleCorrection = nil
+        pendingAcceptedCorrection = nil
         barRevertOffer = nil
         cachedCorrection = nil
 
@@ -2301,6 +2314,7 @@ final class AuraKeyboardController: UIInputViewController {
         nudge.reset()
         hasNonEmptySelection = false
         pendingRevertibleCorrection = nil
+        pendingAcceptedCorrection = nil
         barRevertOffer = nil
         cachedCorrection = nil
         tapBuffer.removeAll(keepingCapacity: true)
@@ -2423,7 +2437,9 @@ final class AuraKeyboardController: UIInputViewController {
     }
 
     /// Load off the keystroke path, honour any pending host wipe, and only
-    /// then expose the store to the correctors.
+    /// then expose the store to the correctors. Private to the keyboard
+    /// process — the host never sees typed text (pre-flight/03 §"Learned
+    /// vocabulary", AcceptedCorrections.swift header).
     private func loadLearnedWords() {
         let bundle = Bundle(for: AuraKeyboardController.self)
         learnedWordsQueue.async { [weak self] in
@@ -2441,16 +2457,77 @@ final class AuraKeyboardController: UIInputViewController {
         }
     }
 
+    // MARK: Accepted corrections (the "autocorrect was right" record)
+
+    /// Corrections the user kept — the durable half of the system knowing an
+    /// autocorrection was correct. Same privacy class as `learnedWords`; see
+    /// AcceptedCorrections.swift. The host's existing "clear learned words"
+    /// wipe token clears this too (both are learning of typed text).
+    private var acceptedCorrections = AcceptedCorrectionsStore()
+    private let acceptedCorrectionsQueue = DispatchQueue(label: "aura.acceptedCorrections", qos: .utility)
+
+    private func persistAcceptedCorrections() {
+        let snapshot = acceptedCorrections
+        acceptedCorrectionsQueue.async { AcceptedCorrectionsFile.save(snapshot) }
+    }
+
+    private func loadAcceptedCorrections() {
+        let bundle = Bundle(for: AuraKeyboardController.self)
+        acceptedCorrectionsQueue.async { [weak self] in
+            let blockText = bundle.url(forResource: "lexicon-blocklist", withExtension: "txt")
+                .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+            var store = AcceptedCorrectionsFile.load(
+                blockedWords: AcceptedCorrectionsStore.parseBlocklist(blockText))
+            let requested = (UserDefaults(suiteName: AuraWire.sharedContainerIdentifier)?
+                .object(forKey: AuraWire.learnedWordsWipeRequestKey) as? NSNumber)?
+                .uint64Value ?? 0
+            if store.honourWipeToken(requested) {
+                AcceptedCorrectionsFile.save(store)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.acceptedCorrections = store
+                self.seedEngineAcceptedCorrections()
+            }
+        }
+    }
+
+    /// Reflect the durable accepted-corrections into the suggestion engine's
+    /// in-memory session table, so `autocorrection(for:)` converges on the
+    /// accepted form. Idempotent; safe to call any time the store or the
+    /// engine is (re)assigned. Never touches the keystroke path.
+    private func seedEngineAcceptedCorrections() {
+        for pair in acceptedCorrections.acceptedPairs {
+            suggestionEngine?.rememberAcceptedCorrection(literal: pair.literal, corrected: pair.corrected)
+        }
+    }
+
+    /// Graduate a kept autocorrection: a correction that survived to the next
+    /// word boundary (a space, word-ending punctuation, or a bar selection)
+    /// without a revert is an ACCEPTED one — the "the autocorrect was right"
+    /// signal. Writes the durable store (off the keystroke path) and the
+    /// engine's session table. Idempotent; one-shot via `pendingAcceptedCorrection`.
+    private func commitAcceptedCorrection() {
+        guard let pending = pendingAcceptedCorrection else { return }
+        pendingAcceptedCorrection = nil
+        if acceptedCorrections.recordAcceptance(literal: pending.literal, corrected: pending.corrected) {
+            persistAcceptedCorrections()
+        }
+        suggestionEngine?.rememberAcceptedCorrection(literal: pending.literal, corrected: pending.corrected)
+    }
+
     private func loadSuggestionEngine() {
         guard !languageAssetsLoadStarted else { return }
         languageAssetsLoadStarted = true
         loadLearnedWords()
+        loadAcceptedCorrections()
 
         if let cached = Self.cachedAssets {
             suggestionEngine = LexiconSuggestionEngine(lexicon: cached.lexicon)
             contextLanguageModel = cached.model
             nextWordPredictor = cached.predictor
             requestLexiconFromSystem()
+            seedEngineAcceptedCorrections()
             scheduleDocumentSync()
             return
         }
@@ -2473,6 +2550,7 @@ final class AuraKeyboardController: UIInputViewController {
                 self.suggestionEngine = LexiconSuggestionEngine(lexicon: lexicon)
                 self.contextLanguageModel = model
                 self.nextWordPredictor = assets.predictor
+                self.seedEngineAcceptedCorrections()
                 if lexicon.isEmpty {
                     self.log.notice("lexicon empty — suggestions degraded, typing unaffected")
                 }
@@ -2983,6 +3061,13 @@ final class AuraKeyboardController: UIInputViewController {
         // "The user kept this word once already" suppresses re-correcting it —
         // read on main, applied in the result.
         let userKeptWord = engine.hasUserKept(word)
+        // An accepted literal converges on its accepted form (see
+        // `applyContextCorrection`); carried into the closure by value so the
+        // bar previews exactly what the space press will commit. Captured as
+        // plain values so the async pass holds no live engine reference.
+        let acceptedForm = engine.acceptedCorrection(forLiteral: word)
+        let acceptedOverride = acceptedForm ?? ""
+        let hasAcceptedOverride = acceptedForm != nil
         // Learned vocabulary read on main, carried into the closure by value.
         let personalWords = learnedWords.knownWords
 
@@ -2994,6 +3079,11 @@ final class AuraKeyboardController: UIInputViewController {
                 previousWord: previous, lexicon: lexicon,
                 languageModel: languageModel,
                 additionalKnownWords: personalWords)
+            // A rejection (`userKeptWord`) always wins; an accepted literal
+            // forces the accepted form; otherwise the ordinary decision stands.
+            let decision: CorrectionDecision = userKeptWord ? .leaveLiteral
+                : hasAcceptedOverride ? .autocorrect(acceptedOverride)
+                : rawDecision
             let decision = userKeptWord ? .leaveLiteral : rawDecision
             let commitTarget = TapAwareCorrector.barCommitTarget(
                 literal: word, decision: decision,
@@ -3047,16 +3137,56 @@ final class AuraKeyboardController: UIInputViewController {
     /// backspace, not `corrected.count + 1` of them — this must feel like a
     /// single undo, not a delete-and-retype.
     private func revertCorrection(_ correction: (literal: String, corrected: String)) {
+        // Only revert while the caret is still immediately after the corrected
+        // word. If the caret has moved (drag, or a host selection change) since
+        // the correction, a fixed-count `deleteBackward()` would erase a
+        // DIFFERENT word — the "it reverts everything around it" failure. The
+        // document tail is the only caret-anchored evidence that survives the
+        // async proxy; the bar-revert path already guards exactly this way
+        // (`before.hasSuffix(offer.corrected + " ")`). A stale-read miss here
+        // is safe: it degrades to a normal single backspace, never corruption.
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let correctedSuffix = correction.corrected
+        var plan: (deleteCount: Int, insert: String)
+        if before.hasSuffix("\(correctedSuffix) ") {
+            // The correction was committed by a space: delete the word and the
+            // space that committed it (exactly `revertPlan`'s contract).
+            plan = TextEditing.revertPlan(literal: correction.literal, corrected: correctedSuffix)
+        } else if before.count > correctedSuffix.count,
+                  let trailing = String(before.last),
+                  TextEditing.commitsPendingWord(trailing),
+                  before.dropLast().hasSuffix(correctedSuffix) {
+            // The correction was committed by word-ending punctuation
+            // (".", ",", "!", ...), which trails the corrected word. Delete
+            // the word and that punctuation so the user is back to their
+            // literal with no stray mark.
+            plan = (deleteCount: correctedSuffix.count + 1, insert: correction.literal)
+        } else if before.hasSuffix(correctedSuffix) {
+            // The corrected word is the exact tail with no commit character
+            // after it: delete only the word.
+            plan = (deleteCount: correctedSuffix.count, insert: correction.literal)
+        } else {
+            // Caret not after the corrected word (or the proxy is stale).
+            return
+        }
+
         modeMachine.handle(.backspaced)
-        let plan = TextEditing.revertPlan(literal: correction.literal, corrected: correction.corrected)
-        let inserted = typographic(plan.insert)
+        // A revert is the explicit opposite of acceptance — drop any pending
+        // acceptance for this literal so a rejection is never counted as one.
+        pendingAcceptedCorrection = nil
         for _ in 0..<plan.deleteCount { textDocumentProxy.deleteBackward() }
+        let inserted = typographic(plan.insert)
         textDocumentProxy.insertText(inserted)
         authorship.recordDeletion(characterCount: plan.deleteCount)
         authorship.recordInsertion(inserted)
         // The user just told us this correction was wrong — same signal as
         // rejecting it from the suggestion bar.
         suggestionEngine?.rememberUserChoice(plan.insert)
+        // And it overrides any earlier acceptance (durable or session).
+        suggestionEngine?.forgetAcceptedCorrection(forLiteral: correction.literal)
+        if acceptedCorrections.recordRejection(correction.literal) {
+            persistAcceptedCorrections()
+        }
         // And the strong learning signal: their word was right. Learned
         // immediately, not vote-counted (pre-flight/03 §"Learned vocabulary").
         if learnedWords.learnFromRevert(correction.literal) {
@@ -3699,6 +3829,15 @@ extension AuraKeyboardController: KeyboardViewDelegate {
             suggestionEngine?.clearFieldSessionState()
             suggestionBar?.clearSuggestions()
         }
+        // The caret has left the end of what was being typed, so the
+        // one-shot correction-revert affordances must end with it — otherwise
+        // a backspace or bar tap after moving the caret would revert a word
+        // that is no longer in front of the caret (the "it reverts everything
+        // around it" bug). Cleared regardless of the buffer guard above: the
+        // revert memory describes the caret position, not the buffer.
+        pendingRevertibleCorrection = nil
+        pendingAcceptedCorrection = nil
+        barRevertOffer = nil
         if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
     }
 
@@ -3857,6 +3996,13 @@ extension AuraKeyboardController: KeyboardViewDelegate {
     /// re-reading the proxy.
     @discardableResult
     private func commitPendingWord(before: String, mayAssist: Bool) -> String? {
+        // A correction applied at the PREVIOUS word boundary that survived to
+        // THIS commit is a kept acceptance — the user typed past it without
+        // reverting. Graduate it tentative → accepted now (durable + session).
+        // This is the mechanism behind "keep typing and the system knows the
+        // autocorrect was correct".
+        commitAcceptedCorrection()
+
         var committedWord: String?
         if mayAssist, let engine = suggestionEngine {
             let word = TextEditing.currentWord(before: before)
@@ -3864,10 +4010,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
                 if Self.useContextCorrector {
                     committedWord = applyContextCorrection(for: word, before: before,
                                                            engine: engine) ?? word
-                    // The word was committed untouched and is unknown: that is
-                    // one vote toward learning it (admitted at two votes —
-                    // pre-flight/03 §"Learned vocabulary"). `mayAssist` above
-                    // already excludes password/URL/email/card fields.
+                    // The word was committed untouched and is unknown...
                     if committedWord == word,
                        engine.lexicon.rank(of: word.lowercased()) == nil,
                        learnedWords.observeKeptWord(word) {
@@ -3878,6 +4021,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
                     let corrected = LexiconSuggestionEngine.matchCase(of: word, to: correction.text)
                     if replaceCurrentWord(with: corrected) {
                         pendingRevertibleCorrection = (literal: word, corrected: corrected)
+                        pendingAcceptedCorrection = (literal: word, corrected: corrected)
                     }
                 }
             }
@@ -3938,6 +4082,28 @@ extension AuraKeyboardController: KeyboardViewDelegate {
                                         engine: LexiconSuggestionEngine) -> String? {
         guard !engine.hasUserKept(word) else { return nil }
 
+        // A literal the user has previously KEPT correcting to a specific
+        // form converges on that SAME form — the durable "the autocorrect was
+        // correct" knowledge. Re-typing an accepted literal settles on the
+        // accepted correction instead of re-deriving a fresh decision (which
+        // could land on a different candidate, or leave the literal alone).
+        // Mirrors `LexiconSuggestionEngine.autocorrection`'s `sessionAccepted`
+        // override, so the legacy and context-aware correctors agree. The
+        // learned-vocabulary and acceptance states are mutually exclusive by
+        // construction (a word that keeps being corrected is never learned;
+        // reverting removes the acceptance), so no extra known-word guard is
+        // needed here.
+        if let accepted = engine.acceptedCorrection(forLiteral: word) {
+            let cased = LexiconSuggestionEngine.matchCase(of: word, to: accepted)
+            if replaceCurrentWord(with: cased) {
+                pendingRevertibleCorrection = (literal: word, corrected: cased)
+                pendingAcceptedCorrection = (literal: word, corrected: cased)
+                barRevertOffer = (literal: word, corrected: cased)
+                return cased
+            }
+            return nil
+        }
+
         let previous = previousWord(in: before, currentWord: word)
         let decision: CorrectionDecision
         if let cached = cachedCorrection, cached.word == word, cached.previous == previous {
@@ -3965,6 +4131,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         let cased = LexiconSuggestionEngine.matchCase(of: word, to: target)
         if replaceCurrentWord(with: cased) {
             pendingRevertibleCorrection = (literal: word, corrected: cased)
+            pendingAcceptedCorrection = (literal: word, corrected: cased)
             barRevertOffer = (literal: word, corrected: cased)
             return cased
         }
@@ -4123,8 +4290,14 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
             textDocumentProxy.insertText(restored)
             authorship.recordInsertion(restored)
             // Same signal as rejecting the correction any other way: stop
-            // changing this word for the rest of the session.
+            // changing this word for the rest of the session — and a rejection
+            // overrides any earlier durable/session acceptance of it.
+            pendingAcceptedCorrection = nil
             suggestionEngine?.rememberUserChoice(offer.literal)
+            suggestionEngine?.forgetAcceptedCorrection(forLiteral: offer.literal)
+            if acceptedCorrections.recordRejection(offer.literal) {
+                persistAcceptedCorrections()
+            }
             if learnedWords.learnFromRevert(offer.literal) {
                 persistLearnedWords()
             }
@@ -4133,10 +4306,19 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
             return
         }
 
+        // Any OTHER bar action is a commit of the current word, so a PRIOR
+        // corrected word that survived up to here is graduated as accepted.
+        commitAcceptedCorrection()
+
         if suggestion.kind == .literal {
             // The user is telling us the word is fine. Stop offering to change
-            // it for the rest of the session.
+            // it for the rest of the session — and override any earlier
+            // acceptance, since the user's own spelling now wins.
             suggestionEngine?.rememberUserChoice(word)
+            suggestionEngine?.forgetAcceptedCorrection(forLiteral: word)
+            if acceptedCorrections.recordRejection(word) {
+                persistAcceptedCorrections()
+            }
             // An explicit "my word is right" tap carries revert strength.
             if learnedWords.learnFromRevert(word) {
                 persistLearnedWords()
