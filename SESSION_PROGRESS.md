@@ -17,6 +17,18 @@ A dated record of **decisions, gates and material changes**. Newest first.
 
 ---
 
+## 2026-09-09 — Remove the "fm1 no available" banner (gh#256 spike off)
+
+**Change:** the Foundation Models diagnostic spike was left ON, so every keyboard
+appearance printed its availability verdict ("fm1 avail NO <reason>" — always NO on
+devices without Apple Intelligence) into the suggestion bar, where it sat on top
+of the keyboard. The spike answered its question (framework reachable, daemon
+unavailable on this hardware); `runFoundationModelsSpike` is now **false** so the
+banner no longer appears. Code stays behind the flag for a future
+Apple-Intelligence device.
+
+---
+
 ## 2026-09-09 — "Keys appear but don't respond" — empty-hit-map self-heal
 
 **Investigation:** the intermittent dead-keyboard bug (keys render, taps do nothing, only

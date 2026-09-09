@@ -73,7 +73,13 @@ final class AuraKeyboardController: UIInputViewController {
     /// gh#256: run the Foundation Models spike on appearance. Diagnostic
     /// builds only — flip OFF (or delete with the spike file) once the spike
     /// has reported. Once per process, tracked by the launched flag.
-    static let runFoundationModelsSpike = true
+    /// gh#256: this diagnostic proved the framework is reachable from the
+    /// keyboard process but is UNAVAILABLE on devices without Apple
+    /// Intelligence — every appearance printed "fm1 avail NO" over the top
+    /// of the keyboard. The spike has answered its question; leave it OFF
+    /// unless actively re-running the diagnostic on an Apple-Intelligence
+    /// device.
+    static let runFoundationModelsSpike = false
     static var foundationModelsSpikeLaunched = false
 
     // MARK: - Logging
