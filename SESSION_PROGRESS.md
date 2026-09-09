@@ -17,6 +17,37 @@ A dated record of **decisions, gates and material changes**. Newest first.
 
 ---
 
+## 2026-09-09 — "Keys appear but don't respond" — empty-hit-map self-heal
+
+**Investigation:** the intermittent dead-keyboard bug (keys render, taps do nothing, only
+dismiss-and-re-show works; reproducible via iMessage image-**Reply**). Critical re-reading of the
+touch path (`TouchDecoder.bestCandidate` resolves every tap to SOME key and only returns nil on
+an EMPTY list) narrows the mechanism: it is NOT stale-but-populated geometry (which would pick
+the nearest *wrong* key), it is an EMPTY `cachedCandidates`/`hitTargets` on the view receiving
+the touch. With an empty hit map, `KeyboardView.hitTest` bailed to `super.hitTest`, handing the
+touch to a bare `KeyView` with NO wired touch handling in unified-dispatch mode — a silent
+dead-tap. Dismiss/re-show forces a fresh layout that repopulates the cache, which is why it
+always fixes it.
+
+**Change (KeyboardView.swift, hit-arbitration):** `hitTest` in unified mode now returns `self`
+(the container) for any in-bounds, interactive touch even when the hit map is empty — never a
+handler-less `KeyView`. `arbitratedKey` self-heals an empty map by re-solving the key frames from
+the CURRENT bounds (the same geometry painting uses, reconstructed at tap time) and retries once,
+storing the rebuild so the next touch is a cache hit. New `KeyboardView.selfHealCount` diagnostic
+counts self-heals so a device capture can confirm the mechanism (should climb 1:1 with the
+symptom). Normal path unchanged (cached lookup; the full re-solve only ever runs on a miss).
+
+**Impact:** a painted-but-empty keyboard now becomes tappable on its first tap instead of
+requiring dismiss/re-show. No paint change; no new persisted state.
+
+**Verification still required (not possible on Linux, UIKit-gated):** a Mac build + on-device
+check — confirm `selfHealCount` climbs on the iMessage image-Reply repro, and that the bug is
+gone. Parse-check + existing 936 tests + privacy/whitespace pass.
+
+**Evidence:** `KeyboardView.swift`, `TouchDecoder.swift` (bestCandidate semantics).
+
+---
+
 ## 2026-09-09 — Contractions: auto-commit where decisive, one-tap suggestions elsewhere
 
 **Decision / Change:** made typing contractions ("we're", "you're", "its") natural and

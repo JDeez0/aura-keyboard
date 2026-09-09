@@ -469,50 +469,110 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
 
     // MARK: Hit arbitration
 
-    /// Route every touch that lands on the key grid to the single most-likely
-    /// key, decided by Bayesian Touch Distance over all keys at once, rather
-    /// than to whichever overlapping `KeyView` UIKit happens to hit-test first.
-    ///
-    /// Only touches inside this view's own bounds are arbitrated; anything the
-    /// grid does not cover (it has no other interactive subviews) falls back to
-    /// the default behaviour. The winning key is handed the touch and does its
-    /// normal `UIControl` tracking from there.
-    /// Flat candidate index for `TouchDecoder`, rebuilt in `layoutSubviews`.
+    /// Device-capture diagnostic: how many times a tap hit an EMPTY hit map
+    /// and had to self-heal by re-solving. Zero on a healthy path; a live
+    /// capture that shows this climbing 1:1 with the "keys appear but do not
+    /// respond" symptom confirms the empty-cache mechanism. UIKit-gated, so it
+    /// is only observable on-device (debugger/log), not in Linux tests.
+    public static var selfHealCount: Int = 0
+
+    /// Flat candidate index for `TouchDecoder`, rebuilt in `layoutSubviews`
+    /// and, on a miss, by `rebuildHitCache`. This is the ONLY copy of the hit
+    /// geometry the touch path consults; painting reads it too, so the two can
+    /// never disagree.
     private var cachedCandidates: [TouchDecoder.Candidate<KeyView>] = []
 
     /// The single most-likely key for a touch at `point`, by Bayesian Touch
     /// Distance over all keys at once.
+    ///
+    /// `bestCandidate` resolves EVERY point to some candidate and only returns
+    /// nil on an EMPTY list, so the only way a painted, interactive keyboard
+    /// drops a tap here is an empty `cachedCandidates` — a view hit-tested
+    /// before its hit map was ever populated. That is the dead-key symptom:
+    /// keys drawn, cache empty, tap resolved to nothing. Recover by re-solving
+    /// the map from the CURRENT bounds — the geometry painting would now use —
+    /// and retry once; the rebuild is stored so the next touch is a cache hit.
     private func arbitratedKey(at point: CGPoint) -> KeyView? {
-        guard !cachedCandidates.isEmpty else { return nil }
+        if let cached = TouchDecoder.bestCandidate(
+                for: (x: Double(point.x), y: Double(point.y)),
+                among: cachedCandidates) {
+            return cached
+        }
+        // Empty cache: self-heal from the current bounds, then retry. `bounds`
+        // is the view's live CGRect, matching what painting would now use.
+        rebuildHitCache(forBounds: bounds)
         return TouchDecoder.bestCandidate(for: (x: Double(point.x), y: Double(point.y)),
                                           among: cachedCandidates)
+    }
+
+    /// Rebuild `hitTargets`/`cachedCandidates` for `forBounds` — frames only,
+    /// no view mutation (no `view.frame`, no `applyMetrics`), so it is safe to
+    /// call mid-touch. Mirrors `layoutSubviews`'s frame arithmetic (solve →
+    /// tile → pixel-align); keep the two identical or hit and paint diverge.
+    /// Justified only as a rare self-heal: the normal path stays the cached
+    /// lookup, and the full solve stays out of `hitTest`.
+    private func rebuildHitCache(forBounds bounds: CGRect) {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let solveBounds = LayoutRect(x: 0, y: 0,
+                                     width: Double(bounds.width),
+                                     height: Double(bounds.height))
+        let m = KeyboardMetrics.metrics(containerWidth: Double(bounds.width),
+                                        idiom: idiom,
+                                        isLandscape: isLandscape(width: bounds.width),
+                                        safeArea: currentSafeArea())
+        let frames = KeyboardLayoutSolver.solve(layout: layoutModel, in: solveBounds, metrics: m)
+        let tiled = KeyboardLayoutSolver.tile(frames, in: solveBounds)
+        let scale = max(traitCollection.displayScale, 1)
+        var map: [(view: KeyView, frame: CGRect)] = []
+        for (rowIndex, rowFrames) in frames.enumerated() {
+            guard rowIndex < keyViews.count else { break }
+            for (keyIndex, rect) in rowFrames.enumerated() {
+                guard keyIndex < keyViews[rowIndex].count else { break }
+                map.append((view: keyViews[rowIndex][keyIndex],
+                            frame: Self.pixelAligned(tiled[rowIndex][keyIndex], scale: scale)))
+            }
+        }
+        hitTargets = map
+        cachedCandidates = map.map { target in
+            TouchDecoder.Candidate(id: target.view,
+                                   frame: LayoutRect(x: Double(target.frame.minX),
+                                                     y: Double(target.frame.minY),
+                                                     width: Double(target.frame.width),
+                                                     height: Double(target.frame.height)))
+        }
+        Self.selfHealCount += 1
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard Self.useBayesianHitTesting,
               isUserInteractionEnabled, !isHidden, alpha > 0.01,
-              self.point(inside: point, with: event),
-              !hitTargets.isEmpty
+              self.point(inside: point, with: event)
         else {
+            // Non-interactive, hidden, or outside our bounds: not ours to take.
             return super.hitTest(point, with: event)
         }
 
-        guard let winner = arbitratedKey(at: point) else {
-            return super.hitTest(point, with: event)
-        }
+        // `arbitratedKey` is also the self-heal: an EMPTY hit map (a view
+        // hit-tested before its first layout populated the cache) is rebuilt
+        // here from current bounds, so `winner` is non-nil whenever any key
+        // geometry exists at all.
+        let winner = arbitratedKey(at: point)
         if Self.useUnifiedTouchDispatch {
             // The globe key must receive REAL UIControl touches —
             // `handleInputModeList(from:with:)` is wired to its control events
             // and cannot be driven through the container path.
-            if winner.spec.action == .nextInputMode { return winner }
-            // Everything else: the container takes the touch and dispatches in
-            // `touchesBegan` — one tracker per touch, so a second finger on an
-            // already-pressed key still registers (the "ll" fix).
+            if let winner, winner.spec.action == .nextInputMode { return winner }
+            // Everything else: the container owns the touch and dispatches it
+            // in `touchesBegan`. We return `self` even when `winner` is nil — a
+            // bare `KeyView` has NO wired touch handling in unified mode, so
+            // handing it the touch was the dead-tap failure (keys painted,
+            // cache empty, tap dropped). The container drops or self-heals it.
             return self
         }
         // Legacy path: hand the touch to the arbitrated key; UIControl tracks
         // it from there (one touch per key — the dropped-press limitation).
-        return winner
+        guard let legacyWinner = winner else { return super.hitTest(point, with: event) }
+        return legacyWinner
     }
 
     /// Unified dispatch accepts a thin band ABOVE the grid (`topTouchSlop`):
