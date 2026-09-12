@@ -526,6 +526,23 @@ extension on `intervalWillEndWarning`). **Unverified on hardware.**
 schedule with a 14-minute warning fire at T+1 min, does it fire with the device idle, does
 `repeats: true` help. Tracked as KNOWN-6.
 
+### R36. Needle embedding quality is unverified and its adoption strains the count-only insight rule
+Filed 2026-10-04 with OD-11 (`03-build-plan.md` §8; decision brief `17-needle-integration-decision.md`).
+Two separable risks from adopting the Cactus needle model for §A.5 reflection-memory retrieval:
+
+1. **Embedding quality untested.** Whether needle's vectors actually group reflections Aura's users
+   consider related is unknown — the vendor's own benchmarks are tool-calling/extraction, not
+   Aura's regret-adjacency semantics. A 35 MB model that does not help is dead weight + surface.
+   **Mitigation:** gate on Aura's own eval harness (does similarity match user-assessed relatedness?)
+   before wiring anything downstream of it; keep the full 20-layer weights behind a `--layers 8`
+   fallback. **Requires a physical-device spike** — the only genuinely open engineering item.
+2. **Scope pressure toward narrative.** "Semantic similarity" naturally invites "you're more X on
+   Sundays", which violates the load-bearing count-only insight rule (`InsightsCalculator`; 28.6%
+   false-positive rationale). **Mitigation:** ship only the *retrieval* form in v1 (surface, don't
+   diagnose); any narrative is a founder-gated v2 decision (OD-11 sub-decision).
+**Also note:** do **not** substitute the Cactus *engine* for `libneedle.a` — its license is a
+$2M-funding-or-$2M-revenue cap (17 §6), layered on R23's license-review discipline.
+
 ---
 
 ## Heatmap
@@ -536,7 +553,7 @@ Severity ↓
 ☠️ Existential   R4                 R3  R31                   R1  R2*  R5  R30*
 ⚠️ Serious       R18 R21 R22        R9 R12 R13 R19 R20 R28    R6 R7 R8 R10 R11 R14 R15 R16
                                     R32 R34                   R29 R33
-•  Manageable    R23 R26 R27        R24 R25 R35               R17*
+•  Manageable    R23 R26 R27        R24 R25 R35 R36            R17*
 ```
 `*` = high likelihood but mitigated by design or by a stated boundary (deferral, Swift-only keyboard,
 the R30 timing boundary). **R1 lost its asterisk on 2026-07-26**: its mitigation rested on a claim that

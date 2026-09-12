@@ -17,6 +17,13 @@ A dated record of **decisions, gates and material changes**. Newest first.
 
 ---
 
+## 2026-10-04 — OD-11: adopt the needle model for reflection-memory retrieval (§A.5); recommend retrieval-only scope
+
+**Decision / Change:** filed the needle integration as **OD-11** in `03-build-plan.md` §8 and risk **R36** in `04-risk-register.md`, backed by decision brief [`planning/17-needle-integration-decision.md`](planning/17-needle-integration-decision.md). Recommendation: **adopt needle, in scope, only for §A.5 reflection-memory retrieval** — embed each reflection, surface a "resembles a past reflection" card beside the current one. Key findings: needle is **not** a chat model (cannot replace the bot, OD-1); cannot run in the keyboard process (memory/latency); cannot classify in real time (the host never sees raw text — `RuleEvaluator` is enum-only); and the **Cactus engine variant is disqualified on license** (a $2M-funding-or-$2M-revenue cap) — use only `libneedle.a` (Apache-2.0), statically linked into `AuraHost` via Swift FFI.
+**Why:** §A.5 ("bot references past reflections over time") is in scope, and needle's embeddings upgrade it from structural/count matching to semantic similarity — the one needle capability that survives Aura's gates. The research (three-iteration deep dive) ruled out every other needle use on evidence.
+**Impact:** if approved, adds a new host-app model dependency + a 5th `StoreFile` for vectors (wired into `erase()`/`exportJSON()`), and a "resembles a past reflection" retrieval card. **Does not** touch the keyboard, the bot, or the shield. One open product sub-decision (17 §5): retrieval card (ship) vs. narrative (defer) — recommendation is retrieval, consistent with the count-only insight rule.
+**Evidence:** `planning/17-needle-integration-decision.md`; `03-build-plan.md` §8 OD-11; `04-risk-register.md` R36; research appendix `~/needle_in_aura_FINAL.md` (supersedes `~/needle_in_aura_ios_path.md`, `~/needle_in_aura_deep_analysis.md`). Open engineering item = half-day `libneedle.a` static-link spike on a physical iPhone 15 (R36).
+
 ## 2026-09-09 — Remove the "fm1 no available" banner (gh#256 spike off)
 
 **Change:** the Foundation Models diagnostic spike was left ON, so every keyboard
@@ -209,6 +216,25 @@ convergence). `docs/KNOWN-ISSUES.md` KNOWN-10, KNOWN-11.
 
 Apple Individual developer account confirmed (Team ID in `notes/apple-account.md`, not this repo — founder is Account Holder) · bundle ID `com.jasper.aura` locked · Phase-1 iOS keyboard skeleton added · Family Controls entitlement walkthrough, FDA-lawyer briefing, privacy posture and spike runbooks written · original pitch deck preserved verbatim and critically analysed; the headline "real-time content → disable apps" feature found impossible on consumer iOS after a nine-path investigation, and the product re-scoped around the in-keyboard surface.
 **Evidence:** commits `eb56e0a`, `ef7e625`, `394b10a`, `3d640d3`.
+
+---
+
+## 2026-09-09 — Dead keys: self-heal fix pushed, stale ipa identified, lifecycle investigation underway
+
+**Bug:** keys appear but don't respond — taps are silently dropped. The user's repro is a present/dismiss/re-present lifecycle pattern (tap image → reply → exit reply while still touching image → tap typing bar → dead keys). Always in "weird niche cases" where the keyboard was already up in a non-standard capacity.
+
+**What was done:**
+- Self-heal fix (81b9ac1) pushed to `origin/main` — rebuilds empty hit cache on tap miss
+- FM1 diagnostic banner off (2b22590) pushed to `origin/main`
+- **Critical finding:** the `.ipa` the user tested (AuraHost(1).ipa, Sep 9 17:31) was built from OLD code — remote main was at 8707670, the fixes weren't pushed yet. The self-heal fix has **never been tested on-device**.
+- Lifecycle investigation: traced the full present/dismiss/re-present path through `viewWillAppear` → `viewDidLayoutSubviews` → `KeyboardView.layoutSubviews` → `cachedCandidates` population. The self-heal covers the gap between layout and first tap.
+- `neutralizeForeignRecognizerDelays()` suppresses the system gesture gate that eats buffered touches
+- `useContentDrivenHeightChain = true` means `teardownForDismissal()` does NOT zero `keyboardView.frame`, so stale geometry isn't the issue in the active path
+- No second mechanism found that would cause persistent dead keys even with the self-heal fix working
+
+**Next step:** user must rebuild via Codemagic (fresh build from new code) and retest the exact repro. If dead keys persist even with the fix in the binary, there's a second mechanism to investigate.
+
+**Evidence:** commits `2b22590`, `81b9ac1`; `git ls-remote origin main` confirmed fix was not on remote when ipa was built; `KeyboardView.swift` hit-test/touch/lifecycle code; `AuraKeyboardController.swift` lifecycle and teardown code.
 
 ---
 
