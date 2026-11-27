@@ -3130,7 +3130,17 @@ final class AuraKeyboardController: UIInputViewController {
         guard !hasNonEmptySelection else { return false }
 
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
-        let plan = TextEditing.replacementPlan(precedingText: before, replacement: replacement)
+        // `documentContextAfterInput` is the only evidence that the word does
+        // not end here. Without it a caret placed inside a settled word makes
+        // `currentWord` return a prefix, and a length-changing replacement
+        // leaves the rest of the word stranded after the insertion — extra
+        // characters nobody typed (gh#257). `replacementPlan` answers that case
+        // with an empty plan, and this guard refuses the edit so the keystroke
+        // the user actually pressed (space, punctuation, bar tap) still lands.
+        let after = textDocumentProxy.documentContextAfterInput ?? ""
+        let plan = TextEditing.replacementPlan(precedingText: before,
+                                              followingText: after,
+                                              replacement: replacement)
         guard plan.deleteCount > 0 else { return false }
         let inserted = typographic(plan.insert)
         for _ in 0..<plan.deleteCount { textDocumentProxy.deleteBackward() }

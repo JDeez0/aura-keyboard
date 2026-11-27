@@ -729,10 +729,40 @@ public enum TextEditing {
         return String(characters.reversed())
     }
 
+    /// True when the cursor is in the middle of a word, judged by the text
+    /// AFTER it (founder report, 2026-08-19: "finish typing a word, autocorrect
+    /// works, continue typing, then go back to change the word I had typed and
+    /// the keyboard adds characters that shouldn't be there").
+    ///
+    /// Every other function here reads only the text before the cursor, which
+    /// makes "the current word" the fragment to the left of the cursor. That is
+    /// correct while typing forwards and wrong the moment the user goes back
+    /// into a settled word: a replacement then removes the fragment, inserts
+    /// itself, and leaves the rest of the word stranded behind the cursor as
+    /// characters nobody typed. There is no safer delete count for that case —
+    /// a partial replacement is the same debris, smaller — so the only correct
+    /// answer is to decline the edit and let the user's own keystroke through.
+    ///
+    /// Empty text is NOT mid-word: a stale or empty proxy reading must behave
+    /// exactly as it did before this guard existed.
+    public static func isCaretInsideWord(after text: String) -> Bool {
+        guard let next = text.first else { return false }
+        return !isWordBoundary(next)
+    }
+
     /// How many `deleteBackward()` calls and what text to insert, to swap the
     /// current word for `replacement`.
+    ///
+    /// `followingText` is `documentContextAfterInput`. When the cursor sits
+    /// inside a word the plan is empty (`deleteCount == 0`), which callers
+    /// already treat as "there was nothing to replace" and refuse the edit.
+    /// See `isCaretInsideWord(after:)` for why refusing beats a shorter delete.
     public static func replacementPlan(precedingText: String,
+                                       followingText: String = "",
                                        replacement: String) -> (deleteCount: Int, insert: String) {
+        guard !isCaretInsideWord(after: followingText) else {
+            return (deleteCount: 0, insert: replacement)
+        }
         let word = currentWord(before: precedingText)
         return (deleteCount: word.count, insert: replacement)
     }
