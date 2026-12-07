@@ -117,6 +117,14 @@ error before (2026-09-09 session log). They are held for a Mac build:
    colour below the keys, the exact pathology the clear background was
    introduced to kill. The cap is a judgement with no measurement behind it yet.
 
+> **Follow-up, 2026-12-07:** `docs/fixes/height-diagnosis.md` re-derives every
+> input to the height, shows that parts 1–2 cannot *add* height (a required
+> height plus a bottom pin already resolves, and the host clips the overflow),
+> and records the leading hypothesis: much of the "intermittent" variance is the
+> **by-design** 21.7 pt collapse in no-assistance fields, which looks random
+> because the list includes any host field with `autocorrectionType = .no`. It
+> also separates the diagnostic signatures the screenshot pair must distinguish.
+
 ## What would settle the rest, cheapest first
 
 1. **One screenshot pair** (same app, one "lower", one "normal", something
