@@ -510,6 +510,22 @@ final class AuraKeyboardController: UIInputViewController {
     private var sampleTimer: Timer?
     private var nudge = NudgeState()
     private var lastSpaceInsertedAt: Date?
+    /// Where the finger landed for the `.insert` key currently being activated.
+    ///
+    /// The tap trace records a character when it is actually INSERTED, not when
+    /// the key is touched down. The two are not the same event: a commit runs
+    /// in `didActivate` (punctuation commits the word BEFORE the mark is
+    /// inserted), and a touch that starts on a key and slides off never
+    /// activates at all. Recording at touch-down put the trace one character
+    /// ahead exactly at a punctuation commit and left phantom entries after a
+    /// slide-off, so the trace no longer described the word either time
+    /// (2026-12-07 review findings 1 and 3).
+    private var pendingInsertionPoint: TouchDecoder.Point?
+    /// Whether the word committed by the previous space was refused (a
+    /// mid-word caret, an untrusted caret, or nothing typed). Read by the
+    /// double-space shortcut in `insertSpace`, which must not manufacture a
+    /// sentence end inside a word Aura declined to touch.
+    private var lastSpaceCommitDeclined = false
     private var nextKeyboardControlIsWired = false
 
     /// Set the instant `insertSpace()` silently applies an autocorrection, so
@@ -521,15 +537,18 @@ final class AuraKeyboardController: UIInputViewController {
     /// backspace. In-memory only, cleared on dismissal — same rule as
     /// `Autocorrect.swift`'s `sessionWords`: this is user text.
     ///
-    /// Deliberately NOT cleared from `selectionDidChange`: `insertText`'s own
-    /// selection-change side effects are not something this file can verify
-    /// the ordering of without a device, and clearing it there risks wiping
-    /// the flag before the user ever gets to use it. The residual gap this
-    /// leaves — an external cursor move between the correction and the
-    /// backspace still reverts the word — is a rare sequence with a
-    /// recoverable failure mode (an extra backspace fixes it), which is a
-    /// better trade than guessing at unverified callback ordering.
-    private var pendingRevertibleCorrection: (literal: String, corrected: String)?
+    /// Still not cleared from `selectionDidChange` — `insertText`'s own
+    /// selection-change side effects cannot be ordered reliably without a
+    /// device, and clearing there risks wiping the flag before the user can
+    /// use it. Instead `prefixBeforeWord` closes the residual gap KNOWN-9
+    /// recorded: it is the text before the corrected word at the moment the
+    /// revert was armed, and `revertPlan` refuses unless the document still
+    /// has exactly that prefix. A caret move always changes it, so an external
+    /// move between the correction and the backspace can no longer revert a
+    /// different occurrence of the word — the backspace falls through to one
+    /// ordinary delete (gh#259).
+    private var pendingRevertibleCorrection: (literal: String, corrected: String,
+                                              prefixBeforeWord: String)?
 
     /// The most recent autocorrection that was applied and NOT yet reverted.
     /// If it survives to the next word-boundary commit (a space or
@@ -2345,6 +2364,7 @@ final class AuraKeyboardController: UIInputViewController {
         barRevertOffer = nil
         cachedCorrection = nil
         tapBuffer.removeAll()
+        pendingInsertionPoint = nil
         lastSyncedPrecedingText = nil
         suggestionEngine?.clearFieldSessionState()
         suggestionBar?.clearSuggestions()
@@ -2949,6 +2969,20 @@ final class AuraKeyboardController: UIInputViewController {
         }
         lastSyncedPrecedingText = before
 
+        // A witnessed caret move ends the revert affordance (KNOWN-9). The
+        // proxy cannot attribute selection changes to us or to the host, so the
+        // evidence used here is the document: the text that preceded the
+        // corrected word when the revert was armed must still precede the
+        // caret. If it does not, the caret moved somewhere before that word and
+        // a backspace is no longer an undo of it. Only that direction is
+        // cleared here — the exact-position check lives in
+        // `TextEditing.revertPlan(…prefixBeforeWord:)`, at the moment the
+        // backspace is actually pressed, where a stale read cannot fire it.
+        if let pending = pendingRevertibleCorrection,
+           !before.hasPrefix(pending.prefixBeforeWord) {
+            pendingRevertibleCorrection = nil
+        }
+
         modeMachine.handle(.contextChanged(precedingText: before))
         rebuildLayout()
         updateSuggestions(precedingText: before)
@@ -3178,7 +3212,17 @@ final class AuraKeyboardController: UIInputViewController {
     }
 
     /// Replace the word before the cursor. Returns false when there was nothing
-    /// to replace.
+    /// to replace, or when the caret is not demonstrably at the end of a word
+    /// Aura typed.
+    ///
+    /// The caret-trust veto applies to an explicit bar tap as well as to an
+    /// automatic commit. A tap is a choice the user made, but the bar they
+    /// tapped may have been rendered for a word that is no longer in front of
+    /// the caret: bar refresh is asynchronous, and a caret move does not wait
+    /// for it. Refusing that tap costs one suggestion; applying it to the wrong
+    /// word strands characters, which is the bug this whole change exists to
+    /// stop. The empty-word case (a prediction) is an insertion, not a
+    /// replacement, and needs no such proof.
     @discardableResult
     private func replaceCurrentWord(with replacement: String) -> Bool {
         // A replacement is a run of `deleteBackward()` calls, and the proxy has
@@ -3190,6 +3234,37 @@ final class AuraKeyboardController: UIInputViewController {
         guard !hasNonEmptySelection else { return false }
 
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let word = TextEditing.currentWord(before: before)
+        // Read once: the two proxy reads are separate messages to the host, and
+        // a decision must not straddle two different snapshots.
+        let after = textDocumentProxy.documentContextAfterInput ?? ""
+
+        // Nothing to replace: the caret is after a boundary and the tap is a
+        // PREDICTION insertion, not a correction of a word. The gh#257 guard
+        // used to refuse these silently (`deleteCount > 0` below), which turned
+        // a next-word tap into a bare space; there is no word here to corrupt.
+        if word.isEmpty {
+            let inserted = typographic(replacement)
+            textDocumentProxy.insertText(inserted)
+            authorship.recordInsertion(inserted)
+            return true
+        }
+
+        // The second, independent veto (2026-12-07 investigation). The
+        // after-read is one signal and it can be stale or empty; the tap trace
+        // is a synchronous record of the characters Aura itself inserted for
+        // this word. If the two disagree — or there is no trace at all — the
+        // caret is not at the end of a word Aura typed and the automatic edit
+        // is declined. See `TextEditing.commitIsTrustworthy`.
+        // Only when the trace is populated at all: `useContextCorrector` false
+        // means there is no record to compare with, and the legacy corrector
+        // must keep working (review finding 2).
+        if Self.useContextCorrector,
+           !TextEditing.commitIsTrustworthy(currentWord: word,
+                                            typedWord: tapBuffer.typedWord,
+                                            followingText: after) {
+            return false
+        }
         // `documentContextAfterInput` is the only evidence that the word does
         // not end here. Without it a caret placed inside a settled word makes
         // `currentWord` return a prefix, and a length-changing replacement
@@ -3197,7 +3272,6 @@ final class AuraKeyboardController: UIInputViewController {
         // characters nobody typed (gh#257). `replacementPlan` answers that case
         // with an empty plan, and this guard refuses the edit so the keystroke
         // the user actually pressed (space, punctuation, bar tap) still lands.
-        let after = textDocumentProxy.documentContextAfterInput ?? ""
         let plan = TextEditing.replacementPlan(precedingText: before,
                                               followingText: after,
                                               replacement: replacement)
@@ -3224,7 +3298,8 @@ final class AuraKeyboardController: UIInputViewController {
     /// bug — the flag had already been consumed here, so nothing happened at
     /// all.
     @discardableResult
-    private func revertCorrection(_ correction: (literal: String, corrected: String)) -> Bool {
+    private func revertCorrection(_ correction: (literal: String, corrected: String,
+                                                 prefixBeforeWord: String)) -> Bool {
         // Only revert while the caret is still immediately after the corrected
         // word. If the caret has moved (drag, or a host selection change) since
         // the correction, a fixed-count `deleteBackward()` would erase a
@@ -3238,7 +3313,8 @@ final class AuraKeyboardController: UIInputViewController {
         // function is only the wiring around it.
         guard let plan = TextEditing.revertPlan(precedingText: before,
                                                 literal: correction.literal,
-                                                corrected: correction.corrected) else {
+                                                corrected: correction.corrected,
+                                                prefixBeforeWord: correction.prefixBeforeWord) else {
             // Caret not after the corrected word (or the proxy is stale).
             // Nothing is deleted here — the caller falls through to the normal
             // backspace path, so the key the user pressed still does its job.
@@ -3837,17 +3913,17 @@ final class AuraKeyboardController: UIInputViewController {
 extension AuraKeyboardController: KeyboardViewDelegate {
 
     func keyboardView(_ keyboard: KeyboardView, didTouchDown spec: KeySpec, at point: CGPoint) {
+        // Any touch starts a fresh insertion point: a tap that lands on a
+        // non-insert key must not leave an earlier, unconsumed point behind for
+        // a later character to pick up.
+        pendingInsertionPoint = nil
         switch spec.action {
-        case let .insert(text):
+        case .insert:
             feedback?.characterKey()
-            // Buffer where the finger landed for this character AND which
-            // character it was, so the corrector can score the word spatially
-            // at commit and can tell whether the trace still describes the word
-            // being corrected. Inert unless enabled.
-            if Self.useContextCorrector {
-                tapBuffer.append(point: (x: Double(point.x), y: Double(point.y)),
-                                 character: text.count == 1 ? text.first : nil)
-            }
+            // Remember where the finger landed. The character itself is
+            // recorded when `insertCharacter` actually inserts it — see
+            // `pendingInsertionPoint` for why touch-down is the wrong moment.
+            pendingInsertionPoint = (x: Double(point.x), y: Double(point.y))
         case .space:
             feedback?.characterKey()
         case .backspace:
@@ -4077,8 +4153,40 @@ extension AuraKeyboardController: KeyboardViewDelegate {
     /// not. Returns what the word actually became (the correction if one was
     /// applied, otherwise the literal), which the caller cannot find out by
     /// re-reading the proxy.
+    /// What a word-boundary commit actually did.
+    ///
+    /// The distinction that matters is `declined`: an automatic replacement
+    /// was refused (a caret inside a word, an untrusted caret, a selection).
+    /// `insertSpace` must know that, because the retro-correction step that
+    /// follows rewrites the PREVIOUS word using the caret fragment as if it
+    /// were the whole next word — and it used to run even when the commit had
+    /// just declined to touch that fragment. That produced a real corruption:
+    /// editing "their the|re" and pressing space yielded "they're the re"
+    /// while the mid-word guard was working correctly (2026-12-07
+    /// investigation, mechanism M3).
+    private enum WordCommitOutcome: Equatable {
+        /// Nothing to commit: empty word, or assistance not permitted.
+        case nothing
+        /// The word is in the document as the user typed it.
+        case kept(String)
+        /// The word was replaced; the document now holds this text.
+        case corrected(String)
+        /// An automatic replacement was refused. The user's own keystroke
+        /// still lands; nothing else may act on this fragment.
+        case declined
+
+        /// The whole word as it now stands, or nil when there is no whole word
+        /// to reason about (nothing typed, or a refused fragment).
+        var committedWord: String? {
+            switch self {
+            case .nothing, .declined: return nil
+            case let .kept(word), let .corrected(word): return word
+            }
+        }
+    }
+
     @discardableResult
-    private func commitPendingWord(before: String, mayAssist: Bool) -> String? {
+    private func commitPendingWord(before: String, mayAssist: Bool) -> WordCommitOutcome {
         // A correction applied at the PREVIOUS word boundary that survived to
         // THIS commit is a kept acceptance — the user typed past it without
         // reverting. Graduate it tentative → accepted now (durable + session).
@@ -4086,15 +4194,15 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         // autocorrect was correct".
         commitAcceptedCorrection()
 
-        var committedWord: String?
+        var outcome: WordCommitOutcome = .nothing
         if mayAssist, let engine = suggestionEngine {
             let word = TextEditing.currentWord(before: before)
             if !word.isEmpty {
                 if Self.useContextCorrector {
-                    committedWord = applyContextCorrection(for: word, before: before,
-                                                           engine: engine) ?? word
+                    outcome = applyContextCorrection(for: word, before: before,
+                                                     engine: engine)
                     // The word was committed untouched and is unknown...
-                    if committedWord == word,
+                    if case let .kept(keptWord) = outcome, keptWord == word,
                        engine.lexicon.rank(of: word.lowercased()) == nil,
                        learnedWords.observeKeptWord(word) {
                         persistLearnedWords()
@@ -4103,15 +4211,21 @@ extension AuraKeyboardController: KeyboardViewDelegate {
                           correction.isDefault {
                     let corrected = LexiconSuggestionEngine.matchCase(of: word, to: correction.text)
                     if replaceCurrentWord(with: corrected) {
-                        pendingRevertibleCorrection = (literal: word, corrected: corrected)
+                        pendingRevertibleCorrection = (literal: word, corrected: corrected,
+                                                       prefixBeforeWord: String(before.dropLast(word.count)))
                         pendingAcceptedCorrection = (literal: word, corrected: corrected)
+                        outcome = .corrected(corrected)
+                    } else {
+                        outcome = .declined
                     }
+                } else {
+                    outcome = .kept(word)
                 }
             }
         }
         // The word is committed; its taps no longer describe the next word.
         if Self.useContextCorrector { tapBuffer.removeAll() }
-        return committedWord
+        return outcome
     }
 
     private func insertCharacter(_ text: String) {
@@ -4124,13 +4238,28 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         if TextEditing.commitsPendingWord(text) {
             let before = textDocumentProxy.documentContextBeforeInput ?? ""
             let mayAssist = fieldTraits.permitsTextAssistance && !hasNonEmptySelection
-            commitPendingWord(before: before, mayAssist: mayAssist)
+            // The outcome is not used here: punctuation ends the word, and the
+            // retro step is a space-only affair. It is consumed in `insertSpace`.
+            _ = commitPendingWord(before: before, mayAssist: mayAssist)
         }
 
         modeMachine.handle(.characterInserted(text))
         lastSpaceInsertedAt = nil
+        lastSpaceCommitDeclined = false
         let inserted = typographic(text)
         textDocumentProxy.insertText(inserted)
+        // Record the tap now that the character is genuinely in the document,
+        // and not at all when the character was the commit that ended the word:
+        // the trace describes the word being typed, and its entries must map
+        // one-to-one onto characters inserted. `commitPendingWord` already
+        // cleared the trace for the finished word.
+        if Self.useContextCorrector,
+           !TextEditing.commitsPendingWord(text),
+           let point = pendingInsertionPoint {
+            tapBuffer.append(point: point,
+                             character: text.count == 1 ? text.first : nil)
+        }
+        pendingInsertionPoint = nil
         // S3's ledger is updated HERE — in the key handler — and never in
         // `textDidChange`, which also fires for paste, dictation, autofill and the host
         // app writing into its own field. Those are exactly the characters S3 must not
@@ -4156,14 +4285,17 @@ extension AuraKeyboardController: KeyboardViewDelegate {
     /// keystrokes by `scheduleCorrectionBar` — so the space press does no
     /// candidate scan. The synchronous fallback covers the race where space
     /// lands before the background pass does.
-    /// Returns the word actually left in the document — the correction when
-    /// one was applied, otherwise nil. The caller needs this because the proxy
-    /// cannot be re-read synchronously to find out (see `applyRetroCorrection`).
-    @discardableResult
+    /// Returns what the commit did, not just the text: `kept` and `corrected`
+    /// both left a WHOLE word in the document, `declined` refused to touch a
+    /// fragment. The caller cannot re-read the proxy to find out, and the
+    /// distinction now gates the retro-correction step (see
+    /// `WordCommitOutcome`).
     private func applyContextCorrection(for word: String,
                                         before: String,
-                                        engine: LexiconSuggestionEngine) -> String? {
-        guard !engine.hasUserKept(word) else { return nil }
+                                        engine: LexiconSuggestionEngine) -> WordCommitOutcome {
+        // The user has said this literal is theirs; leave it, and leave it
+        // unfragmented — but it is still a whole word.
+        guard !engine.hasUserKept(word) else { return .kept(word) }
 
         // A literal the user has previously KEPT correcting to a specific
         // form converges on that SAME form — the durable "the autocorrect was
@@ -4179,12 +4311,13 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         if let accepted = engine.acceptedCorrection(forLiteral: word) {
             let cased = LexiconSuggestionEngine.matchCase(of: word, to: accepted)
             if replaceCurrentWord(with: cased) {
-                pendingRevertibleCorrection = (literal: word, corrected: cased)
+                pendingRevertibleCorrection = (literal: word, corrected: cased,
+                                               prefixBeforeWord: String(before.dropLast(word.count)))
                 pendingAcceptedCorrection = (literal: word, corrected: cased)
                 barRevertOffer = (literal: word, corrected: cased)
-                return cased
+                return .corrected(cased)
             }
-            return nil
+            return .declined
         }
 
         let previous = previousWord(in: before, currentWord: word)
@@ -4212,15 +4345,16 @@ extension AuraKeyboardController: KeyboardViewDelegate {
             || learnedWords.contains(word)
         guard let target = TapAwareCorrector.barCommitTarget(
             literal: word, decision: decision,
-            literalIsKnownWord: literalIsKnownWord) else { return nil }
+            literalIsKnownWord: literalIsKnownWord) else { return .kept(word) }
         let cased = LexiconSuggestionEngine.matchCase(of: word, to: target)
         if replaceCurrentWord(with: cased) {
-            pendingRevertibleCorrection = (literal: word, corrected: cased)
+            pendingRevertibleCorrection = (literal: word, corrected: cased,
+                                           prefixBeforeWord: String(before.dropLast(word.count)))
             pendingAcceptedCorrection = (literal: word, corrected: cased)
             barRevertOffer = (literal: word, corrected: cased)
-            return cased
+            return .corrected(cased)
         }
-        return nil
+        return .declined
     }
 
     /// The word before `currentWord` in `text`, for the language model's left
@@ -4247,7 +4381,18 @@ extension AuraKeyboardController: KeyboardViewDelegate {
 
         // Double-space → ". " (matches the system keyboard). Only within a
         // short window, and only after a word character.
+        //
+        // The caret must also be at a word tail. Pressing space twice inside a
+        // word used to turn the split into a sentence end — "defin|itely" plus
+        // two spaces became "defin. itely", a period nobody asked for
+        // (2026-12-07 investigation, mechanism M5). Two independent checks,
+        // for the same reason as the commit guard: the after-read is one
+        // signal, and `lastSpaceCommitDeclined` records that the word before
+        // the previous space was a refused fragment.
+        let after = textDocumentProxy.documentContextAfterInput ?? ""
         if mayAssist,
+           !lastSpaceCommitDeclined,
+           !TextEditing.isCaretInsideWord(after: after),
            let lastSpace = lastSpaceInsertedAt,
            Date().timeIntervalSince(lastSpace) < 1.2,
            before.hasSuffix(" "),
@@ -4272,7 +4417,10 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         // the correction if one is applied, otherwise the literal. Captured
         // rather than re-read, because the proxy cannot be read back
         // synchronously (see `applyRetroCorrection`).
-        let committedWord = commitPendingWord(before: before, mayAssist: mayAssist)
+        let outcome = commitPendingWord(before: before, mayAssist: mayAssist)
+        // Remembered for the next space in this window: the double-space
+        // shortcut must not fire on a fragment whose commit was refused.
+        lastSpaceCommitDeclined = (outcome == .declined) || (outcome == .nothing)
 
         modeMachine.handle(.spaceInserted)
         lastSpaceInsertedAt = Date()
@@ -4282,7 +4430,12 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         // With the space in, the word just committed is available as RIGHT
         // context for the word before it — which is the only thing that can
         // decide were/we're, your/you're, its/it's, their/they're, lets/let's.
-        if mayAssist, let committedWord {
+        //
+        // Only a WHOLE committed word is evidence. A declined commit is a
+        // fragment, and treating it as the next word is how
+        // "their the|re" became "they're the re": the retro step fired on
+        // letters the user was in the middle of editing (mechanism M3).
+        if mayAssist, let committedWord = outcome.committedWord {
             applyRetroCorrection(precedingBeforeSpace: before, committedWord: committedWord)
         }
 
@@ -4364,7 +4517,11 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
             // Undo the auto-commit that just happened: "corrected " becomes
             // "literal " again. Only when the document still ends with exactly
             // what we wrote — anything else means the host moved underneath us.
-            guard let offer = revertOffer, before.hasSuffix(offer.corrected + " ") else {
+            // Folded: the correction in hand holds a straight apostrophe while
+            // the document holds U+2019 (see `TextEditing.folded`), so a strict
+            // suffix test would refuse to revert every contraction.
+            guard let offer = revertOffer,
+                  TextEditing.hasFoldedSuffix(before, offer.corrected + " ") else {
                 bar.clearSuggestions()
                 return
             }

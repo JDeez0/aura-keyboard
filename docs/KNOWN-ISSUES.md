@@ -277,6 +277,15 @@ call, which would have been just as wrong under an active selection. The merge r
 was not a pre-existing bug in either branch alone, only in the naive combination of both, and was
 caught during reconciliation rather than on a device. Still unverified either way.
 
+**Update, 2026-12-07 — the accepted gap is closed, without depending on callback ordering.**
+`pendingRevertibleCorrection` now carries `prefixBeforeWord`: the text before the corrected
+word at the moment the revert was armed. `TextEditing.revertPlan(precedingText:literal:corrected:
+prefixBeforeWord:)` refuses unless the document still has exactly that prefix, and
+`syncFromDocument` drops the affordance when the prefix is gone. A caret move therefore cannot
+revert a different occurrence of the same word, and the flag is still never cleared on
+`selectionDidChange`, so the ordering question this entry recorded no longer has to be answered.
+Not compiled on a Mac and not device-verified; see `docs/fixes/caret-commit-trust.md`.
+
 ---
 
 ## ~~KNOWN-10 — Keyboard reserved home-indicator space twice, leaving a large dead gap above the system row~~ FIXED
