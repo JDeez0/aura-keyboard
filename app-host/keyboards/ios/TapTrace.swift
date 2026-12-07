@@ -108,6 +108,24 @@ public struct TapTrace: Equatable {
         entries.removeLast()
     }
 
+    /// The characters a tap can record versus the characters that can reach the
+    /// document. `insertCharacter` runs the key's text through `typographic`,
+    /// which rewrites `'` to `’` on any host with smart quotes on (the default),
+    /// so a word typed with an apostrophe is spelled with U+2019 in the document
+    /// while the trace still records the key's own U+0027. Without folding the
+    /// two, every contraction and possessive would fail alignment and silently
+    /// lose spatial scoring.
+    ///
+    /// Only the two quote forms are folded: they are the only substitution the
+    /// insertion path makes, and folding more would start forgiving real
+    /// differences between the trace and the word.
+    static func folded(_ character: Character) -> Character {
+        switch character {
+        case "\u{2019}", "\u{2018}", "\u{02BC}": return "'"
+        default: return character
+        }
+    }
+
     /// True when this trace describes exactly `word`: same characters, same
     /// order, and no extra taps.
     ///
@@ -115,7 +133,7 @@ public struct TapTrace: Equatable {
     /// is not evidence of anything; a trace of the right LETTERS is.
     public func describes(word: String) -> Bool {
         guard count == word.count, let typed = typedWord else { return false }
-        return typed == word
+        return typed.map(Self.folded) == word.map(Self.folded)
     }
 
     /// The points to hand the corrector for `word`, or nil when the trace does

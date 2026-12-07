@@ -140,6 +140,19 @@ makes the trace unusable — safe, but spatial scoring would silently stop);
 and that the fall-through backspace deletes in the right place. **A device pass
 is required before #258 and #259 can be called closed.**
 
+## Follow-up found by review, 2026-12-07
+
+`insertCharacter` runs the key's text through `typographic`, which rewrites `'`
+to `’` on any host with smart quotes enabled — the default. The trace recorded
+the key's own `'`, so `TapTrace.describes` failed for every contraction and
+possessive and spatial scoring silently switched off for those words. Nothing
+corrupted (the fail-safe direction), but it was a quality regression introduced
+by the alignment fix itself. `TapTrace.describes` now folds U+2019 / U+2018 /
+U+02BC to `'` on both sides before comparing; nothing else is folded, so a
+trace still cannot describe a word it does not spell. Pinned by
+`TapTraceTests.testTheTraceMatchesAWordTheInsertionPathMadeTypographic` and
+`testOnlyQuoteFormsAreFolded`.
+
 ## Related
 
 - gh#257 and `docs/fixes/caret-mid-word-fix.md` — the mid-word replacement bug
