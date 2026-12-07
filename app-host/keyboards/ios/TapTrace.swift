@@ -119,11 +119,11 @@ public struct TapTrace: Equatable {
     /// Only the two quote forms are folded: they are the only substitution the
     /// insertion path makes, and folding more would start forgiving real
     /// differences between the trace and the word.
+    /// Delegates to `TextEditing.folded` so the trace and the commit/revert
+    /// guards cannot drift apart: one definition of which substitutions the
+    /// insertion path makes.
     static func folded(_ character: Character) -> Character {
-        switch character {
-        case "\u{2019}", "\u{2018}", "\u{02BC}": return "'"
-        default: return character
-        }
+        TextEditing.folded(character)
     }
 
     /// True when this trace describes exactly `word`: same characters, same

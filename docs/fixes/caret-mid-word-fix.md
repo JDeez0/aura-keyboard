@@ -75,6 +75,16 @@ Empty after-context is treated as **not** mid-word, so a host or proxy reporting
 nothing degrades to the pre-fix behaviour rather than disabling every correction.
 The guard can therefore only ever remove a corrupting edit, never add one.
 
+> **Superseded in part, 2026-12-07.** Treating an empty after-read as "not
+> mid-word" is exactly how this corruption returns when the proxy is stale or
+> truncated, and Apple guarantees neither freshness nor completeness for
+> `documentContextAfterInput`. The controller now combines this guard with a
+> synchronous record of the characters Aura itself inserted
+> (`TextEditing.commitIsTrustworthy`), so an empty after-read alone can no
+> longer license a replacement. The function-level contract described here is
+> unchanged; the claim that this guard alone makes the edit safe is not. See
+> `docs/fixes/caret-commit-trust.md`.
+
 ## Why not a shorter delete
 
 Shrinking `deleteCount` to "the safe part" produces a **partial** replacement and

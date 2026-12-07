@@ -72,7 +72,13 @@ supporting changes:
   `documentContextBeforeInput` is a bounded, sliding window and the function
   errs toward "contiguous" on purpose (false clears cost corrections; false
   clears on every keystroke would silently disable spatial scoring for long
-  messages). Recorded, not solved.
+  messages).
+
+  **Narrowed, 2026-12-07:** the trace is now also the veto on whether a
+  *replacement* may run at all (`TextEditing.commitIsTrustworthy`), so this
+  residual can no longer corrupt a word — at worst a stale trace is used to
+  score candidates for the word the caret is inside, and the replacement is
+  declined. `docs/fixes/caret-commit-trust.md`.
 - Nothing here is on-device confirmed. See "Verification".
 
 ## gh#259 — a swallowed backspace

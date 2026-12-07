@@ -750,6 +750,71 @@ public enum TextEditing {
         return !isWordBoundary(next)
     }
 
+    /// The characters a key can record versus the characters that can reach the
+    /// document. `insertCharacter` runs key text through `typographic`, which
+    /// rewrites `'` to U+2019 on any host with smart quotes on (the default),
+    /// so a word typed with an apostrophe is spelled with U+2019 in the
+    /// document while Aura's own trace still holds U+0027. Without folding the
+    /// two, every contraction and possessive would look like a different word.
+    ///
+    /// Only the quote forms are folded: they are the only substitution the
+    /// insertion path makes, and folding more would start forgiving real
+    /// differences between what was typed and what is in the document.
+    public static func folded(_ character: Character) -> Character {
+        switch character {
+        case "\u{2019}", "\u{2018}", "\u{02BC}": return "'"
+        default: return character
+        }
+    }
+
+    public static func folded(_ text: String) -> String {
+        String(text.map(folded))
+    }
+
+    /// A suffix test that ignores the quote substitution above. Folding is
+    /// one character for one character, so counts and offsets are unchanged.
+    public static func hasFoldedSuffix(_ text: String, _ suffix: String) -> Bool {
+        text.count >= suffix.count && folded(String(text.suffix(suffix.count))) == folded(suffix)
+    }
+
+    /// Whether an automatic replacement of `currentWord` may run at all.
+    ///
+    /// The gh#257 guard reads `documentContextAfterInput` and treats an empty
+    /// string as "not mid-word". Apple documents no freshness guarantee for
+    /// that property, third-party keyboards report it truncated at line and
+    /// paragraph boundaries and out of sync with the caret in some hosts, and
+    /// the empty string is ALSO what a caret at the end of the document
+    /// returns. So the after-read alone cannot decide, and when it is stale the
+    /// original corruption returns: the fragment is replaced and the rest of
+    /// the word is stranded.
+    ///
+    /// This is the second, independent signal. Aura records the characters it
+    /// inserted for the word being typed (`TapTrace.typedWord`), synchronously,
+    /// with no proxy read involved. A replacement may run only when those
+    /// characters spell the word in front of the caret. Everything else fails
+    /// CLOSED: a word Aura did not type (paste, dictation, autofill, or the
+    /// letters that were already there when the caret was moved into them) is
+    /// left alone, and the user's own keystroke still lands.
+    ///
+    /// - Parameters:
+    ///   - currentWord: `currentWord(before:)` at commit time.
+    ///   - typedWord: the characters Aura recorded for this word, or nil when
+    ///     the trace could not be represented.
+    ///   - followingText: `documentContextAfterInput`, possibly stale/empty.
+    public static func commitIsTrustworthy(currentWord: String,
+                                           typedWord: String?,
+                                           followingText: String) -> Bool {
+        // Unchanged hard veto: whatever the trace says, text continuing after
+        // the caret means the caret is inside a word.
+        guard !isCaretInsideWord(after: followingText) else { return false }
+        // No record of typing this word: it was not typed here, so it is not
+        // Aura's to rewrite. This is also the fail-safe for a caret Aura moved
+        // itself without a confirmed proxy refresh — the trace is empty after
+        // a space-bar drag, exactly when `before` may describe the old caret.
+        guard let typedWord, !typedWord.isEmpty else { return false }
+        return folded(typedWord) == folded(currentWord)
+    }
+
     /// How many `deleteBackward()` calls and what text to insert, to swap the
     /// current word for `replacement`.
     ///
@@ -800,31 +865,55 @@ public enum TextEditing {
     /// caller so it can fall through to an ordinary single delete: the user
     /// pressed backspace, and one character should go. Declining the revert is
     /// right; declining the keystroke is not.
+    /// - Parameters:
+    ///   - prefixBeforeWord: when supplied, the text before the corrected word
+    ///     that the caller observed at the moment it armed the revert. The
+    ///     plan is refused unless the document still has exactly that prefix,
+    ///     which is the only position-independent proof that the caret has not
+    ///     moved since (KNOWN-9). A caret move changes `precedingText`, so a
+    ///     revert can no longer fire at a different occurrence of the same
+    ///     word. Optional, so existing callers keep the suffix-only contract.
     public static func revertPlan(precedingText: String,
                                   literal: String,
-                                  corrected: String) -> (deleteCount: Int, insert: String)? {
-        if precedingText.hasSuffix("\(corrected) ") {
-            // Committed by a space: delete the word and the space that
-            // committed it.
-            return revertPlan(literal: literal, corrected: corrected)
+                                  corrected: String,
+                                  prefixBeforeWord: String? = nil) -> (deleteCount: Int, insert: String)? {
+        guard let plan: (deleteCount: Int, insert: String) = {
+            // Suffix tests are quote-folded: a correction containing an
+            // apostrophe reaches the document through `typographic` as U+2019,
+            // while the caller holds the straight-quote form. Without folding,
+            // reverting every contraction would silently fail.
+            if hasFoldedSuffix(precedingText, corrected + " ") {
+                // Committed by a space: delete the word and the space that
+                // committed it.
+                return revertPlan(literal: literal, corrected: corrected)
+            }
+            if precedingText.count > corrected.count,
+               let trailing = precedingText.last,
+               commitsPendingWord(String(trailing)),
+               hasFoldedSuffix(String(precedingText.dropLast()), corrected) {
+                // Committed by word-ending punctuation: delete the word and the
+                // mark so the user is back to their literal with no stray mark.
+                return (deleteCount: corrected.count + 1, insert: literal)
+            }
+            if hasFoldedSuffix(precedingText, corrected) {
+                // The corrected word is the exact tail with no commit character
+                // after it: delete only the word.
+                return (deleteCount: corrected.count, insert: literal)
+            }
+            // The caret is no longer after the corrected word (or the proxy is
+            // stale). This is the decline; the caller must let the plain
+            // backspace through.
+            return nil
+        }() else { return nil }
+
+        if let prefixBeforeWord,
+           String(precedingText.dropLast(plan.deleteCount)) != prefixBeforeWord {
+            // The text before the corrected word is not what it was when the
+            // revert was armed: the caret moved (or the host edited), so this
+            // occurrence of the word is not the one the user is undoing.
+            return nil
         }
-        if precedingText.count > corrected.count,
-           let trailing = precedingText.last,
-           commitsPendingWord(String(trailing)),
-           precedingText.dropLast().hasSuffix(corrected) {
-            // Committed by word-ending punctuation: delete the word and the
-            // mark so the user is back to their literal with no stray mark.
-            return (deleteCount: corrected.count + 1, insert: literal)
-        }
-        if precedingText.hasSuffix(corrected) {
-            // The corrected word is the exact tail with no commit character
-            // after it: delete only the word.
-            return (deleteCount: corrected.count, insert: literal)
-        }
-        // The caret is no longer after the corrected word (or the proxy is
-        // stale). This is the decline; the caller must let the plain
-        // backspace through.
-        return nil
+        return plan
     }
 
     /// True when `current` is `previous` plus or minus a contiguous edit at its

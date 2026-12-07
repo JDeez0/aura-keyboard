@@ -42,6 +42,7 @@ whatever the device can settle.
 | Dead keys | empty hit map / touch loss | self-heal shipped, never run | no | yes, needs build |
 | #255 | device test batch (autocorrect/vocabulary) | waiting on device | partly (expectations) | yes, needs build |
 | #254 | fuzzySplit garbage two-word readings | **fixed** (proper-noun halves) | yes (eval harness) | optional |
+| #257 (reopen) | the same founder report, one layer down: the mid-word guard fails open on an empty/stale after-read | **fourth pass landed** (`fix/caret-commit-trust`) | yes (logic) | yes, needs build |
 
 ## Order of work
 
@@ -228,6 +229,47 @@ the dead-keys thread needs a phone before it can produce anything but analysis.
 place-name compounds, because the table includes `York`, `London`, `Paris`,
 `Angeles`. `newyrok` no longer reads `new york`; it is left alone. Fail-safe, but
 a real recall cost, and noted on gh#254 because the fix doc did not mention it.
+
+
+## Fourth pass on the caret report (after the close-out)
+
+The founder asked for a deeper investigation of the bug they keep reporting:
+a word is changed or scrambled by new input after the caret is moved back to
+edit it. The three earlier fixes all reason from the document tail; the guard
+between the user and corruption is ONE proxy read, `documentContextAfterInput`,
+whose freshness Apple does not guarantee. The investigation modelled that read
+as stale and found four reachable mechanisms, three of which are new:
+
+- **M1** an empty/stale after-read puts the original gh#257 corruption straight
+  back (`defin|itely` → `definitelyitely`);
+- **M2** a stale *before*-read after Aura's own `adjustTextPosition` (space-bar
+  drag) computes a delete count for the old word and executes it at the new
+  caret — nine characters of a different word consumed;
+- **M3** the retro corrector ran even when the commit had been correctly
+  declined, and used the caret *fragment* as the whole next word
+  (`i their the|re` + space → `i they're the re`; `lets go|ing` fires on `go`
+  where `going` refuses);
+- **M5** two smaller ones — the 65-character truncation in `currentWord`, and
+  the double-space shortcut producing `defin. itely` inside a word.
+
+Two of the first hypotheses were falsified by the harness (`happy`/`happiness`
+is not a prefix; `there` is inside the retro follower set), which is why the
+rest is trusted.
+
+Fix: `TextEditing.commitIsTrustworthy` vetoes an automatic replacement unless
+Aura's own recorded typed characters spell the word in front of the caret
+(fail closed on an empty trace, which also covers M2); `commitPendingWord`
+returns `WordCommitOutcome` so `insertSpace` can gate the retro step and the
+double-space shortcut on a *whole* committed word; the revert tuple carries
+`prefixBeforeWord`, closing KNOWN-9 without relying on `selectionDidChange`
+attribution. Two adjacent defects fixed with it: reverts of apostrophe
+corrections failed because the document holds U+2019, and a next-word
+prediction tap inserted only a space.
+
+Verified on Linux: 991 tests, 0 failures, 11 skipped; `check.sh` 8/8; 194-file
+parse. **Not verified: the controller wiring (no compiler), and whether real
+hosts return empty/stale after-reads.** The device checklist is in
+`docs/fixes/caret-commit-trust.md`.
 
 ## What this session changed about how the next one should start
 
