@@ -104,10 +104,21 @@ final class AuraKeyboardController: UIInputViewController {
     /// docs/research/autocorrect-context-policy.md.
     private static let useContextCorrector = true
 
-    /// Raw tap points for the word currently being typed, in the keyboard's
-    /// coordinate space. Fed to the spatial model at word commit. Only populated
-    /// when `useContextCorrector` is on.
-    private var tapBuffer: [TouchDecoder.Point] = []
+    /// Raw tap points AND the character each tap inserted, for the word
+    /// currently being typed, in the keyboard's coordinate space. Fed to the
+    /// spatial model at word commit. Only populated when `useContextCorrector`
+    /// is on.
+    ///
+    /// The characters are not decoration: without them the only test for "does
+    /// this trace describe the current word" is a length comparison, which is
+    /// gh#258 — a stale trace of the same length is scored as if it were the
+    /// real taps. See TapTrace.swift.
+    private var tapBuffer = TapTrace()
+
+    /// The preceding text the last document sync observed, used to notice a
+    /// caret move the keyboard never saw as a keystroke (gh#258). `nil` until
+    /// the first sync of a field.
+    private var lastSyncedPrecedingText: String?
 
     /// The bundled n-gram context model. Starts uniform (spatial-only) and is
     /// swapped in by `preloadLanguageAssets` from a background queue — it used
@@ -550,7 +561,13 @@ final class AuraKeyboardController: UIInputViewController {
     /// keystrokes. On a miss (space outran the background pass) the commit
     /// path falls back to computing synchronously, which is exactly the
     /// pre-pipeline behaviour.
-    private var cachedCorrection: (word: String, previous: String?, decision: CorrectionDecision)?
+    ///
+    /// Keyed by the typed word, the previous word AND the tap-trace fingerprint:
+    /// the decision was computed from those taps, so a decision computed for a
+    /// different trace (or for no taps at all) is not the same decision and must
+    /// not be reused (gh#258).
+    private var cachedCorrection: (word: String, previous: String?, taps: String,
+                                   decision: CorrectionDecision)?
 
     /// Serial background queue for suggestion/correction scoring.
     private let suggestionQueue = DispatchQueue(label: "keyboard.suggestions", qos: .userInteractive)
@@ -2276,6 +2293,10 @@ final class AuraKeyboardController: UIInputViewController {
         pendingAcceptedCorrection = nil
         barRevertOffer = nil
         cachedCorrection = nil
+        // The next appearance's first sync belongs to a different field, so a
+        // comparison against this appearance's last reading would be a false
+        // "the caret jumped".
+        lastSyncedPrecedingText = nil
 
         // 2026-08-07 (KNOWN-12): on-device evidence shows this extension's
         // controller instance is frequently *reused* across separate
@@ -2323,7 +2344,8 @@ final class AuraKeyboardController: UIInputViewController {
         pendingAcceptedCorrection = nil
         barRevertOffer = nil
         cachedCorrection = nil
-        tapBuffer.removeAll(keepingCapacity: true)
+        tapBuffer.removeAll()
+        lastSyncedPrecedingText = nil
         suggestionEngine?.clearFieldSessionState()
         suggestionBar?.clearSuggestions()
         hideReflectCard(animated: false)
@@ -2894,6 +2916,22 @@ final class AuraKeyboardController: UIInputViewController {
             }
         }
 
+        // A caret move the keyboard never saw as a keystroke leaves per-word
+        // state describing the word the user was typing before they moved
+        // (gh#258). `documentContextBeforeInput` is the only cheap evidence of
+        // that: if what precedes the caret is no longer the previous reading
+        // grown or shrunk at its end, the caret moved somewhere the document's
+        // own edits cannot explain, so the trace and the decision derived from
+        // it are dropped. Fail-safe in one direction only — clearing state can
+        // cost a correction, never corrupt one.
+        if Self.useContextCorrector,
+           let previous = lastSyncedPrecedingText,
+           !TextEditing.isContiguousChange(previous: previous, current: before) {
+            tapBuffer.removeAll()
+            cachedCorrection = nil
+        }
+        lastSyncedPrecedingText = before
+
         modeMachine.handle(.contextChanged(precedingText: before))
         rebuildLayout()
         updateSuggestions(precedingText: before)
@@ -3059,7 +3097,11 @@ final class AuraKeyboardController: UIInputViewController {
         // Everything captured is an immutable value type — safe off-main.
         let lexicon = engine.lexicon
         let languageModel = contextLanguageModel
-        let taps = (Self.useContextCorrector && tapBuffer.count == word.count) ? tapBuffer : nil
+        let taps = Self.useContextCorrector ? tapBuffer.points(describing: word) : nil
+        // A decision computed without taps must never be reused for one that has
+        // them, and the other way round: an empty fingerprint marks "this
+        // decision used no spatial evidence" (gh#258).
+        let tapFingerprint = taps == nil ? "" : tapBuffer.fingerprint
         let geometry = taps == nil
             ? nil
             : SpatialWordScorer.Keyboard(keyFrames: keyboardView?.currentKeyGeometry() ?? [:])
@@ -3111,7 +3153,8 @@ final class AuraKeyboardController: UIInputViewController {
                 guard self.suggestionGeneration == generation else {
                     return
                 }
-                self.cachedCorrection = (word: word, previous: previous, decision: decision)
+                self.cachedCorrection = (word: word, previous: previous,
+                                         taps: tapFingerprint, decision: decision)
                 self.suggestionBar.setSuggestions(bar)
             }
         }
@@ -3156,7 +3199,15 @@ final class AuraKeyboardController: UIInputViewController {
     /// the corrected word, then type the literal back. One user-visible
     /// backspace, not `corrected.count + 1` of them — this must feel like a
     /// single undo, not a delete-and-retype.
-    private func revertCorrection(_ correction: (literal: String, corrected: String)) {
+    ///
+    /// Returns `false` when the revert declined to run because the caret is no
+    /// longer after the corrected word (gh#259). The caller must then carry out
+    /// the ordinary single delete: declining the revert is right, declining the
+    /// keystroke the user pressed is not. That silent decline is exactly the
+    /// bug — the flag had already been consumed here, so nothing happened at
+    /// all.
+    @discardableResult
+    private func revertCorrection(_ correction: (literal: String, corrected: String)) -> Bool {
         // Only revert while the caret is still immediately after the corrected
         // word. If the caret has moved (drag, or a host selection change) since
         // the correction, a fixed-count `deleteBackward()` would erase a
@@ -3166,28 +3217,15 @@ final class AuraKeyboardController: UIInputViewController {
         // (`before.hasSuffix(offer.corrected + " ")`). A stale-read miss here
         // is safe: it degrades to a normal single backspace, never corruption.
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
-        let correctedSuffix = correction.corrected
-        var plan: (deleteCount: Int, insert: String)
-        if before.hasSuffix("\(correctedSuffix) ") {
-            // The correction was committed by a space: delete the word and the
-            // space that committed it (exactly `revertPlan`'s contract).
-            plan = TextEditing.revertPlan(literal: correction.literal, corrected: correctedSuffix)
-        } else if before.count > correctedSuffix.count,
-                  let trailing = String(before.last),
-                  TextEditing.commitsPendingWord(trailing),
-                  before.dropLast().hasSuffix(correctedSuffix) {
-            // The correction was committed by word-ending punctuation
-            // (".", ",", "!", ...), which trails the corrected word. Delete
-            // the word and that punctuation so the user is back to their
-            // literal with no stray mark.
-            plan = (deleteCount: correctedSuffix.count + 1, insert: correction.literal)
-        } else if before.hasSuffix(correctedSuffix) {
-            // The corrected word is the exact tail with no commit character
-            // after it: delete only the word.
-            plan = (deleteCount: correctedSuffix.count, insert: correction.literal)
-        } else {
+        // The branch arithmetic is pure Foundation and tested on Linux; this
+        // function is only the wiring around it.
+        guard let plan = TextEditing.revertPlan(precedingText: before,
+                                                literal: correction.literal,
+                                                corrected: correction.corrected) else {
             // Caret not after the corrected word (or the proxy is stale).
-            return
+            // Nothing is deleted here — the caller falls through to the normal
+            // backspace path, so the key the user pressed still does its job.
+            return false
         }
 
         modeMachine.handle(.backspaced)
@@ -3213,6 +3251,7 @@ final class AuraKeyboardController: UIInputViewController {
             persistLearnedWords()
         }
         rebuildLayout()
+        return true
     }
 
     // MARK: - Sampling
@@ -3782,13 +3821,15 @@ extension AuraKeyboardController: KeyboardViewDelegate {
 
     func keyboardView(_ keyboard: KeyboardView, didTouchDown spec: KeySpec, at point: CGPoint) {
         switch spec.action {
-        case .insert:
+        case let .insert(text):
             feedback?.characterKey()
-            // Buffer where the finger landed for this character, so the corrector
-            // can score the word spatially at commit. Inert unless enabled.
+            // Buffer where the finger landed for this character AND which
+            // character it was, so the corrector can score the word spatially
+            // at commit and can tell whether the trace still describes the word
+            // being corrected. Inert unless enabled.
             if Self.useContextCorrector {
-                if tapBuffer.count >= 64 { tapBuffer.removeAll(keepingCapacity: true) }
-                tapBuffer.append((x: Double(point.x), y: Double(point.y)))
+                tapBuffer.append(point: (x: Double(point.x), y: Double(point.y)),
+                                 character: text.count == 1 ? text.first : nil)
             }
         case .space:
             feedback?.characterKey()
@@ -3858,7 +3899,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         pendingRevertibleCorrection = nil
         pendingAcceptedCorrection = nil
         barRevertOffer = nil
-        if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
+        if Self.useContextCorrector { tapBuffer.removeAll() }
     }
 
     func keyboardView(_ keyboard: KeyboardView, didCreateNextKeyboardControl control: UIControl) {
@@ -3895,8 +3936,13 @@ extension AuraKeyboardController: KeyboardViewDelegate {
             // `deleteBackward()` does not remove one character — both break
             // `revertCorrection`'s one-character-per-call assumption, so
             // neither may take the revert path. See `hasNonEmptySelection`.
-            if let revertibleCorrection, !isRepeat, !hasNonEmptySelection {
-                revertCorrection(revertibleCorrection)
+            // `revertCorrection` returns false when it declined (the caret
+            // moved). A refusal must degrade to the ordinary single delete —
+            // one character, like the user asked for — never to a swallowed
+            // keypress (gh#259).
+            if let revertibleCorrection, !isRepeat, !hasNonEmptySelection,
+               revertCorrection(revertibleCorrection) {
+                // Reverted; the enabled branch below already did the edit.
             } else {
                 // Mode event first, then the edit — see `insertCharacter`.
                 modeMachine.handle(.backspaced)
@@ -3919,7 +3965,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
                     hasNonEmptySelection = false
                     suggestionEngine?.clearFieldSessionState()
                     suggestionBar?.clearSuggestions()
-                    if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
+                    if Self.useContextCorrector { tapBuffer.removeAll() }
                 } else {
                     authorship.recordDeletion()
                     // Once. It was called twice here — the mis-indented
@@ -3941,7 +3987,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
             modeMachine.handle(.characterInserted("\n"))
             textDocumentProxy.insertText("\n")
             authorship.recordInsertion("\n")
-            if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
+            if Self.useContextCorrector { tapBuffer.removeAll() }
             rebuildLayout()
 
         case .shift:
@@ -4047,7 +4093,7 @@ extension AuraKeyboardController: KeyboardViewDelegate {
             }
         }
         // The word is committed; its taps no longer describe the next word.
-        if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
+        if Self.useContextCorrector { tapBuffer.removeAll() }
         return committedWord
     }
 
@@ -4125,11 +4171,13 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         }
 
         let previous = previousWord(in: before, currentWord: word)
+        let alignedTaps = Self.useContextCorrector ? tapBuffer.points(describing: word) : nil
+        let tapFingerprint = alignedTaps == nil ? "" : tapBuffer.fingerprint
         let decision: CorrectionDecision
-        if let cached = cachedCorrection, cached.word == word, cached.previous == previous {
+        if let cached = cachedCorrection,
+           cached.word == word, cached.previous == previous, cached.taps == tapFingerprint {
             decision = cached.decision
         } else {
-            let alignedTaps = (tapBuffer.count == word.count) ? tapBuffer : nil
             let geometry = alignedTaps == nil
                 ? nil
                 : SpatialWordScorer.Keyboard(keyFrames: keyboardView?.currentKeyGeometry() ?? [:])
@@ -4371,7 +4419,7 @@ extension AuraKeyboardController: SuggestionBarViewDelegate {
         textDocumentProxy.insertText(" ")
         authorship.recordInsertion(" ")
         // The committed word's taps no longer describe what comes next.
-        if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
+        if Self.useContextCorrector { tapBuffer.removeAll() }
         rebuildLayout()
         bar.clearSuggestions()
         scheduleDocumentSync()
@@ -4408,7 +4456,7 @@ extension AuraKeyboardController: KaomojiPanelViewDelegate {
         buffer.clear()
         suggestionEngine?.clearFieldSessionState()
         suggestionBar?.clearSuggestions()
-        if Self.useContextCorrector { tapBuffer.removeAll(keepingCapacity: true) }
+        if Self.useContextCorrector { tapBuffer.removeAll() }
         scheduleDocumentSync()
     }
 

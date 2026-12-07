@@ -783,6 +783,91 @@ public enum TextEditing {
                                   corrected: String) -> (deleteCount: Int, insert: String) {
         (deleteCount: corrected.count + 1, insert: literal)
     }
+
+    /// What the backspace that follows an autocorrection should do — or `nil`
+    /// when it cannot be a revert at all (gh#259).
+    ///
+    /// The revert may only fire while the caret is still immediately after the
+    /// corrected word. Every branch below is anchored on the document TAIL,
+    /// because that is the only caret evidence that survives the asynchronous
+    /// proxy. When none of them match, the caret has moved (a drag, or a host
+    /// selection change) and a fixed-count delete would erase a different word.
+    ///
+    /// Returning `nil` vs. returning a plan is the whole difference between
+    /// this bug and correct behaviour. The controller used to return from
+    /// `revertCorrection` silently in this case — nothing was deleted, and the
+    /// user's backspace was swallowed. A refusal has to be *reachable* by the
+    /// caller so it can fall through to an ordinary single delete: the user
+    /// pressed backspace, and one character should go. Declining the revert is
+    /// right; declining the keystroke is not.
+    public static func revertPlan(precedingText: String,
+                                  literal: String,
+                                  corrected: String) -> (deleteCount: Int, insert: String)? {
+        if precedingText.hasSuffix("\(corrected) ") {
+            // Committed by a space: delete the word and the space that
+            // committed it.
+            return revertPlan(literal: literal, corrected: corrected)
+        }
+        if precedingText.count > corrected.count,
+           let trailing = precedingText.last,
+           commitsPendingWord(String(trailing)),
+           precedingText.dropLast().hasSuffix(corrected) {
+            // Committed by word-ending punctuation: delete the word and the
+            // mark so the user is back to their literal with no stray mark.
+            return (deleteCount: corrected.count + 1, insert: literal)
+        }
+        if precedingText.hasSuffix(corrected) {
+            // The corrected word is the exact tail with no commit character
+            // after it: delete only the word.
+            return (deleteCount: corrected.count, insert: literal)
+        }
+        // The caret is no longer after the corrected word (or the proxy is
+        // stale). This is the decline; the caller must let the plain
+        // backspace through.
+        return nil
+    }
+
+    /// True when `current` is `previous` plus or minus a contiguous edit at its
+    /// end — i.e. the caret has not jumped somewhere the document's own growth
+    /// and shrinkage cannot explain.
+    ///
+    /// Used to drop stale per-word state when the host moves the caret without
+    /// telling us (gh#258). The test is deliberately coarse, because
+    /// `documentContextBeforeInput` is a BOUNDED window that slides as the
+    /// document grows: once the window is full, typing one character removes one
+    /// character from its front, so neither string is a prefix of the other even
+    /// though nothing jumped. A whole-string prefix test would therefore call
+    /// every keystroke of a long message a caret move and silently disable
+    /// spatial scoring for exactly the people who write most.
+    ///
+    /// So: a short anchor taken from the tail of each string has to occur
+    /// somewhere in the other. Growth puts the previous tail inside the current
+    /// window; shrinkage puts the current tail inside the previous window; a
+    /// jump into different text puts neither. Very short documents are treated
+    /// as contiguous, because every change to them is a small edit by
+    /// construction.
+    ///
+    /// Errs toward `true`: calling a jump contiguous leaves the stale trace in
+    /// place, which `TapTrace.describes(word:)` still refuses to use unless the
+    /// typed characters match. Calling a normal keystroke discontinuous would
+    /// throw away good state every time.
+    public static func isContiguousChange(previous: String,
+                                          current: String,
+                                          fullWindow: Int = 64,
+                                          anchor: Int = 12) -> Bool {
+        if previous == current { return true }
+        // Short enough that the proxy's context window cannot have slid: the
+        // strings are the whole neighbourhood of the caret, so the relation is
+        // exact.
+        if max(previous.count, current.count) <= fullWindow {
+            return current.hasPrefix(previous) || previous.hasPrefix(current)
+        }
+        // Long enough that the window HAS slid: one character typed removes one
+        // from the front, so compare short tails rather than whole strings.
+        let previousTail = previous.suffix(anchor)
+        let currentTail = current.suffix(anchor)
+        return current.contains(previousTail) || previous.contains(currentTail)
+    }
 }
 
 // MARK: - UIKit extras

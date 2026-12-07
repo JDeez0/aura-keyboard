@@ -144,6 +144,7 @@ let package = Package(
                 // Pure Foundation. `CrisisLexicon` now lives in Shared/AuraSafetyKit,
                 // which this target links, so gate S1 resolves.
                 "SuppressionGates.swift",
+                "TapTrace.swift",
                 "TextRingBuffer.swift",
                 "TouchDecoder.swift",
                 "WordCorrectionDecider.swift",

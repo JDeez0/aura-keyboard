@@ -32,11 +32,11 @@ whatever the device can settle.
 
 | Item | Thread | Status at open | Verifiable here | Verifiable on device |
 |---|---|---|---|---|
-| G1 | `.mlvenv` not excluded by the three scanners | filed | yes | n/a |
-| G2 | 71 stale doc references (pre-move paths) | filed | yes | n/a |
-| #257 / PR #260 | mid-word caret strands characters | fix written, PR open | yes (logic) | yes, needs build |
-| #258 | `tapBuffer`/`cachedCorrection` survive a caret move | specified, unfixed | yes (logic seam) | yes, needs build |
-| #259 | backspace swallowed when a revert declines | specified, unfixed | yes (logic seam) | yes, needs build |
+| G1 | `.mlvenv` not excluded by the three scanners | **done** (#262) | yes | n/a |
+| G2 | 70 stale doc references (pre-move paths) | **done** (#262) | yes | n/a |
+| #257 / PR #260 | mid-word caret strands characters | **merged** (`71c5109`) | yes (logic) | yes, needs build |
+| #258 | `tapBuffer`/`cachedCorrection` survive a caret move | **fixed, in review** | yes (logic) | yes, needs build |
+| #259 | backspace swallowed when a revert declines | **fixed, in review** | yes (logic) | yes, needs build |
 | #261 | top edge intermittently sits lower | analysed, four-part fix proposed | partly (band arithmetic) | yes, screenshot pair + build |
 | KNOWN-12 | height ratchet / lockup | fixed, unconfirmed on device | no | yes, needs build |
 | Dead keys | empty hit map / touch loss | self-heal shipped, never run | no | yes, needs build |
@@ -87,3 +87,14 @@ a device is **unverified pending a device pass**, stated in the issue.
   clearing and key handling. One review each keeps the blame surface clean.
 - **2026-12-07** — #261 part 3 is deliberately deferred: the 24 pt cap is a
   judgement with no measurement behind it yet.
+- **2026-12-07** — #258's fix went further than the issue's prescription. The
+  issue asked for `tapBuffer`/`cachedCorrection` to be cleared in
+  `selectionDidChange`; clearing there unconditionally would wipe the trace on
+  every keystroke (UIKit fires selection callbacks for the insertion point
+  moving too), which would quietly disable spatial scoring. Instead the trace
+  names its own characters, so a stale trace fails on its merits, and a
+  continuity check handles the jump. Both are pure and tested where the
+  controller wiring is not.
+- **2026-12-07** — A stale trace that spells the same word at the same place is
+  still accepted, and `isContiguousChange` errs toward "contiguous" by design.
+  Recorded as a residual limit, not silently claimed as solved.

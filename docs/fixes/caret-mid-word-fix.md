@@ -111,9 +111,10 @@ others.
   called done (DoD §8.2). Tracked on gh#257.
 - **gh#258** — `tapBuffer` / `cachedCorrection` surviving a cursor move, so
   spatial scoring can use the wrong word's tap points. Different symptom (wrong
-  candidate, not added characters).
-- **gh#259** — `revertCorrection`'s silent early return swallows a backspace when
-  the cursor moved between the correction and the revert.
+  candidate, not added characters). **Fixed** — see `caret-state-fix.md`.
+- **gh#259** — `revertCorrection`'s silent early return swallowed a backspace
+  when the cursor moved between the correction and the revert. **Fixed** — see
+  `caret-state-fix.md`.
 - `applyRetroCorrection` needs no guard: its deletions are anchored on
   `committedWord`, which is by construction what the document ends with, so a
   cursor move makes it not match and it declines on its own.
