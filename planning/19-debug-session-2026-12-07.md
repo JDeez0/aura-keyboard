@@ -41,6 +41,7 @@ whatever the device can settle.
 | KNOWN-12 | height ratchet / lockup | fixed, unconfirmed on device | no | yes, needs build |
 | Dead keys | empty hit map / touch loss | self-heal shipped, never run | no | yes, needs build |
 | #255 | device test batch (autocorrect/vocabulary) | waiting on device | partly (expectations) | yes, needs build |
+| #254 | fuzzySplit garbage two-word readings | **fixed** (proper-noun halves) | yes (eval harness) | optional |
 
 ## Order of work
 
@@ -60,11 +61,16 @@ whatever the device can settle.
    flip). Land parts 1, 2 and 4 of the proposed fix; part 3 (the 24 pt surplus
    cap) waits for one instrumented capture, because it is a judgement, not a
    measurement.
-5. **Device pass.** With the phone attached: capture the #261 "lower" vs
+5. **#254 — the fuzzy-split garbage readings.** Take the cheap guard the issue
+   asks for (proper-noun halves) and measure it on the eval harness before and
+   after, because the issue sets a numerical gate: wrong readings must fall
+   without corrections falling. **Done**, 7 → 6 wrong with fixed flat at 21 and
+   valid-word breakage 0.
+6. **Device pass.** With the phone attached: capture the #261 "lower" vs
    "normal" pair, and run whatever of #255/#257/#258/#259 the installed build
    can exercise. Record explicitly which conclusions the installed binary does
    and does not license.
-6. **Documentation.** One `SESSION_PROGRESS.md` entry per material change, a
+7. **Documentation.** One `SESSION_PROGRESS.md` entry per material change, a
    `docs/fixes/` write-up per bug fixed, and the two notes in `KNOWN-ISSUES.md`
    that contradict the code (KNOWN-12 stated open; KNOWN-1b stated broken).
 
@@ -98,6 +104,10 @@ a device is **unverified pending a device pass**, stated in the issue.
 - **2026-12-07** — A stale trace that spells the same word at the same place is
   still accepted, and `isContiguousChange` errs toward "contiguous" by design.
   Recorded as a residual limit, not silently claimed as solved.
+- **2026-12-07** — #254 was taken only as far as the evidence carries it. The
+  proper-noun ban is measurable and moved the number; the bigram test that would
+  also kill "maintain acne" changes recall in a way the harness cannot yet
+  price, so it stays with #218.
 - **2026-12-07** — #261 was split rather than taken whole. The collapse reset
   and the band constants are cheap, pure-testable or mechanical; the three
   constraint changes are Auto Layout priority edits in a 4,400-line file that no

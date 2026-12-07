@@ -268,6 +268,15 @@ public enum SplitWordCorrector {
             let neighbours = lexicon.neighbours(of: part, maxDistance: maxEditsPerPart, limit: 4)
             guard let best = neighbours.filter({
                 $0.rank <= maximumPartRank && $0.word.count >= minimumFuzzyPartLength
+                    // A half that had to be GUESSED AT must not land on a
+                    // proper noun. "rass" resolving to "Ross" is how
+                    // "embarass" became "emma ross", and "ance" resolving to
+                    // "Anne" is how "maintainance" became "maintain anne"
+                    // (gh#254). The user did not type a name; they typed a
+                    // misspelling, and twice over (split + guess) a name is
+                    // the least likely reading. Exact halves are still allowed
+                    // to be names — those are the user's own characters.
+                    && !AlwaysCapitalized.isProperNoun($0.word)
             }).min(by: {
                 ($0.distance, $0.rank) < ($1.distance, $1.rank)
             }) else { return nil }
