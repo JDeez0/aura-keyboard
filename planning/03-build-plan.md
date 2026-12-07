@@ -258,6 +258,29 @@ framing preserved below for the historical record.
 - **Options:** **(a)** convert first, then request — safe, costs calendar time. **(b)** Request now, convert later — faster, and risks re-requesting four entitlements.
 - **Recommendation:** add the **development** capability today regardless (self-serve, unaffected by either), then resolve the entity question, then submit the four distribution requests. That sequence loses nothing. **Resolve it explicitly rather than letting whichever gets done first decide.**
 
+### OD-11 · Adopt the Cactus needle model for reflection-memory retrieval (§A.5)?
+
+**Filing (2026-10-04):** decision brief at [`17-needle-integration-decision.md`](17-needle-integration-decision.md).
+
+- **The recommendation in one line:** adopt needle, **in scope**, only for §A.5 reflection-memory retrieval — embed each reflection, surface "resembles a past reflection" beside the current one. Read the brief's §4 flow before quoting any estimate.
+- **What survives Aura's gates:** only **text embedding** for retrieval. needle is **not** a chat
+  model (cannot replace the bot, OD-1); it cannot run in the keyboard process (`<30 MB` budget,
+  `<1 ms/job`); it cannot classify in real time (the host never sees raw text — `RuleEvaluator` is
+  enum-only); and the **Cactus *engine*** variant (prebuilt Swift bindings + vector DB) is licensed
+  with a $2M-funding-or-$2M-revenue cap (17 §6) — disqualifying. Use only `libneedle.a`
+  (Apache-2.0).
+- **Default in this plan:** adopt needle, embedded in the host app, **retrieval card only** — no
+  inferred narrative, because Aura's count-only insight rule (`InsightsCalculator`, citing the 28.6%
+  false-positive rate) is load-bearing in v1.
+- **The one genuinely open product sub-decision (17 §5):** does the memory feature *surface* similar
+  past reflections (retrieval — ship, no scope change), or *narrate* a pattern ("you're more
+  frustrated on Sundays" — requires relaxing the count-only rule, v2)? **Recommendation: retrieval.**
+- **Only open engineering item:** a half-day static-link spike of `libneedle.a` into `AuraHost`
+  (`needle_init`+`needle_embed` on a physical iPhone 15, record `phys_footprint` + latency) — see R36.
+- **The research appendix stays out of `planning/`** (R15): the technical source is
+  `~/needle_in_aura_FINAL.md` (supersedes `~/needle_in_aura_ios_path.md`,
+  `~/needle_in_aura_deep_analysis.md`), kept in the founder's home as a non-repo reference.
+
 **Also unresolved but lower stakes:** critical-app exemption defaults (`docs/DEVELOPMENT.md` §9 open 1 — assumed, never confirmed); public origin-story positioning (deferred to the lawyer's claims memo); the model swap (Phi-4-mini → LFM2.5-8B-A1B, licence review pending).
 
 ---
@@ -290,4 +313,4 @@ Three Phase-1 task lists were archived the same way; the current one is [`07-pha
 4. **Zero raw-text persistence** — every PR that touches the buffer, the signal struct, logging, crash reporting, or LLM input. This is the brand.
 5. **Full Access enable rate** in beta — redesign onboarding below 40%.
 6. **Scope pressure** — anything new gets `00-v1-scope.md` §F applied to it, in writing.
-7. **Open decisions** — are OD-1…OD-10 still open? Every week they stay open, the estimate in §2 gets less meaningful.
+7. **Open decisions** — are OD-1…OD-11 still open? Every week they stay open, the estimate in §2 gets less meaningful.

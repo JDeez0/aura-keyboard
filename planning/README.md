@@ -8,7 +8,8 @@
 4. **[`10-phase-gates.md`](10-phase-gates.md)** — the objectively checkable definition of done per phase.
 5. **[`04-risk-register.md`](04-risk-register.md)** and **[`09-dependency-risk-matrix.md`](09-dependency-risk-matrix.md)** — what can kill us; what we don't control.
 6. **Reference, read when relevant:** [`01-critical-analysis.md`](01-critical-analysis.md) (why the original deck was re-scoped) · [`02-architecture.md`](02-architecture.md) · [`05-stack.md`](05-stack.md) · [`06-classifier-design.md`](06-classifier-design.md) · [`11-beta-recruitment.md`](11-beta-recruitment.md) · [`12-onboarding-question-set.md`](12-onboarding-question-set.md).
-7. **Process** lives outside this folder: [`../docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md) — setup, standards, and the definition of done for a ticket.
+7. **Decision briefs / pending ODs:** [`17-needle-integration-decision.md`](17-needle-integration-decision.md) — adoption of the needle memory model (OD-11, filed 2026-10-04).
+8. **Process** lives outside this folder: [`../docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md) — setup, standards, and the definition of done for a ticket.
 
 **Archived** (`archive/`, superseded 2026-07-26): three build plans (`03-build-plan-v0-original`, `-v1-flutter-iotone`, `-v2-realistic`) · three Phase-1 task lists (`07-phase1-tasks-v0-original`, `-v1-flutter-iotone`, `-v2`) · `00-reconciliation-iotone` · `plan-comparison-v1-vs-v2` · `08-flutter-integration-analysis` (input to open decision OD-2) · `ios-android-reality` (input to OD-4) · `plan-update-summary-v1/-v2` · `2026-07-25-session-log`.
 

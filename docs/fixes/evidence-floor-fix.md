@@ -119,7 +119,7 @@ regenerated parity fixtures:
 | port | file | tests |
 |---|---|---|
 | Python | `classifier/src/nb.py` (`nudge`, `explain`) | 175 pass, 3 expected failures |
-| Swift | `app-host/keyboards/ios/AuraClassifier.swift` (`minMatchedFeatures`) | 21 pass |
+| Swift | `Shared/AuraClassifierKit/AuraClassifier.swift` (`minMatchedFeatures`) | 21 pass |
 | Kotlin | `android/classifier/.../AuraNbModel.kt`, `AuraClassifier.kt` | 74 pass |
 
 `classifier/tests/fixtures/parity_cases.json` was regenerated after the change

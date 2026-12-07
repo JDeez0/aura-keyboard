@@ -35,7 +35,7 @@ import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules",
+SKIP_DIRS = {".git", ".venv", ".mlvenv", "venv", "__pycache__", "node_modules",
              "DerivedData", "build", ".build", "Pods"}
 
 # [text](target)  — target may carry a #fragment or a "title"
@@ -62,6 +62,8 @@ EXTERNAL_RE = re.compile(r"^(?:https?:|mailto:|tel:|ftp:|#|data:)")
 # Anything added here should be a path some doc *tells you to create*.
 PLANNED_PREFIXES = (
     "app-host/ios/AuraHost.xcodeproj",
+    "AuraKeyboard/KeyboardViewController.swift",  # spike step 4 tells you to write it (claims are matched unresolved, see :156)
+    "scripts/tests/fixtures/pg002_trigram_hash.swift",  # PG002 regression fixture the audit tells you to add
     "app-host/ios/AuraKeyboard.xcodeproj",
     "notes/bias-audit.md",
     "notes/battery-results.md",

@@ -260,7 +260,7 @@ a parallel agent as I write, so this is a moving target — but the *documented*
 the three states I observed, and no run produced macro-F1 ≥ 0.60.)
 
 **[VERIFIED] The bias audit — a declared ship-blocker — was vacuous in the state I first observed it.**
-`src/bias_audit.py` output:
+the then-existing src/bias_audit.py (deleted with the Python bias-audit pipeline) output:
 
 ```
 === Trigger rate by dialect @ prob>=0.5 ===

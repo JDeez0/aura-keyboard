@@ -157,7 +157,7 @@ piece of work and is not assumed by anything above.
 ## Sources
 
 Research reports, 2026-08-16:
-`scratchpad/embed-research.md` and the LFM2.5 feasibility report in this session's
+a scratchpad/embed-research.md written during that session and not committed to this repo and the LFM2.5 feasibility report in this session's
 `tool-results/`. Key citations: Liquid AI model card and release notes; Hugging
 Face `sentence-transformers/all-MiniLM-L6-v2`; `github.com/MinishLab/model2vec`;
 KeyboardKit memory-management documentation; `github.com/nicksavarese/allora-ios`;

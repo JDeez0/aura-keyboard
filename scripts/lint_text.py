@@ -34,7 +34,7 @@ import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules",
+SKIP_DIRS = {".git", ".venv", ".mlvenv", "venv", "__pycache__", "node_modules",
              "DerivedData", "build", ".build", "Pods", "xcuserdata"}
 
 SPACE_INDENTED = {".py", ".swift", ".yml", ".yaml", ".json", ".md", ".sh"}

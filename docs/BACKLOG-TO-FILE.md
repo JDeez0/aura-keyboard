@@ -695,9 +695,9 @@ Directly related to OD-5 (how the training set gets built) and to the separate f
 
 `P1` · `classifier` · `ios` · `decision-needed` · `tech-debt` · _from the classifier-audit pass_
 
-v0 Python emitted `high-regret-risk` (hyphens) while `app-host/keyboards/ios/AuraClassifier.swift:38` declares `case highRegretRisk = "high_regret_risk"` (underscores). **The two could never agree on a class name** — one of the two root causes of KNOWN-1.
+v0 Python emitted `high-regret-risk` (hyphens) while `Shared/AuraClassifierKit/AuraClassifier.swift:38` declares `case highRegretRisk = "high_regret_risk"` (underscores). **The two could never agree on a class name** — one of the two root causes of KNOWN-1.
 
-Resolved inside the classifier boundary by switching Python to underscores: `neutral` / `escalating` / `high_regret_risk`. This makes `models/nb_v0.json` directly loadable by the existing Swift enum with no Swift change. The seed corpus, datasets, model, metrics and parity fixtures all use underscores, and `tests/test_dataset.py::test_labels_use_underscores_not_hyphens` pins it.
+Resolved inside the classifier boundary by switching Python to underscores: `neutral` / `escalating` / `high_regret_risk`. This makes `classifier/models/nb_v0.json` directly loadable by the existing Swift enum with no Swift change. The seed corpus, datasets, model, metrics and parity fixtures all use underscores, and `tests/test_dataset.py::test_labels_use_underscores_not_hyphens` pins it.
 
 Flagged rather than closed because a parallel agent owns the Swift side and may have independently changed Swift to hyphens. **If so, one side must revert.**
 
@@ -837,7 +837,7 @@ Per Apple's own docs, the Family Controls capability is available through the Ap
 
 **`FamilyActivityPicker` returns opaque `ApplicationToken`s. Aura cannot read a bundle identifier out of one** — that opacity is deliberate on Apple's part. A bundle-ID denylist is therefore **not enforceable** against a picker selection on iOS ≤ 26.3. **The scope doc's promise cannot be kept as literally written.**
 
-What `Core/Models/CriticalAppPolicy.swift` does instead — four mechanisms, of which **only the fourth is a real guarantee**:
+What `app-host/ios/AuraHost/Core/Models/CriticalAppPolicy.swift` does instead — four mechanisms, of which **only the fourth is a real guarantee**:
 1. Filters every identifier Aura *can* see (empty in production today).
 2. Refuses category-wide selections by default (a category is an unbounded set).
 3. Refuses selections above the silent 50-token shield limit; warns at 20.
@@ -861,7 +861,7 @@ The app's copy says this plainly rather than implying a guarantee it cannot make
 
 **This collides with the product.** `00-v1-scope.md` §A-4 promises durations "from minutes", and `02-architecture.md`'s addendum endorses the competitor 1–3 minute delayed-intervention pattern as behaviourally *more* effective than instant blocking.
 
-`Core/Shield/LockoutScheduler.swift` implements the community workaround: pad `intervalEnd` to 15 minutes and set `warningTime = 15min − desired`, so `intervalWillEndWarning` fires at the real expiry, where the monitor extension clears the store and stops monitoring.
+`app-host/ios/AuraHost/Core/Shield/LockoutScheduler.swift` implements the community workaround: pad `intervalEnd` to 15 minutes and set `warningTime = 15min − desired`, so `intervalWillEndWarning` fires at the real expiry, where the monitor extension clears the store and stops monitoring.
 
 **None of it is verified on hardware, and the surrounding reliability picture is poor:** callbacks fire only while the device is in use; non-repeating schedules frequently miss `intervalDidEnd`; a `DateComponents` granularity mismatch between start and end **silently** prevents `intervalDidStart`. Mitigated by three independent host-side clearers — but the *short* lockout depends specifically on the warning callback.
 
@@ -1045,7 +1045,7 @@ Detail: `docs/audits/product-critical-review.md` §3.
 
 `P1` · `ci` · `ios` · `blocked-external` · _from the swift-parity pass_
 
-`app-host/keyboards/ios/AuraClassifier.swift` and its new XCTest suite **have never been compiled.** The Linux harness (`tools/parity/check_parity.py verify|fixtures`) proves the algorithm matches Python — independently re-verified at seed 424242: 5,316 inputs, 0 diffs, bit-identical log-scores — but proves nothing about Swift compilation, `lowercased()` semantics, or Darwin libm.
+`Shared/AuraClassifierKit/AuraClassifier.swift` and its new XCTest suite **have never been compiled.** The Linux harness (`tools/parity/check_parity.py verify|fixtures`) proves the algorithm matches Python — independently re-verified at seed 424242: 5,316 inputs, 0 diffs, bit-identical log-scores — but proves nothing about Swift compilation, `lowercased()` semantics, or Darwin libm.
 
 **Resolution:** a `macos-latest` GitHub Actions job running `xcodebuild test -only-testing:AuraKeyboardTests/AuraClassifierTests`, plus a Linux job running `check_parity.py verify` and `... fixtures` (both already exit non-zero on failure).
 
@@ -1087,7 +1087,7 @@ Also replace `classifier is StubClassifier ? "stub-v0" : "nb-v0"` (line 220) wit
 
 ## The code already shipped a different number
 
-`Core/Models/ShieldConfig.swift` ships `LockoutPolicy.default` at **1 minute floor / 8 hour cap / 24 hour absolute ceiling**, and the type makes out-of-range values *unrepresentable* (initializers clamp, decoding clamps, stored as `let`).
+`app-host/ios/AuraHost/Core/Models/ShieldConfig.swift` ships `LockoutPolicy.default` at **1 minute floor / 8 hour cap / 24 hour absolute ceiling**, and the type makes out-of-range values *unrepresentable* (initializers clamp, decoding clamps, stored as `let`).
 
 So there are **two independent recommendations — 24h (design) and 8h (implementation) — against a scope doc that says "days".** All three need reconciling to one number.
 
@@ -1227,7 +1227,7 @@ A proposed rule is written up in `docs/audits/claims-verification.md`: no bare n
 
 `P2` · `classifier` · `ci` · `tech-debt` · _from the classifier-audit pass_
 
-Both `classifier/tools/export_parity_fixtures.py` (the documented generator, referenced by `classifier/tests/fixtures/README.md` and asserted by `tests/test_golden_parity.py`) and `tools/parity/check_parity.py gen` write `classifier/tests/fixtures/parity_cases.json`.
+Both `classifier/tools/export_parity_fixtures.py` (the documented generator, referenced by `classifier/tests/fixtures/README.md` and asserted by `classifier/tests/test_golden_parity.py`) and `tools/parity/check_parity.py gen` write `classifier/tests/fixtures/parity_cases.json`.
 
 They are currently compatible — `check_parity.py` reads the format including `features_sha256` and `tolerances.log_scores_abs`, and `check_parity.py verify` passes against the committed fixture without modifying it. **But two writers of one contract file will drift the moment either changes its case list or field set, and the failure mode is silent:** tests would pass against a fixture generated by whichever tool ran last.
 

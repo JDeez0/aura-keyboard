@@ -95,8 +95,8 @@ DEFAULT_CONFIG = {
     # Directories never scanned. Fixtures are deliberately-bad files used by the
     # guard's own tests; scanning them would make the repo permanently red.
     "exclude_dirs": [
-        ".git", ".venv", "venv", "__pycache__", "node_modules", "DerivedData",
-        "build", ".build", "Pods", ".github/hooks",
+        ".git", ".venv", ".mlvenv", "venv", "__pycache__", "node_modules",
+        "DerivedData", "build", ".build", "Pods", ".github/hooks",
     ],
     "exclude_globs": [
         "scripts/privacy_guard.py",          # contains the secret regexes itself

@@ -1,6 +1,6 @@
 # Swift ↔ Python classifier parity
 
-`app-host/keyboards/ios/AuraClassifier.swift` reimplements `classifier/src/nb.py`
+`Shared/AuraClassifierKit/AuraClassifier.swift` reimplements `classifier/src/nb.py`
 (`InferenceModel`) and `classifier/src/featurize.py` in Swift. Two implementations of the
 same arithmetic in two languages drift silently — KNOWN-1 is what that looks like when
 nobody checks. This directory is the check.

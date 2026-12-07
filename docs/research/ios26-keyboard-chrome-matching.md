@@ -177,6 +177,6 @@ system key rendering. Tracked as part of #207.
   the `UIInputView` material approach necessary); none observed.
 
 KeyboardKit 9.9.1 source referenced (cloned at `/tmp/kk991` during research):
-`_Keyboard/Views/Keyboard+ButtonShadow.swift`, `Styling/KeyboardAction+ButtonStyle.swift`,
-`Styling/KeyboardAction+ButtonColor.swift`, `Resources/Colors.xcassets/
-keyboardButtonShadow.colorset/Contents.json`, `_Keyboard/KeyboardViewStyle.swift`.
+KeyboardKit's _Keyboard/Views/Keyboard+ButtonShadow.swift, Styling/KeyboardAction+ButtonStyle.swift,
+Styling/KeyboardAction+ButtonColor.swift, Resources/Colors.xcassets/
+keyboardButtonShadow.colorset/Contents.json, _Keyboard/KeyboardViewStyle.swift.

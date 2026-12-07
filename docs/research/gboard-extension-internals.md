@@ -13,15 +13,15 @@
 
 - **App identity:** `com.google.keyboard`, current App Store version **2.3.19**, released **2022-05-02**, `minimumOsVersion` **12.0**. [verified — iTunes lookup API, `https://itunes.apple.com/lookup?id=1091700242`, checked 2026-08-13; App Store page confirms "Requires iOS 12.0 or later", last release notes are Cantonese/Jyutping improvements from May 2022]
 - **Gboard has not shipped an iOS build since May 2022.** It is exempt from the App Store SDK floor because that floor applies only to *new submissions*; existing binaries stay up. [verified — same lookup; Apple's upcoming-requirements page covers submissions only]
-- **Build toolchain: Xcode 13**, i.e. the **iOS 15 SDK**. [verified — shakeMyApps AppScan static-analysis page for `com.google.keyboard` v2.3.19: "build using Xcode 13", "contains 1 App extensions", https://github.com/leverdeterre/shakeMyApps-appScan-blog `_pages/ios_apps/com.google.keyboard.md`]
-- **Extension bundle ID: `com.google.keyboard.KeyboardExtension`.** [verified — it appears verbatim in **Apple's own generated sandbox profiles**: `(global-name "com.google.keyboard.KeyboardExtension.viewservice")` in the InputUI profile, iOS 27 beta diffs at `blacktop/ipsw-diffs` `27_0_24A5370h_vs_27_0_24A5380h/SANDBOX/Protobox-Autobox/InputUI.md`]
+- **Build toolchain: Xcode 13**, i.e. the **iOS 15 SDK**. [verified — shakeMyApps AppScan static-analysis page for `com.google.keyboard` v2.3.19: "build using Xcode 13", "contains 1 App extensions", https://github.com/leverdeterre/shakeMyApps-appScan-blog shakeMyApps' _pages/ios_apps/com.google.keyboard.md]
+- **Extension bundle ID: `com.google.keyboard.KeyboardExtension`.** [verified — it appears verbatim in **Apple's own generated sandbox profiles**: `(global-name "com.google.keyboard.KeyboardExtension.viewservice")` in the InputUI profile, iOS 27 beta diffs in blacktop/ipsw-diffs, file 27_0_24A5370h_vs_27_0_24A5380h/SANDBOX/Protobox-Autobox/InputUI.md]
 - **Apple's input stack is explicitly exercised against exactly three non-stock keyboards:** an Apple-internal test keyboard (`com.apple.cbergmann.ColeControls.ColeControlsKB.viewservice`), **Gboard**, and **SwiftKey** (`com.swiftkey.SwiftKeyApp.Keyboard.viewservice`) — these three appear as mach-lookup exemptions in the auto-generated InputUI sandbox profile. [verified — same file. The profiles are machine-generated from observed behavior, so this reflects what Apple actually runs against InputUI in testing/telemetry rather than a hand-written compat shim — but either way, Gboard and SwiftKey are the two third-party keyboards Apple's input system provably encounters in its own pipeline.]
 - **Hosting architecture datapoint:** on iOS 26/27 a third-party keyboard extension is reached through a per-extension `<bundle-id>.viewservice` mach endpoint looked up by the **InputUI** system process — i.e. touch/hosting brokerage involves a system process upstream of both the host app and the extension. [verified — same sandbox profile]
 
 ### What was NOT findable
 
 - **A full extracted `GboardKeyboard.appex` Info.plist is not public.** Exhaustive GitHub code searches (`"GboardKeyboard.appex"`, `"com.google.keyboard.extension"`, `"com.google.keyboard" + NSExtension`, `RequestsOpenAccess gboard`), Internet Archive IPA listings (Android APK only), and a dedicated deep-research pass all came up empty. [verified absence of public dumps, 2026-08-13]
-- Interesting nuance: nothing exotic is *needed* in a keyboard plist. KeyboardKit's shipping demo plist is the complete documented key set and nothing more: `NSExtensionPointIdentifier = com.apple.keyboard-service`, `NSExtensionPrincipalClass`, and `NSExtensionAttributes = { IsASCIICapable, PrefersRightToLeft, PrimaryLanguage, RequestsOpenAccess }`. [verified — `KeyboardKit/KeyboardKit` `Demo/Keyboard/Info.plist`]
+- Interesting nuance: nothing exotic is *needed* in a keyboard plist. KeyboardKit's shipping demo plist is the complete documented key set and nothing more: `NSExtensionPointIdentifier = com.apple.keyboard-service`, `NSExtensionPrincipalClass`, and `NSExtensionAttributes = { IsASCIICapable, PrefersRightToLeft, PrimaryLanguage, RequestsOpenAccess }`. [verified — KeyboardKit's Demo/Keyboard/Info.plist]
 - Gboard sets `RequestsOpenAccess = YES` (it demands Full Access for most features). [reasoned — universally reported behavior; plist value itself not directly observed]
 - A research pass surfaced a supposed `KeyboardHeightSliderEnabled` NSExtensionAttributes key. **Zero occurrences on all of GitHub; treat as hallucinated.** Do not chase it. [verified absence]
 
@@ -75,10 +75,10 @@ Aura's inputView height contract never settles. On iOS 26 the system (a) pins th
 ### Sources
 
 - iTunes lookup/RSS APIs (Gboard id 1091700242, SwiftKey id 911813648, Grammarly id 1158877342), 2026-08-13
-- https://github.com/leverdeterre/shakeMyApps-appScan-blog — `_pages/ios_apps/com.google.keyboard.md` (Xcode 13 build)
-- https://github.com/blacktop/ipsw-diffs — `27_0_24A5370h_vs_27_0_24A5380h/SANDBOX/Protobox-Autobox/InputUI.md` (Gboard/SwiftKey viewservice exemptions)
+- https://github.com/leverdeterre/shakeMyApps-appScan-blog — shakeMyApps' _pages/ios_apps/com.google.keyboard.md (Xcode 13 build)
+- https://github.com/blacktop/ipsw-diffs — blacktop/ipsw-diffs' 27_0_24A5370h_vs_27_0_24A5380h/SANDBOX/Protobox-Autobox/InputUI.md (Gboard/SwiftKey viewservice exemptions)
 - https://developer.apple.com/forums/thread/799003 — DTS statement + `UIView-Encapsulated-Layout-Height` offset trick
-- https://github.com/KeyboardKit/KeyboardKit — issues #963, #992, #1006, #1063; `Demo/Keyboard/Info.plist`
+- https://github.com/KeyboardKit/KeyboardKit — issues #963, #992, #1006, #1063; KeyboardKit's Demo/Keyboard/Info.plist
 - https://github.com/apple-oss-distributions/dyld — `include/mach-o/dyld_priv.h`
 - https://github.com/qingralf/iOS26-Runtime-Headers — UIKitCore `UIRemoteKeyboardWindow.h`, `UIInputWindowController.h`, `UIInputSetHostView.h`, `UIInputView.h`
 - https://developer.apple.com/news/upcoming-requirements/ — Xcode 26/iOS 26 SDK required since 2026-04-28

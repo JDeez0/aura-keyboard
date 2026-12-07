@@ -108,29 +108,29 @@ UIKit / SwiftUI / FamilyControls / ManagedSettings / DeviceActivity / UserNotifi
 
 | File | Framework |
 |---|---|
-| `keyboards/ios/AuraKeyboardController.swift` | UIKit (`UIInputViewController`) |
-| `keyboards/ios/KeyboardView.swift` | UIKit |
-| `keyboards/ios/KeyView.swift` | UIKit |
-| `keyboards/ios/KeyboardTheme.swift` | UIKit |
-| `keyboards/ios/SuggestionBarView.swift` | UIKit |
-| `keyboards/ios/ReflectCard.swift` | UIKit |
-| `keyboards/ios/KeyFeedback.swift` | UIKit |
-| `ios/AuraHost/AuraHostApp.swift` | SwiftUI |
-| `ios/AuraHost/Support/RootView.swift`, `Support/AppModel.swift` | SwiftUI |
-| `ios/AuraHost/Insights/InsightsView.swift` | SwiftUI |
-| `ios/AuraHost/Onboarding/OnboardingView.swift` | SwiftUI |
-| `ios/AuraHost/Reflection/ReflectionListView.swift`, `ReflectionDetailView.swift` | SwiftUI |
-| `ios/AuraHost/Rules/RuleListView.swift`, `RuleEditorView.swift`, `AppSelectionField.swift` | SwiftUI / FamilyControls |
-| `ios/AuraHost/Settings/SettingsView.swift`, `DiagnosticsView.swift`, `PrivacyInventoryView.swift` | SwiftUI |
-| `ios/AuraHost/Shield/FamilyControlsShieldController.swift`, `FamilyActivitySelectionBridge.swift` | FamilyControls / ManagedSettings |
+| `app-host/keyboards/ios/AuraKeyboardController.swift` | UIKit (`UIInputViewController`) |
+| `app-host/keyboards/ios/KeyboardView.swift` | UIKit |
+| `app-host/keyboards/ios/KeyView.swift` | UIKit |
+| `app-host/keyboards/ios/KeyboardTheme.swift` | UIKit |
+| `app-host/keyboards/ios/SuggestionBarView.swift` | UIKit |
+| `app-host/keyboards/ios/ReflectCard.swift` | UIKit |
+| `app-host/keyboards/ios/KeyFeedback.swift` | UIKit |
+| `app-host/ios/AuraHost/AuraHostApp.swift` | SwiftUI |
+| `app-host/ios/AuraHost/Support/RootView.swift`, `app-host/ios/AuraHost/Support/AppModel.swift` | SwiftUI |
+| `app-host/ios/AuraHost/Insights/InsightsView.swift` | SwiftUI |
+| `app-host/ios/AuraHost/Onboarding/OnboardingView.swift` | SwiftUI |
+| `app-host/ios/AuraHost/Reflection/ReflectionListView.swift`, `ReflectionDetailView.swift` | SwiftUI |
+| `app-host/ios/AuraHost/Rules/RuleListView.swift`, `RuleEditorView.swift`, `AppSelectionField.swift` | SwiftUI / FamilyControls |
+| `app-host/ios/AuraHost/Settings/SettingsView.swift`, `DiagnosticsView.swift`, `PrivacyInventoryView.swift` | SwiftUI |
+| `app-host/ios/AuraHost/Shield/FamilyControlsShieldController.swift`, `FamilyActivitySelectionBridge.swift` | FamilyControls / ManagedSettings |
 | `ios/AuraDeviceActivityMonitor/**`, `ios/AuraShieldAction/**`, `ios/AuraShieldConfiguration/**` | DeviceActivity / ManagedSettings(UI) |
 
 Partial exclusions inside otherwise-portable files, each behind a `#if`:
 
-- `Core/Persistence/FileStore.swift` — `AppGroupFileStore` only (`#if canImport(Darwin)`).
+- `app-host/ios/AuraHost/Core/Persistence/FileStore.swift` — `AppGroupFileStore` only (`#if canImport(Darwin)`).
   `FileManager.containerURL(forSecurityApplicationGroupIdentifier:)` has no
   corelibs-foundation equivalent. The protocol and `InMemoryFileStore` do build.
-- `Core/Services/NotificationScheduling.swift` — `UserNotificationScheduler` only
+- `app-host/ios/AuraHost/Core/Services/NotificationScheduling.swift` — `UserNotificationScheduler` only
   (`#if canImport(UserNotifications)`). The protocol, model, fake and copy do build.
 - Every `Logger` call in `SignalEmitter`, `SignalStore`, `AuraDocumentStore`,
   `InterventionCoordinator` (`#if canImport(OSLog)`).
@@ -142,16 +142,16 @@ Apple framework. It is now **one entry long**. The four that were on it have bee
 
 | File | Why it was out | What was done |
 |---|---|---|
-| `keyboards/ios/SuppressionGates.swift` (727 lines) | used `CrisisLexicon` / `CrisisTextNormalizer`, declared inside the **host app** target — broken in Xcode too, not just here | `CrisisLexicon.swift` moved to `Shared/AuraSafetyKit/`; both targets link it |
-| `keyboards/ios/KeyboardConfig.swift` (310 lines) | `FileManager.containerURL(…)` | App-Group lookup only is behind `#if canImport(Darwin)`; decode + policy logic builds |
-| `ios/AuraHostTests/OnboardingAndBridgeTests.swift` (312 lines, ~30 tests) | called `AgeGate.isAdult`, declared **inside** `Onboarding/OnboardingView.swift` | `enum AgeGate` moved to `app-host/ios/AuraHost/Core/Models/AgeGate.swift` |
-| `keyboards/ios/KeyboardTests/SignalPrivacyTests.swift` | stale against the `AuraSignalKit` refactor | call sites updated; builds and passes |
+| `app-host/keyboards/ios/SuppressionGates.swift` (727 lines) | used `CrisisLexicon` / `CrisisTextNormalizer`, declared inside the **host app** target — broken in Xcode too, not just here | `CrisisLexicon.swift` moved to `Shared/AuraSafetyKit/`; both targets link it |
+| `app-host/keyboards/ios/KeyboardConfig.swift` (310 lines) | `FileManager.containerURL(…)` | App-Group lookup only is behind `#if canImport(Darwin)`; decode + policy logic builds |
+| `app-host/ios/AuraHostTests/OnboardingAndBridgeTests.swift` (312 lines, ~30 tests) | called `AgeGate.isAdult`, declared **inside** `app-host/ios/AuraHost/Onboarding/OnboardingView.swift` | `enum AgeGate` moved to `app-host/ios/AuraHost/Core/Models/AgeGate.swift` |
+| `app-host/keyboards/ios/KeyboardTests/SignalPrivacyTests.swift` | stale against the `AuraSignalKit` refactor | call sites updated; builds and passes |
 
 Still out, and still worth fixing:
 
 | File | Why it is out | Fix |
 |---|---|---|
-| `ios/AuraHost/Support/AppDependencies.swift` | composition root; `live()` names `ShieldControllerFactory` and `UserNotificationScheduler` | split `live()` behind `#if canImport(Darwin)`, or move it to the app target |
+| `app-host/ios/AuraHost/Support/AppDependencies.swift` | composition root; `live()` names `ShieldControllerFactory` and `UserNotificationScheduler` | split `live()` behind `#if canImport(Darwin)`, or move it to the app target |
 
 ---
 
@@ -188,7 +188,7 @@ uses `NSLock` and `@unchecked Sendable`, not actors).
 
 Building in **v6 mode** is a one-line change per target and currently produces real errors:
 
-- `Core/Shield/ShieldControlling.swift` — 14 errors, `NSLock.lock()` / `.unlock()` called
+- `app-host/ios/AuraHost/Core/Shield/ShieldControlling.swift` — 14 errors, `NSLock.lock()` / `.unlock()` called
   from `async` methods of `FakeShieldController` (`@available(*, noasync)`). In v5 these
   are warnings that say *"this is an error in the Swift 6 language mode"*.
 - `Core/Persistence/DocumentMigration.swift:58` — `static let chain: [SchemaMigration]` is

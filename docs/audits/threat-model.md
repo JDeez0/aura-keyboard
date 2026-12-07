@@ -442,7 +442,7 @@ Coercive control via Aura
 ## 6. The "derived signal is harmless" assumption, refuted
 
 `planning/02-architecture.md` §3.2 states: *"Reconstructing the user's words from these is impossible."*
-`planning/00-reconciliation.md` J2 instructs the team to *"Document privacy analysis: show why
+`planning/archive/00-reconciliation-iotone.md` J2 instructs the team to *"Document privacy analysis: show why
 reconstruction is impossible."* Both assume the conclusion. Neither is correct as written.
 
 Three separate reasons the signal is not harmless — full analysis in audit findings B1–B3:

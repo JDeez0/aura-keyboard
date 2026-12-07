@@ -127,7 +127,7 @@ frequencies. Real options:
   `remi0s/aosp-dictionary-tools`; data on `codeberg.org/Helium314/aosp-dictionaries`.
   Profanity handling: words kept but flagged (`f=0`/`possibly_offensive`) — typeable,
   never suggested-to.
-- **FlorisBoard `florisboard/nlp`** — `.fldic` store built by `utils/build_dictionary.py`
+- **FlorisBoard `florisboard/nlp`** — `.fldic` store built by FlorisBoard nlp's build_dictionary.py
   from **Wiktextract/kaikki.org + Google Books Ngram** with offensive/exclude filters.
 - **SCOWL** (permissive MIT-like, VERIFIED), **wordfreq** (Apache code + CC-BY-SA-4.0
   data, frozen ~2021), **Hermit Dave FrequencyWords** (MIT + CC-BY-SA-4.0), **Google
