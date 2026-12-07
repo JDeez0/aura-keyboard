@@ -114,3 +114,51 @@ a device is **unverified pending a device pass**, stated in the issue.
   compiler on this machine will read, so they wait for the VM. Shipping an
   uncompiled priority change to fix a *cosmetic* variance would trade one
   founder-visible bug for a possible crash on launch.
+
+## Session close — what landed, and what is waiting
+
+Landed on `main` (each via its own PR, all squash-merged):
+
+| PR | What |
+|---|---|
+| #262 | gate hygiene: `.mlvenv` excluded by all three scanners, 70 stale doc refs corrected, one anchor fixed. `check.sh` went 5/3 → 8/0 and has stayed there for every PR since. |
+| #260 | gh#257 mid-word caret: a corrected word is never rewritten from inside itself. |
+| #263 | gh#258 (tap traces aligned by character, cache keyed by trace fingerprint, caret-jump detection) and gh#259 (a refused revert falls through to a normal single delete). |
+| #264 | gh#261 part 4: the band's collapse state is decided per field; the band's live constants moved into `KeyboardBandHeight` and are pinned by tests that can actually see a 21.7 ↔ 0 flip. |
+| #265 | gh#254: a guessed split half may not be a proper noun. Measured: wrong 7 → 6, fixed flat, breakage 0. |
+
+Machine-verified: 975 Swift tests, 0 failures, 11 skipped; swift build; 193-file
+parse check; privacy guard, lint, docs references, classifier and parity all
+green. `AURA_EVAL=1` harness run for #254.
+
+**Owed to a device pass** (no Mac VM this session, so nothing UIKit was
+compiled; the phone had not been attached by session close):
+
+1. #257 — tap into a corrected word and type; characters must no longer appear
+   that the user did not type. `documentContextAfterInput` is async, which is the
+   one thing the Linux tests cannot speak to.
+2. #258 — score sanity while typing after a caret move: no arbitrary candidate
+   swaps on same-length words.
+3. #259 — correct a word, move the caret, press backspace once: exactly one
+   character must go.
+4. #261 — the "lower top edge" reproduction, plus the acceptance criterion that
+   a prose field opened after a secure/numeric/URL field shows the expanded band
+   on the first frame (this is what #264 changed).
+5. KNOWN-12 — the Safari dismiss/reopen burst through the original lockup
+   protocol, still owed from 2026-08-11.
+6. Dead keys — `selfHealCount` climbing 1:1 with the empty-hit-map repro. The
+   self-heal has still never run in a binary on the device.
+7. #255 — the autocorrect/vocabulary device batch.
+
+**Waiting on something other than a device:** #261 parts 1–3 need a Mac build
+(VM or Codemagic); #254's remaining "maintain acne" needs #218 or a bigram
+gate; the dead-keys thread needs a phone before it can produce anything but
+analysis.
+
+## What this session changed about how the next one should start
+
+The gate now tells the truth, so `bash scripts/check.sh` is a real signal rather
+than a known-red ritual. Every bug fixed here that touched UIKit says in its
+issue comment, in `docs/fixes/`, and in `SESSION_PROGRESS.md` that the wiring is
+unverified — that sentence is the input the next device session needs, and it is
+there so nobody has to reconstruct it from memory.
