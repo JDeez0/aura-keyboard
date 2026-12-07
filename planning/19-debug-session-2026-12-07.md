@@ -177,9 +177,15 @@ compiled; the phone had not been attached by session close):
 7. #255 — the autocorrect/vocabulary device batch.
 
 **Waiting on something other than a device:** #261 parts 1–3 need a Mac build
-(VM or Codemagic); #254's remaining "maintain acne" needs #218 or a bigram
-gate; the dead-keys thread needs a phone before it can produce anything but
-analysis.
+(VM or Codemagic); #254's remaining "maintain acne" needs #218 or a bigger
+bigram table (the bundled table has no entry for either reading, so a gate on it
+measures delta 0.0 and cannot discriminate — see `docs/fixes/fuzzy-split-proper-nouns-fix.md`);
+the dead-keys thread needs a phone before it can produce anything but analysis.
+
+**Known trade-off, recorded not fixed:** the #265 proper-noun ban also refuses
+place-name compounds, because the table includes `York`, `London`, `Paris`,
+`Angeles`. `newyrok` no longer reads `new york`; it is left alone. Fail-safe, but
+a real recall cost, and noted on gh#254 because the fix doc did not mention it.
 
 ## What this session changed about how the next one should start
 
