@@ -152,10 +152,52 @@ Landed on `main` (each via its own PR, all squash-merged):
 | #263 | gh#258 (tap traces aligned by character, cache keyed by trace fingerprint, caret-jump detection) and gh#259 (a refused revert falls through to a normal single delete). |
 | #264 | gh#261 part 4: the band's collapse state is decided per field; the band's live constants moved into `KeyboardBandHeight` and are pinned by tests that can actually see a 21.7 ↔ 0 flip. |
 | #265 | gh#254: a guessed split half may not be a proper noun. Measured: wrong 7 → 6, fixed flat, breakage 0. |
+| #271 | follow-up found by review of #263: `TapTrace.describes` now folds U+2019/U+2018/U+02BC to `'`, so a smart-quote apostrophe no longer defeats trace alignment and silently disables spatial scoring for contractions. |
 
-Machine-verified: 975 Swift tests, 0 failures, 11 skipped; swift build; 193-file
+Machine-verified: 977 Swift tests, 0 failures, 11 skipped; swift build; 193-file
 parse check; privacy guard, lint, docs references, classifier and parity all
 green. `AURA_EVAL=1` harness run for #254.
+
+## Adversarial review of the merged set (end of session)
+
+The whole diff `2b22590..main` was re-read against the real declarations, because
+none of it has ever been compiled by a Mac. Verdict: **no compile-blocking
+defect found**, and two smaller findings.
+
+Checked symbol by symbol, against the declaration each use resolves to:
+`KeySpec.Action.insert(String)` (`KeyboardLayout.swift:24`) → the new
+`case let .insert(text)` binds a `String`; `TouchDecoder.Point` is the tuple
+`(x: Double, y: Double)` (`TouchDecoder.swift:35`) and the tuple literal at
+`AuraKeyboardController.swift:3848` matches; `TapTrace`'s `points` property,
+`points(describing:)` method and `fingerprint` coexist without ambiguity;
+`String(entries.map(\.character))` and synthesized `Equatable` conformance are
+valid; `StringProtocol.contains` covers the tail-anchor test in
+`TextEditing.isContiguousChange`; `revertPlan(precedingText:literal:corrected:)`
+disambiguates from the older `revertPlan(literal:corrected:)` by label;
+`@discardableResult ... -> Bool` is legal inside an `if` condition list;
+`suggestionBar` is an implicitly-unwrapped optional created in `viewDidLoad`
+(`:826`), which precedes `viewWillAppear`'s `readHostFieldTraits()`, so the new
+`isCollapsed` writer cannot touch `nil`.
+
+Behaviour checked: `isContiguousChange` is right about a sliding context window
+— growth appends, so the previous 12-character tail does appear inside the new
+window; shrinkage makes the new tail appear in the old one. It errs toward
+"contiguous" in documents under 64 characters, where the exact prefix relation
+is used, and that is the direction `TapTrace.describes` covers.
+
+Findings:
+
+1. **Fixed (#271).** Smart-quote apostrophes defeated `describes(word:)`, so
+   contractions and possessives silently lost spatial scoring. Fail-safe, but a
+   regression introduced by #263 itself.
+2. **Not changed, cosmetic.** The `if ... revertCorrection(...) { } else { ... }`
+   in the backspace branch (`AuraKeyboardController.swift:3956-3962`) has an
+   intentionally empty `then` body. It is valid Swift and no configured
+   SwiftLint rule objects, but it reads as a missing edit; a `let reverted = ...`
+   binding would be plainer. Left alone rather than churn an uncompiled file.
+3. **Documented, not fixed.** `SESSION_PROGRESS.md` test counts are per-commit
+   snapshots (968 / 973 / 975 / 977). Each was true when written; a reader
+   comparing them will think one is wrong.
 
 **Owed to a device pass** (no Mac VM this session, so nothing UIKit was
 compiled; the phone had not been attached by session close):
