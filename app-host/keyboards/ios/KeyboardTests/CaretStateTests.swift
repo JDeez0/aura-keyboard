@@ -114,6 +114,31 @@ final class TapTraceTests: XCTestCase {
     func testFingerprintsOfDifferentWordsDiffer() {
         XCTAssertNotEqual(trace(of: "cat").fingerprint, trace(of: "dog").fingerprint)
     }
+
+    // MARK: The insertion path rewrites one character class
+
+    /// `insertCharacter` passes the key's text through `typographic`, which
+    /// rewrites `'` to `’` on any host with smart quotes on — the default. The
+    /// trace records the key's own character, so without folding the two every
+    /// contraction and possessive would fail alignment and silently lose
+    /// spatial scoring. Found by review of the 2026-12-07 merge, not a field
+    /// report: nothing corrupts, the prior just stops contributing.
+    func testTheTraceMatchesAWordTheInsertionPathMadeTypographic() {
+        let typed = trace(of: "don't")
+        XCTAssertTrue(typed.describes(word: "don\u{2019}t"),
+                      "smart-quote apostrophe must not defeat alignment")
+        XCTAssertNotNil(typed.points(describing: "don\u{2019}t"))
+        // Still falsifiable: folding quotes does not fold letters.
+        XCTAssertFalse(typed.describes(word: "don\u{2019}s"))
+    }
+
+    func testOnlyQuoteFormsAreFolded() {
+        XCTAssertEqual(TapTrace.folded("\u{2019}"), "'")
+        XCTAssertEqual(TapTrace.folded("\u{2018}"), "'")
+        XCTAssertEqual(TapTrace.folded("\u{02BC}"), "'")
+        XCTAssertEqual(TapTrace.folded("a"), "a")
+        XCTAssertEqual(TapTrace.folded("\u{2013}"), "\u{2013}")
+    }
 }
 
 final class RevertPlanTests: XCTestCase {
