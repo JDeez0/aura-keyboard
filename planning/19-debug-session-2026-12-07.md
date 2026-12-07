@@ -37,7 +37,7 @@ whatever the device can settle.
 | #257 / PR #260 | mid-word caret strands characters | **merged** (`71c5109`) | yes (logic) | yes, needs build |
 | #258 | `tapBuffer`/`cachedCorrection` survive a caret move | **fixed, in review** | yes (logic) | yes, needs build |
 | #259 | backspace swallowed when a revert declines | **fixed, in review** | yes (logic) | yes, needs build |
-| #261 | top edge intermittently sits lower | **part 4 + test pinning done**; parts 1–3 held for a Mac build | yes (band arithmetic) | yes, screenshot pair + build |
+| #261 | top edge intermittently sits lower | **part 4 + test pinning done**; audit says the rest is by-design per-field collapse; parts 1–3 held for a Mac build | yes (band arithmetic + screenshot tool) | yes, screenshot pair + build |
 | KNOWN-12 | height ratchet / lockup | fixed, unconfirmed on device | no | yes, needs build |
 | Dead keys | empty hit map / touch loss | self-heal shipped, never run | no | yes, needs build |
 | #255 | device test batch (autocorrect/vocabulary) | waiting on device | partly (expectations) | yes, needs build |
@@ -270,6 +270,17 @@ Verified on Linux: 991 tests, 0 failures, 11 skipped; `check.sh` 8/8; 194-file
 parse. **Not verified: the controller wiring (no compiler), and whether real
 hosts return empty/stale after-reads.** The device checklist is in
 `docs/fixes/caret-commit-trust.md`.
+
+### Height, same session: diagnosed, and the product question decided
+
+`docs/fixes/height-diagnosis.md` re-derives every term (the model is right to
+0.1 pt), separates the five mechanisms that can move the top edge, and records
+two things the earlier analysis missed: a shortfall ≤ 21.7 pt is
+indistinguishable from a collapsed band by geometry alone, and the system dock
+row moves the keys with it. gh#261 parts 1–2 cannot add height, so they stay
+held. **Founder decision: the per-field 21.7 pt difference stands** (Aura
+matches the system's no-QuickType behaviour). The remaining evidence step is a
+screenshot pair read with `tools/screenshot_profile.py`.
 
 ## What this session changed about how the next one should start
 
