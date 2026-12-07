@@ -17,6 +17,29 @@ A dated record of **decisions, gates and material changes**. Newest first.
 
 ---
 
+## 2026-12-07 — Caret state: a stale tap trace is no longer scored, a refused revert no longer eats a backspace
+
+**Decision / Change:** fixed the two bugs found while tracing gh#257. (a) **gh#258** — the spatial corrector's per-word touch buffer was aligned with the current word by a length comparison only (`tapBuffer.count == word.count`), so after a host-side caret move a same-length word was scored against a different word's coordinates; `cachedCorrection` had the same gap keyed on `(word, previous)`. Replaced with `TapTrace` (point **and** character per tap, pure Foundation, in the Linux target): alignment now requires the tapped characters to spell the word, and the cache key carries the trace's fingerprint including rounded coordinates. `syncFromDocument` additionally drops the trace and cache when the preceding text cannot be explained by the document growing or shrinking at its end. (b) **gh#259** — `revertCorrection` declined a revert with a bare `return` after `didActivate` had already consumed `pendingRevertibleCorrection`, so the backspace deleted nothing. The branch arithmetic moved into `TextEditing.revertPlan(precedingText:literal:corrected:)` returning an optional plan; the controller's `revertCorrection` is now `-> Bool` and a refusal falls through to the ordinary single delete.
+**Why:** both are silent quality bugs a user reads as "autocorrect is randomly wrong" and "the keyboard ignored me". Neither was reachable by any existing test because they lived in a 4,400-line UIKit file that no Linux compiler sees.
+**Impact:** corrector behaviour changes only where the trace provably does not describe the word, and the refusal direction is fail-safe (no spatial scoring, or one deleted character, never a corrupted word). The controller wiring remains unverified until a device pass; recorded as such in `docs/fixes/caret-state-fix.md`.
+**Evidence:** `TapTrace.swift`, `Autocorrect.swift` (`revertPlan(precedingText:…)`, `isContiguousChange`), `AuraKeyboardController.swift`, `app-host/keyboards/ios/KeyboardTests/CaretStateTests.swift` (21 tests), `docs/fixes/caret-state-fix.md`. 968 Swift tests, 0 failures, 11 skipped; swift build and 193-file parse green.
+
+## 2026-12-07 — The Linux gate is green; three failures were environment, not code
+
+**Change:** `.mlvenv/` (a 1.8 GB gitignored Python venv) was missing from all three scanners' skip lists, producing 9 false "committed secret" findings and 47,000+ lint findings; added it to `scripts/lint_text.py`, `scripts/privacy_guard.py` and `scripts/check_docs_links.py`. Corrected 70 stale file references left by the `app-host` move (pre-move paths such as `keyboards/ios/…`, `ios/AuraHost/…`, `Core/…`), stopped formatting third-party citations (KeyboardKit, Gboard dumps, OSX-KVM, FlorisBoard) as claims that a file exists in this repository, and declared the two paths documents instruct an engineer to create in `PLANNED_PREFIXES`. One broken anchor fixed.
+**Why:** a gate that is red for reasons unrelated to the repository teaches everyone to ignore it, and every later claim inherits that unreliability.
+**Impact:** `bash scripts/check.sh` now reports 8 passed / 0 failed. `#205`'s mechanical half is done; its KNOWN-ISSUES staleness remains.
+**Evidence:** commits `c8817f1`, `f22f4b9`; PR #262. check.sh output pasted in the PR.
+
+## 2026-12-07 — gh#257 landed: a corrected word is never rewritten from inside itself
+
+**Change:** merged #260 (`71c5109`). Every commit path derived its delete count from `documentContextBeforeInput` alone, so with the caret inside a settled word "the current word" was a prefix of it, and the replacement deleted the prefix and left the rest stranded. `TextEditing.isCaretInsideWord(after:)` + `followingText:` on `replacementPlan` now decline the edit mid-word; the user's own keystroke still lands.
+**Why:** founder-reported corruption, reproduced deterministically (45 of 45 truncations stranded characters before the guard, 0 after).
+**Impact:** the UIKit wiring is still unverified — `documentContextAfterInput` is asynchronous on device and the controller is not in the Linux target. On-device confirmation is owed on gh#257 before it closes.
+**Evidence:** `docs/fixes/caret-mid-word-fix.md`; `app-host/keyboards/ios/KeyboardTests/MidWordCaretTests.swift` (8 tests).
+
+---
+
 ## 2026-10-04 — OD-11: adopt the needle model for reflection-memory retrieval (§A.5); recommend retrieval-only scope
 
 **Decision / Change:** filed the needle integration as **OD-11** in `03-build-plan.md` §8 and risk **R36** in `04-risk-register.md`, backed by decision brief [`planning/17-needle-integration-decision.md`](planning/17-needle-integration-decision.md). Recommendation: **adopt needle, in scope, only for §A.5 reflection-memory retrieval** — embed each reflection, surface a "resembles a past reflection" card beside the current one. Key findings: needle is **not** a chat model (cannot replace the bot, OD-1); cannot run in the keyboard process (memory/latency); cannot classify in real time (the host never sees raw text — `RuleEvaluator` is enum-only); and the **Cactus engine variant is disqualified on license** (a $2M-funding-or-$2M-revenue cap) — use only `libneedle.a` (Apache-2.0), statically linked into `AuraHost` via Swift FFI.
