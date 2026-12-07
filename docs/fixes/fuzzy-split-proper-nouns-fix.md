@@ -79,3 +79,34 @@ Full suite: 975 tests, 0 failures.
 Nothing here touches UIKit; every line is in the Linux target and the evidence
 above is from the real lexicon. The remaining `maintainance → maintain acne`
 reading is a known, documented gap, not an unverified change.
+
+## The bigram gate does not work with the bundled model (measured 2026-12-07)
+
+The issue's second proposal — require a bigram between the halves for a fuzzy
+reading — was measured before any code was written, by printing
+`BigramLanguageModel.logProbability(of:given:)` for the reported readings and
+for good readings, on the shipped `bigram-en.txt`:
+
+```
+maintain+acne   cond=-20.0000  uni=-20.0000  delta=0.0000
+maintain+anne   cond=-12.5482  uni=-12.5482  delta=0.0000
+this+working    cond=-10.4807  uni=-10.4807  delta=0.0000
+emma+ross       cond=-12.9723  uni=-12.9723  delta=0.0000
+define+tell     cond=-10.4904  uni=-10.4904  delta=0.0000
+in+a            cond= -5.8524  uni= -5.8524  delta=+5.8524
+new+york        cond= -0.3346  uni= -9.8288  delta=+9.4942
+```
+
+`delta == 0` is the model backing off: `logProbability` returns
+`unigram - backoffPenalty` whenever the pair has no entry
+(`ContextLanguageModel.swift:120-141`). The pairs the gate must reject and the
+pairs it must keep are **both** absent from the table — `maintain acne` and
+`this working` are indistinguishable by this evidence. `contextualLogProbability`
+does distinguish them (it returns `nil` for an absent pair), but it returns
+`nil` for nearly every pair, good readings included, so a gate built on it
+rejects the whole fuzzy path rather than the wrong readings.
+
+Conclusion: the bigram proposal is not implementable with the bundled tables.
+The remaining reading needs either a far larger bigram table or #218's weighted
+error model. No behavioural change was made; this section records the negative
+result so the next attempt does not repeat it.

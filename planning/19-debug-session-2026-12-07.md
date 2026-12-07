@@ -84,6 +84,11 @@ Nothing in this session may be called *done* on the strength of a Linux pass
 alone if it changes keyboard *behaviour*; the highest status available without
 a device is **unverified pending a device pass**, stated in the issue.
 
+- **2026-12-07** — #254's bigram gate was measured and abandoned: the bundled
+  `bigram-en.txt` backs off to unigram for absent pairs, so the readings the gate
+  must reject (`maintain acne`) and the readings it must keep (`this working`)
+  look identical. Recorded in `docs/fixes/fuzzy-split-proper-nouns-fix.md`; the
+  remaining case needs #218 or a larger table.
 ## Decision log (kept current)
 
 - **2026-12-07** — Gate hygiene first, rather than last: a red gate that is red
