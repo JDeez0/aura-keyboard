@@ -131,7 +131,7 @@ ssh aura-linux 'grep -o -m1 avx2 /proc/cpuinfo && echo OK || echo "NO AVX2 - pat
 
 1. `git clone https://github.com/kholia/OSX-KVM.git ~/OSX-KVM-sequoia` (separate dir
    = separate `mac_hdd_ng.img`, `OpenCore.qcow2`, NVRAM).
-2. `./fetch-macOS-v2.py` → choose **Sequoia (15)**; then
+2. OSX-KVM's fetch-macOS-v2.py → choose **Sequoia (15)**; then
    `dmg2img -i BaseSystem.dmg BaseSystem.img`.
 3. `qemu-img create -f qcow2 mac_hdd_ng.img 160G`.
 4. Edit `OpenCore-Boot.sh`: enable the **Skylake-Client** `-cpu` line; change the

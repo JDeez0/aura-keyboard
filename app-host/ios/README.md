@@ -5,7 +5,7 @@ and no Swift toolchain. Nothing in this directory has been built or run. Treat e
 "works" claim as "reasoned about carefully", and see [§9](#9-what-cannot-be-verified-here)
 for the specific list of things that need a Mac, a device, or Apple's approval.
 
-**Why SwiftUI and not Flutter:** `planning/03-build-plan-v2-realistic.md`, Decision 1 — a
+**Why SwiftUI and not Flutter:** `planning/archive/03-build-plan-v2-realistic.md`, Decision 1 — a
 Flutter host app is overhead for an iOS-only v1, and the Screen Time and App Group APIs
 are all native anyway.
 
@@ -70,7 +70,7 @@ the test target runs anywhere.
 **`Core/` imports no Apple framework beyond Foundation.** No `FamilyControls`, no
 `ManagedSettings`, no `DeviceActivity`, no SwiftUI. The conversion between Aura's
 `AppSelection` and Apple's `FamilyActivitySelection` happens in exactly one file,
-`Shield/FamilyActivitySelectionBridge.swift`. Consequences:
+`app-host/ios/AuraHost/Shield/FamilyActivitySelectionBridge.swift`. Consequences:
 
 - Every rule, duration, exemption and ingestion test runs in the simulator, where Family
   Controls authorization always fails.
@@ -291,7 +291,7 @@ made quietly.
 
 ## 6. Degrading to nudge-only
 
-`planning/03-build-plan-v2-realistic.md`, Decision 4: v1 ships whether or not the
+`planning/archive/03-build-plan-v2-realistic.md`, Decision 4: v1 ships whether or not the
 entitlement arrives. So the degraded path is a **product mode**, not an error path:
 
 - `NudgeOnlyShieldController` is selected at launch by `ShieldControllerFactory` when the

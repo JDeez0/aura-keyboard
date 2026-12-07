@@ -279,7 +279,7 @@ compares serialized output byte-for-byte.
 `InferenceModel.log_scores` and `raw_score` accumulate with an explicit `s += …` loop, which
 is naive on both sides, so those must not use it.
 
-`app-host/keyboards/ios/AuraClassifier.swift:767-768` has the naive form and therefore has
+`Shared/AuraClassifierKit/AuraClassifier.swift:767-768` has the naive form and therefore has
 the same one-ulp deviation. Filed as an issue — it is inside tolerance and harmless today,
 but it is a real, findable difference between the Swift port and the Python reference and
 somebody should decide deliberately whether to close it.

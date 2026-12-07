@@ -117,7 +117,7 @@ community sources show the flag (in the HOST app's Info.plist) changes how the
 **system keyboard is rendered for that app** on iOS 26:
 
 - `kirillzyusko/react-native-keyboard-controller`
-  (`ios/views/KeyboardExtenderContainerView.swift`): reads
+  (its ios/views/KeyboardExtenderContainerView.swift): reads
   `UIDesignRequiresCompatibility` from `Bundle.main` and branches its entire
   keyboard-companion geometry on it — `keyboardBorderRadius()` returns **30 pt when
   the flag is absent (modern glass keyboard) and 0 pt when the flag is set (legacy

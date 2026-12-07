@@ -9,7 +9,7 @@ python3 tools/export_parity_fixtures.py
 
 ## What it is for
 
-`app-host/keyboards/ios/AuraClassifier.swift` is a Swift reimplementation of the
+`Shared/AuraClassifierKit/AuraClassifier.swift` is a Swift reimplementation of the
 Python classifier. There is no Swift toolchain in the development environment, so
 the port cannot be validated by running both and comparing. This file replaces
 that: it is a frozen record of exactly what the Python reference implementation

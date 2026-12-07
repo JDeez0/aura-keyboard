@@ -25,12 +25,12 @@ Read directly from tag 9.9.0 (github.com/KeyboardKit/KeyboardKit), all [verified
   `self.inputView`, `UIInputView`, `allowsSelfSizing`, `heightAnchor`, or any
   `NSLayoutConstraint` on the root view. A repo-wide grep for
   `allowsSelfSizing|heightAnchor|heightConstraint|inputView =` over `Sources/` returns zero hits.
-  [verified: `Sources/KeyboardKit/_Keyboard/KeyboardInputViewController.swift` (404 lines, read in full)]
+  [verified: KeyboardKit's Sources/KeyboardKit/_Keyboard/KeyboardInputViewController.swift (404 lines, read in full)]
 - View installation is a plain child-VC subview of `controller.view`, pinned to all four edges:
   `KeyboardHostingController.add(to:)` — `controller.view.addSubview(view)` +
   leading/trailing/top/bottom anchors, `translatesAutoresizingMaskIntoConstraints = false` on the
   *hosted* view only (the root `view` keeps its default TAMIC).
-  [verified: `Sources/KeyboardKit/_Keyboard/KeyboardHostingController.swift` lines 18–28;
+  [verified: KeyboardKit's Sources/KeyboardKit/_Keyboard/KeyboardHostingController.swift lines 18–28;
   installed via `setupControllerView` in `KeyboardInputViewController+Setup.swift` lines 23–31]
 - The only geometry KeyboardKit sets is width, once:
   `view.frame.size.width = UIScreen.main.bounds.width` in `viewDidLoad` ("Set up an initial width
@@ -52,7 +52,7 @@ Read directly from tag 9.9.0 (github.com/KeyboardKit/KeyboardKit), all [verified
 
 - `setHeight(_:)` installs a single `NSLayoutConstraint(item: self.view, attribute: .height,
   constant: height)` at **priority 1000** and thereafter only updates `.constant`.
-  [verified: `Keyboard/KeyboardViewController.swift` lines 446–461 (github.com/archagon/tasty-imitation-keyboard)]
+  [verified: tasty-imitation-keyboard's Keyboard/KeyboardViewController.swift lines 446–461 (github.com/archagon/tasty-imitation-keyboard)]
 - It also ships the famous zero-size hidden "kludge" subview pinned to the view's corner —
   "without this here kludge, the height constraint for the keyboard does not work for some reason"
   — i.e., the root view needs at least one internal constraint chain before the system honors an
@@ -66,7 +66,7 @@ Read directly from tag 9.9.0 (github.com/KeyboardKit/KeyboardKit), all [verified
   a deprecated init took `heightCustom: 46`) — the SDK installs whatever constraints it uses
   internally; the framework binary is not in the mirror and Fleksy (Thingthing Ltd) is defunct, so
   internals are uninspectable. [verified: sample at
-  `keyboardsdk-integrations/keyboard-ios/FleksyKeyboardSDKApp/keyboard/KeyboardViewController.swift`
+  the fleksysdk mirror's keyboardsdk-integrations/keyboard-ios/FleksyKeyboardSDKApp/keyboard/KeyboardViewController.swift
   in github.com/albodelu-ardock/fleksysdk; docs.fleksy.com DNS is dead]
 
 ### 1.4 Gboard iOS internals: nothing public
@@ -159,7 +159,7 @@ definition — this pass again found nothing]
   - `Color.clearInteractable = Color.white.opacity(0.001)` — "can be used instead of `clear` to
     make it register touches & gestures" [verified: `Sources/KeyboardKit/Styling/Color+Keyboard.swift`
     lines 15–17]
-  - `KeyboardViewItem.body` [verified: `Sources/KeyboardKit/_Keyboard/KeyboardViewItem.swift`
+  - `KeyboardViewItem.body` [verified: KeyboardKit's Sources/KeyboardKit/_Keyboard/KeyboardViewItem.swift
     lines 86–98]; "The `edgeInsets` can be used to add intrinsic insets within the interactable
     button area" [verified: `Sources/KeyboardKit/Layout/View+KeyboardLayoutItemSize.swift` line 15]
   - Release-outside tolerance even *expands* the active rect beyond the tile:
@@ -285,7 +285,7 @@ Primary, fetched/read this pass:
   `KeyboardInputViewController+Setup.swift`, `KeyboardHostingController.swift`,
   `KeyboardViewItem.swift`, `View+KeyboardLayoutItemSize.swift`, `Color+Keyboard.swift`,
   `Keyboard+ButtonGestures.swift`; 10.7.3 `Package.swift` (binaryTarget).
-- tasty-imitation-keyboard `Keyboard/KeyboardViewController.swift` (setHeight, kludge).
+- tasty-imitation-keyboard's Keyboard/KeyboardViewController.swift (setHeight, kludge).
 - Fleksy SDK mirror: github.com/albodelu-ardock/fleksysdk sample `KeyboardViewController.swift`.
 - Apple docs JSON: UIInputViewController (+`inputView`), UIInputView (+`Style.keyboard`,
   `allowsSelfSizing`).

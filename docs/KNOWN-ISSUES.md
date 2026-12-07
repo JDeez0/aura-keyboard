@@ -1325,7 +1325,7 @@ comparing (searched `gh search repos`/`code` for "ios keyboard extension", "keyb
 
 3. **[`lime-ime/limeime`](https://github.com/lime-ime/limeime)** (130 stars, actively maintained, a real
    shipping IME with a UIKit iOS keyboard extension target) is the standout find — its `docs/` folder
-   contains an extraordinarily thorough, dated investigation (`docs/IOS_KB_HEIGHT.md`,
+   contains an extraordinarily thorough, dated investigation (LimeIME's docs/IOS_KB_HEIGHT.md,
    `docs/#139_ISSUE.md`) into what is functionally the same class of bug: the host's/iOS's notion of the
    keyboard's frame going stale relative to what the extension actually declares, across live geometry
    changes. Their real, on-device, probe-verified findings (not theory):
@@ -1387,7 +1387,7 @@ comparing (searched `gh search repos`/`code` for "ios keyboard extension", "keyb
    worth knowing before treating experiment 1 below as a near-certain win.
 
    The most interesting single result, though, is `rileytestut/Clip` (Riley Testut — Delta, AltStore; a real,
-   widely-used shipping app, high-credibility source) — `ClipBoard/KeyboardViewController.swift`. It resolves
+   widely-used shipping app, high-credibility source) — Clip's ClipBoard/KeyboardViewController.swift. It resolves
    the exact "our `.required` constraint ties with the system's `.required` constraint, and Auto Layout breaks
    the tie arbitrarily" problem that LimeIME's own writeup names as the reason a naive `.required` constraint
    doesn't just work — not by picking a priority number at all, but by **demoting every other constraint

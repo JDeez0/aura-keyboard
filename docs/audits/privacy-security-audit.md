@@ -259,7 +259,7 @@ vocabulary items the user typed, and when** — which is the sensitive part. The
 because its high-weight features are the charged words.
 
 **Why the repo believes otherwise.** `planning/02-architecture.md` §3.2: *"Reconstructing the user's words
-from these is impossible."* `planning/00-reconciliation.md` J2 instructs the team to *"Document privacy
+from these is impossible."* `planning/archive/00-reconciliation-iotone.md` J2 instructs the team to *"Document privacy
 analysis: show why reconstruction is impossible"* — assuming the conclusion. Neither is supported by any
 analysis. Both must be retracted. `SignalEmitter.swift`'s own comment is more honest ("a timestamped
 length series is a weak side channel") but still under-rates the score itself.
@@ -999,7 +999,7 @@ already worked around by `allow_string_fields` for `ruleID` and `appBundleID`; i
 instead** — any change to what crosses the boundary fails, and a human decides.*
 
 **CI-1a — one canonical declaration.**
-Exactly one `struct AuraSignal` may exist in the repository, in `app-host/keyboards/ios/AuraSignal.swift`.
+Exactly one `struct AuraSignal` may exist in the repository, in `Shared/AuraSignalKit/AuraSignal.swift`.
 ```
 FAIL if count(regex `^\s*(public\s+)?struct\s+AuraSignal\b`, all *.swift) != 1
 FAIL if that declaration is not in app-host/keyboards/ios/AuraSignal.swift
@@ -1754,7 +1754,7 @@ That is a stronger claim than the original *and* it is checkable line by line, w
 |---|---|---|
 | `planning/02-architecture.md` §3.2 | *"Reconstructing the user's words from these is impossible."* | False as written (**B1**). It is the load-bearing sentence of the whole posture and it has never been analysed. |
 | `planning/04-risk-register.md` R4 | *"Nothing to breach — no text stored to steal."* | There is something to steal, and it is health-adjacent. |
-| `planning/00-reconciliation.md` J2 | *"Document privacy analysis: show why reconstruction is impossible."* | Instructs the team to justify a predetermined conclusion. Replace with "quantify what the signal leaks and reduce it until the answer is acceptable." |
+| `planning/archive/00-reconciliation-iotone.md` J2 | *"Document privacy analysis: show why reconstruction is impossible."* | Instructs the team to justify a predetermined conclusion. Replace with "quantify what the signal leaks and reduce it until the answer is acceptable." |
 
 `pre-flight/03-privacy-posture.md` has been revised in this pass; the three above are owned elsewhere and
 are reported rather than edited.

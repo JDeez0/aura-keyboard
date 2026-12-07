@@ -306,7 +306,7 @@ A posture that lives only in markdown is a marketing document. These are the mec
 | PG006 | Raw text written to disk / Core Data / Keychain |
 
 **Known gaps in that guard — these are the priority engineering items**, specified in
-[audit §4.1](../docs/audits/privacy-security-audit.md#41-ci-rules--exact-specification):
+[audit §4.1](../docs/audits/privacy-security-audit.md#41-ci-rules-exact-specification):
 
 - PG001 is a **type-shape** check, not an information-content check. It permits `escalationScore: Double`,
   `messageLengthSnapshot: Int`, a full-precision `Date`, and would permit an array of per-feature scores.
