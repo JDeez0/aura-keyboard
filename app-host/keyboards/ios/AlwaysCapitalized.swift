@@ -88,6 +88,13 @@ public enum AlwaysCapitalized {
         return all
     }()
 
+    /// Whether `word`'s lower-case spelling is a proper noun (or a brand) with
+    /// no ordinary-word reading. Used by the splitter to refuse a half it had
+    /// to GUESS at: see `SplitWordCorrector.fuzzySplit`.
+    public static func isProperNoun(_ word: String) -> Bool {
+        forms[word.lowercased()] != nil
+    }
+
     /// The capitalised form of `word`, or nil when it is already correct or is
     /// not one of these.
     public static func form(of word: String) -> String? {

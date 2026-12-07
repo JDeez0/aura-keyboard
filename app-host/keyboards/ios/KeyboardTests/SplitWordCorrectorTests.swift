@@ -64,6 +64,40 @@ final class SplitWordCorrectorTests: XCTestCase {
         XCTAssertNil(SplitWordCorrector.split(literal: "thesin", lexicon: makeLexicon()))
     }
 
+    // MARK: gh#254 — a guessed half must not land on a name
+
+    /// "embarass" resolved to "emma ross": the left half "emba" is one edit from
+    /// "emma", the right half "rass" one edit from "ross". Both are real words
+    /// in the lexicon, both are names, and both had to be GUESSED AT. The user
+    /// typed a misspelling, not two proper nouns — twice over (split + guess) a
+    /// name is the least likely reading, and leaving the token uncorrected is
+    /// strictly better than mangling it.
+    func testAFuzzyHalfResolvedToAProperNounIsRefused() {
+        var words = ["emma", "ross", "embarrass", "the", "this"]
+        words += ["maintain", "anne", "maintenance", "and", "in"]
+        let lexicon = Lexicon(entries: words.enumerated().map {
+            (word: $1, rank: Int32($0))
+        })
+        XCTAssertNil(SplitWordCorrector.fuzzySplit(literal: "embarass", lexicon: lexicon))
+        XCTAssertNil(SplitWordCorrector.fuzzySplit(literal: "maintainance", lexicon: lexicon))
+    }
+
+    /// The exception that keeps this from being a blanket ban: a half the user
+    /// typed EXACTLY is their own characters, so it may be a name. Only the
+    /// guessed side is refused.
+    func testAnExactHalfMayStillBeAProperNoun() {
+        // "paris" is typed exactly; the guessed side is "trip". Nothing here
+        // depends on the name being capitalised — the splitter works in lower
+        // case and `splitPreservingCase` re-cases only the first half.
+        var words = ["paris", "trip", "paristrip"]
+        words += ["and", "the", "this"]
+        let lexicon = Lexicon(entries: words.enumerated().map {
+            (word: $1, rank: Int32($0))
+        })
+        XCTAssertEqual(SplitWordCorrector.split(literal: "paristrip", lexicon: lexicon)?.text,
+                       "paris trip")
+    }
+
     func testFuzzySplitRefusesWhenTheHalvesAreTooFarGone() {
         // Beyond the edit budget on both sides: rewriting this much is
         // guessing, not correcting.
