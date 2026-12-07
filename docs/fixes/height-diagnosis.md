@@ -136,14 +136,29 @@ The tool was validated against the 2026-08-06 screenshot (`~/Pictures/aura1`):
 it reproduces the known ~202 pt dead band of `(32,32,32)` above the keys that
 the KNOWN-10/12 corpus measured by hand.
 
-## Open items, in order
+## Decisions and open items
 
-1. **Founder: the screenshot pair**, and whether the app/field in the "lower"
-   shot is one of the no-assistance types above.
-2. **Founder decision: keep the per-field height, or freeze it.** Recommended:
-   keep — matching the system is more defensible than a permanent empty strip,
-   and the unexplained carry-over is already fixed. Freeze is one constant and
-   a test if the founder prefers a stable edge.
-3. **Parts 1 and 2** remain worth landing for graph sanity, on a build where
-   they can be compiled. They do not fix the reported symptom.
-4. **Part 3 (24 pt surplus cap)** only after the pair shows a slab.
+**Decided, 2026-12-07 (founder): keep the per-field height.** The 21.7 pt
+difference between a prose field and a no-assistance one stands; Aura matches
+the system keyboard's behaviour rather than carrying a permanent empty strip.
+This closes the product half of the question and means the only required work
+left is evidence for the *other* mechanisms, if they occur at all.
+
+**Decided, 2026-12-07 (founder): parts 1–2 are held until a build can compile
+them.** They do not fix the reported symptom; landing uncompiled priority
+changes in a 4,500-line file that no Linux compiler reads is the exact class of
+error this repo has already shipped once (`@discardableResult` on an enum,
+caught only by reading).
+
+Open:
+
+1. **The screenshot pair** — the founder is taking one. Read it with
+   `tools/screenshot_profile.py` and use the table above. If it shows the
+   collapsed band, the answer is "by design" and this issue can close once the
+   part 4 fix is device-confirmed. If it shows a slab, clipped bar text, a
+   clipped key row, or keys that moved with it, the corresponding item
+   re-opens.
+2. **Part 3 (24 pt surplus cap)** only if the pair shows a slab.
+3. **`allowsSelfSizing` / offset-trick experiments** only if the pair shows a
+   shortfall or a slab outside the cap; both need one variable at a time on a
+   device.
