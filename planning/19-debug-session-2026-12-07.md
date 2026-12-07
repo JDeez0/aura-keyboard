@@ -37,7 +37,7 @@ whatever the device can settle.
 | #257 / PR #260 | mid-word caret strands characters | **merged** (`71c5109`) | yes (logic) | yes, needs build |
 | #258 | `tapBuffer`/`cachedCorrection` survive a caret move | **fixed, in review** | yes (logic) | yes, needs build |
 | #259 | backspace swallowed when a revert declines | **fixed, in review** | yes (logic) | yes, needs build |
-| #261 | top edge intermittently sits lower | analysed, four-part fix proposed | partly (band arithmetic) | yes, screenshot pair + build |
+| #261 | top edge intermittently sits lower | **part 4 + test pinning done**; parts 1–3 held for a Mac build | yes (band arithmetic) | yes, screenshot pair + build |
 | KNOWN-12 | height ratchet / lockup | fixed, unconfirmed on device | no | yes, needs build |
 | Dead keys | empty hit map / touch loss | self-heal shipped, never run | no | yes, needs build |
 | #255 | device test batch (autocorrect/vocabulary) | waiting on device | partly (expectations) | yes, needs build |
@@ -98,3 +98,9 @@ a device is **unverified pending a device pass**, stated in the issue.
 - **2026-12-07** — A stale trace that spells the same word at the same place is
   still accepted, and `isContiguousChange` errs toward "contiguous" by design.
   Recorded as a residual limit, not silently claimed as solved.
+- **2026-12-07** — #261 was split rather than taken whole. The collapse reset
+  and the band constants are cheap, pure-testable or mechanical; the three
+  constraint changes are Auto Layout priority edits in a 4,400-line file that no
+  compiler on this machine will read, so they wait for the VM. Shipping an
+  uncompiled priority change to fix a *cosmetic* variance would trade one
+  founder-visible bug for a possible crash on launch.

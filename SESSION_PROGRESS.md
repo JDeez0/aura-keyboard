@@ -15,6 +15,13 @@ A dated record of **decisions, gates and material changes**. Newest first.
 **Evidence:** file, commit, measurement, or sign-off
 ```
 
+## 2026-12-07 — gh#261, first part: the band's collapse state is now decided per field
+
+**Change:** `suggestionBar.isCollapsed` had one writer (`updateSuggestions`, reached only through a document sync) and `resetForNewField()` did not reset it, so a reused controller carried the previous field's collapse — 21.7 pt of missing band, the only mechanism that lowers the top edge without moving or clipping the keys. `readHostFieldTraits()` now decides it beside the traits that decide it. Separately, the band's live constants moved into `KeyboardBandHeight` (pure Foundation) and `KeyboardBandHeightTests` now pins 21.7 / 0, the 220.73 pt grid at 393 pt and the 242.43 total instead of the stale 45 / 214 literals that made a 21.7 ↔ 0 flip invisible to every test. Three contradictory comments corrected (`SuggestionBarView` "45 pt", `KeyboardBandHeight` "45pt", `KeyboardLayout` "grid total 240.5").
+**Why:** the founder's newest sign points *down* and no previous height investigation covered it; and the tests could not see the flip, so no earlier green run licensed any claim about the band.
+**Impact:** the first-frame collapse surprise should be gone on the next build. Parts 1–3 of the issue (satisfiable constraint graph, yielding band priority, 24 pt capped surplus absorption) are held for a Mac build — `AuraKeyboardController.swift` is excluded from `Package.swift`, so constraint changes cannot be compiled here and a blind priority change is how this codebase produced a latent type error before. Part 3's cap is a judgement with no measurement behind it.
+**Evidence:** `docs/fixes/top-edge-geometry-fix.md`; `KeyboardBandHeight.swift`; `KeyboardBandHeightTests.swift` (973 Swift tests, 0 failures); `readHostFieldTraits()`.
+
 ---
 
 ## 2026-12-07 — Caret state: a stale tap trace is no longer scored, a refused revert no longer eats a backspace

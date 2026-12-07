@@ -39,12 +39,30 @@ public enum KeyboardBandHeight {
     /// rather than an arithmetic error.
     public static let cardMargins: CGFloat = 16
 
+    /// The suggestion bar's own height, expanded and collapsed.
+    ///
+    /// These are THE definition, not a default: `SuggestionBarView.preferredHeight()`
+    /// returns them, and the tests in `KeyboardBandHeightTests` pin them. They
+    /// used to live as a literal inside the UIKit class, where no Linux test
+    /// could see them — which is how the band tests came to assert a 45 pt bar
+    /// while the shipping code used 21.7 and nothing failed (gh#261).
+    ///
+    /// 21.7 is the measured iOS 26 system suggestion-bar height. Collapsed is
+    /// zero; the strip stays visible as a thin glass pad either way.
+    public static let suggestionBarExpanded: CGFloat = 21.7
+    public static let suggestionBarCollapsed: CGFloat = 0
+
+    /// The height the suggestion bar should claim for its current state.
+    public static func suggestionBarHeight(collapsed: Bool) -> CGFloat {
+        collapsed ? suggestionBarCollapsed : suggestionBarExpanded
+    }
+
     /// The band above the keys: the card when one is up, the bar otherwise.
     ///
     /// A hidden suggestion bar still has a height constraint, and it is
     /// tempting to keep adding it. Do not: while a card is up the bar is
     /// hidden and occupies nothing, and adding both makes the keyboard taller
-    /// than its contents by 45pt.
+    /// than its contents by the bar's full height.
     public static func band(bar: CGFloat, card: CGFloat?) -> CGFloat {
         guard let card else { return bar }
         return card + cardMargins
