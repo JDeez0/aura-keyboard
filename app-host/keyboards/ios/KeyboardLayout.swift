@@ -614,8 +614,11 @@ public struct KeyboardMetrics: Equatable, Sendable {
         // 24.5 ABOVE the container bottom — that strip belongs to the system
         // globe/mic dock, and a grid anchored below it (as ours was) puts the
         // whole keyboard ~20 pt below the hosting layer's stock-shaped
-        // forwarding map. Grid total: 10.8 + 4×43.2 + 3×10.8 + 24.5 = 240.5,
-        // stock's exact container height.
+        // forwarding map. Grid total: 10.8 + 4×43.2 + 3×10.8 + 3.7 = 219.7.
+        // Stock's container is 240.5 = that grid PLUS the 24.5 pt system
+        // dock strip below it, which is drawn outside this view and must not
+        // be claimed here — the previous comment said 240.5 and described the
+        // system's whole container as if it were our grid (gh#261).
         let topInset: Double
         let bottomInset: Double
         if resolvedIdiom == .phone && !resolvedLandscape {

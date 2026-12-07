@@ -5,8 +5,16 @@
 //  The reflect card appeared as a clipped sliver above the keys on the device.
 //  The cause was arithmetic, not rendering: the root view's height was written
 //  as `bar + keyboard` whether or not a card was up, so the view stayed the
-//  height of a hidden 45pt bar while the constraint chain demanded room for a
-//  card several times taller. These pin the arithmetic that decides it.
+//  height of a hidden bar while the constraint chain demanded room for a card
+//  several times taller.
+//
+//  These pin the arithmetic that decides it — and, since 2026-12-07, the LIVE
+//  constants it is given (gh#261). They used to be literals in the UIKit
+//  classes: `bar = 45` and `keys = 214`, labelled "the shipped geometry", while
+//  the shipping code used a 21.7 pt bar and a 220.73 pt grid at 393 pt. Every
+//  test here passed against numbers that no longer existed anywhere, which is
+//  why the band could flip between 21.7 and 0 without a single failure. A test
+//  is only as good as the literals it pins to; pin them to the source.
 //
 
 import XCTest
@@ -14,19 +22,60 @@ import XCTest
 
 final class KeyboardBandHeightTests: XCTestCase {
 
-    // The shipped geometry, not round numbers: bar 45, keys ~214. The card is
-    // `max(ring 40, text) + 2 * 10` with its label capped at three lines, so it
-    // runs 60pt for a one-liner to about 80pt at full length — measured off
-    // `ReflectCardView`'s own constants rather than guessed.
-    //
-    // Worth keeping in view because it is why the bug looked like a rendering
-    // artefact: the view stayed at 259 (45 + 214) while the card needed about
-    // 300, so roughly 41pt of a 70pt card hung above the top edge and about
-    // 29pt of it survived — a thin strip of the ring's bottom and the last of
-    // the text, sitting right on top of the keys.
-    private let bar: CGFloat = 45
-    private let keys: CGFloat = 214
+    // The shipped geometry, read from the source rather than copied by hand.
+    private let bar = KeyboardBandHeight.suggestionBarExpanded
+    private let keys = KeyboardMetrics
+        .metrics(containerWidth: 393, idiom: .phone, isLandscape: false)
+        .totalHeight(rowCount: 4)
     private let card: CGFloat = 70
+
+    // MARK: gh#261 — pin the live constants
+
+    /// The bar's expanded height. 21.7 is the measured iOS 26 system
+    /// suggestion-bar height; the docs and a stale comment said 45, and the
+    /// tests agreed with the 45.
+    func testTheExpandedBarIsTheMeasuredHeight() {
+        XCTAssertEqual(KeyboardBandHeight.suggestionBarExpanded, 21.7)
+        XCTAssertEqual(KeyboardBandHeight.suggestionBarHeight(collapsed: false), 21.7)
+    }
+
+    /// Collapsed is zero, and the difference is exactly what a user sees as the
+    /// top edge of the keyboard sitting lower.
+    func testACollapsedBarTakesTheWholeBandAway() {
+        XCTAssertEqual(KeyboardBandHeight.suggestionBarCollapsed, 0)
+        XCTAssertEqual(KeyboardBandHeight.suggestionBarHeight(collapsed: true), 0)
+        XCTAssertEqual(KeyboardBandHeight.suggestionBarExpanded
+                       - KeyboardBandHeight.suggestionBarHeight(collapsed: true), 21.7)
+    }
+
+    /// The key grid's own total at iPhone 15 portrait width. Measured on device
+    /// (`KeyboardChromePolicy.swift`: view 393.00x242.33, window 852), which is
+    /// this number plus the expanded bar.
+    func testTheKeyGridAtIPhone15PortraitWidthIsItsMeasuredHeight() {
+        XCTAssertEqual(keys, 220.73, accuracy: 0.01,
+                       "topInset + 4·rowHeight + 3·rowSpacing + bottomInset at 393 pt")
+    }
+
+    /// The whole view at the same width. The device log recorded 242.33; the
+    /// arithmetic gives 242.43 (220.725 + 21.7). Two tenths is the scale
+    /// rounding in the metrics, and it is inside the 2 pt the issue allows.
+    func testTheWholeBandAtIPhone15PortraitWidthMatchesTheDevice() {
+        let total = KeyboardBandHeight.contentHeight(bar: bar, card: nil, keyboard: keys)
+        XCTAssertEqual(total, 242.43, accuracy: 0.2)
+    }
+
+    /// A 21.7 ↔ 0 flip must change the sum. This is the assertion the old
+    /// literals could not make: with `bar = 45` baked in, the flip was invisible
+    /// to every test in this file.
+    func testExpandingTheBarMakesTheViewTallerByExactlyTheBar() {
+        let expanded = KeyboardBandHeight.contentHeight(bar: bar, card: nil, keyboard: keys)
+        let collapsed = KeyboardBandHeight.contentHeight(
+            bar: KeyboardBandHeight.suggestionBarHeight(collapsed: true),
+            card: nil, keyboard: keys)
+        XCTAssertEqual(expanded - collapsed, 21.7, accuracy: 0.0001)
+    }
+
+    // MARK: The 2026-08 reflect-card regression
 
     func testWithoutACardTheBandIsTheBar() {
         XCTAssertEqual(KeyboardBandHeight.band(bar: bar, card: nil), bar)
@@ -34,9 +83,9 @@ final class KeyboardBandHeightTests: XCTestCase {
                        bar + keys)
     }
 
-    /// THE REGRESSION. A card is up, so the height must make room for it —
-    /// anything that still returns `bar + keyboard` puts the card outside the
-    /// view, where it is clipped to whatever fits above the keys.
+    /// A card is up, so the height must make room for it — anything that still
+    /// returns `bar + keyboard` puts the card outside the view, where it is
+    /// clipped to whatever fits above the keys.
     func testACardMakesTheKeyboardTallerThanTheBarEverDid() {
         let withCard = KeyboardBandHeight.contentHeight(bar: bar, card: card, keyboard: keys)
         let without = KeyboardBandHeight.contentHeight(bar: bar, card: nil, keyboard: keys)
@@ -50,8 +99,7 @@ final class KeyboardBandHeightTests: XCTestCase {
     }
 
     /// The bar is HIDDEN while a card is up, so its height must not be added on
-    /// top. Getting this wrong is the opposite error and just as visible — the
-    /// keyboard would stand 45pt taller than its own contents.
+    /// top. Getting this wrong is the opposite error and just as visible.
     func testTheHiddenBarIsNotCountedAlongsideTheCard() {
         let h = KeyboardBandHeight.contentHeight(bar: bar, card: card, keyboard: keys)
         XCTAssertEqual(h, card + KeyboardBandHeight.cardMargins + keys)

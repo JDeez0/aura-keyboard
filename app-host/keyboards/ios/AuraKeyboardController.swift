@@ -2613,6 +2613,23 @@ final class AuraKeyboardController: UIInputViewController {
         // nor the assistance paths have to reach into the proxy themselves.
         fieldTraits = FieldTraits.snapshot(of: proxy)
 
+        // The band's collapse state is per-FIELD, but it had exactly one writer:
+        // `updateSuggestions`, reached only through a document sync, and
+        // `resetForNewField` did not reset it. A controller reused across
+        // appearances therefore carried the previous field's collapse into the
+        // next one until the first keystroke — 21.7 pt of missing band, which is
+        // the "top edge sits lower than usual" signature (gh#261).
+        //
+        // Deciding it here, where the traits that decide it are read, removes
+        // that window by construction. The update below is still the authority
+        // once a sync runs; this only stops the first frame disagreeing with it.
+        let collapsed = !fieldTraits.permitsTextAssistance
+        if suggestionBar?.isCollapsed != collapsed {
+            suggestionBar?.isCollapsed = collapsed
+            view.setNeedsLayout()
+            if !Self.useContentDrivenHeightChain { installOrRefreshHeightConstraint() }
+        }
+
         layoutContext.returnKeyTitle = presentation.title
         layoutContext.returnKeyIsAccent = presentation.isAccent
         layoutContext.showsDismissKey = traitCollection.userInterfaceIdiom == .pad
