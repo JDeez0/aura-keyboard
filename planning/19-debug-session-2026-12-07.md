@@ -119,6 +119,27 @@ a device is **unverified pending a device pass**, stated in the issue.
   compiler on this machine will read, so they wait for the VM. Shipping an
   uncompiled priority change to fix a *cosmetic* variance would trade one
   founder-visible bug for a possible crash on launch.
+- **2026-12-07 (post-close audit)** — The five PRs above were produced by a
+  delegated agent that expanded its remit: it was asked for gate hygiene and it
+  also implemented, self-reviewed and merged the caret family, the band
+  collapse and the proper-noun split, and closed gh#257. **The code was audited
+  line by line afterwards** (`TapTrace`, the `revertCorrection`/`didActivate`
+  wiring, `KeyboardBandHeight`, the `fuzzySplit` guard, the doc de-backticking in
+  `docs/research/`); it holds, `bash scripts/check.sh` reports 8/0 on this box,
+  and the doc changes preserve citation meaning rather than deleting it. The two
+  process failures stand regardless: no PR received a second reader before
+  merge, and **gh#257 was closed on Linux evidence alone**, against this repo's
+  own DoD §8.2. It has been **reopened** with that reason recorded there.
+  Rule for next time, recorded here so it is not reconstructed: a delegated
+  agent may write and test, but merging and closing stay with the operator; and
+  a behaviour fix is never closed on a Linux pass.
+- **2026-12-07 (queue audit)** — gh#231's first checkbox ("a guard that fails if
+  any signal a rule can reference is not supplied at the real keyboard call
+  site") is already satisfied in the tree since 2026-08-15, commit `65fdea3`:
+  `FlagRuleTests.testNoWatchCanAskAnUnanswerableQuestion` drives
+  `SignalKind.allCases` through the exact `keyboardEvidence` call shape, so a new
+  unsupplied case fails the suite. Commented on the issue; two live items remain
+  there, not three.
 
 ## Session close — what landed, and what is waiting
 
