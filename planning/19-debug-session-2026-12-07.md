@@ -1,0 +1,89 @@
+# 19 — Debug session plan, 2026-12-07
+
+A working plan for one long session spent on keyboard bugs. It records what is
+being fixed, in what order, what each item is evidence-gated on, and what could
+not be verified. It is not a schedule; it is the board we work from, and it is
+updated as items close.
+
+## Goal
+
+Reduce the open keyboard-bug surface, in the order that makes later evidence
+trustworthy: make the gate honest, land work that is already finished, then fix
+the caret family, then the geometry sign the founder reported, then take
+whatever the device can settle.
+
+## Constraints understood at the start
+
+- **No Mac VM.** `aura-mac` (port 2225) refuses connections, so no UIKit code
+  can be *compiled* this session. `scripts/swift_parse_check.sh` (syntax only)
+  and the Linux `swift test` target are the entire safety net for the UIKit
+  half. `AuraKeyboardController.swift` is excluded from `Package.swift`.
+- **A phone is available** (`usbmuxd` restart needed: `sudo systemctl restart
+  usbmuxd`). Without a build path, on-device work is limited to the build
+  already installed: screenshots, layout measurements, and behaviour that does
+  not depend on new code. Anything requiring a new binary stays unverified.
+- **`gh` is authenticated**; issue/PR filing and merging work. `main` is
+  protected, so every fix goes through a branch and a squash merge.
+- **Gate baseline** (measured 2026-12-07, `bash scripts/check.sh`): 944 Swift
+  tests / 11 skipped / 0 failures; swift build and 191-file parse green;
+  privacy guard, lint and docs-references red for environmental reasons only.
+
+## Thread board
+
+| Item | Thread | Status at open | Verifiable here | Verifiable on device |
+|---|---|---|---|---|
+| G1 | `.mlvenv` not excluded by the three scanners | filed | yes | n/a |
+| G2 | 71 stale doc references (pre-move paths) | filed | yes | n/a |
+| #257 / PR #260 | mid-word caret strands characters | fix written, PR open | yes (logic) | yes, needs build |
+| #258 | `tapBuffer`/`cachedCorrection` survive a caret move | specified, unfixed | yes (logic seam) | yes, needs build |
+| #259 | backspace swallowed when a revert declines | specified, unfixed | yes (logic seam) | yes, needs build |
+| #261 | top edge intermittently sits lower | analysed, four-part fix proposed | partly (band arithmetic) | yes, screenshot pair + build |
+| KNOWN-12 | height ratchet / lockup | fixed, unconfirmed on device | no | yes, needs build |
+| Dead keys | empty hit map / touch loss | self-heal shipped, never run | no | yes, needs build |
+| #255 | device test batch (autocorrect/vocabulary) | waiting on device | partly (expectations) | yes, needs build |
+
+## Order of work
+
+1. **G1 + G2 — gate hygiene.** Two-value scanner exclusion plus doc-path
+   corrections, so that every later "the gate is green" claim is real. Done
+   when `bash scripts/check.sh` reports 0 failed.
+2. **#257 / PR #260 — land the finished fix.** Six-route guard at
+   `replacementPlan`, eight pure tests, 0 stranded characters over the lexicon.
+   Merge on its own merits; it removes corruption and adds no behaviour.
+3. **#258 + #259 — one caret-family branch.** Both are consequences of reasoning
+   about the caret only via the document tail. Extract the decisions into pure,
+   testable functions, wire them in the controller, and add regression tests
+   naming the issues. The controller half is recorded as unverified until a
+   device pass.
+4. **#261 — geometry.** Pin the live band constants in tests (the current band
+   tests assert inputs that no longer exist, so they cannot see the 21.7 ↔ 0
+   flip). Land parts 1, 2 and 4 of the proposed fix; part 3 (the 24 pt surplus
+   cap) waits for one instrumented capture, because it is a judgement, not a
+   measurement.
+5. **Device pass.** With the phone attached: capture the #261 "lower" vs
+   "normal" pair, and run whatever of #255/#257/#258/#259 the installed build
+   can exercise. Record explicitly which conclusions the installed binary does
+   and does not license.
+6. **Documentation.** One `SESSION_PROGRESS.md` entry per material change, a
+   `docs/fixes/` write-up per bug fixed, and the two notes in `KNOWN-ISSUES.md`
+   that contradict the code (KNOWN-12 stated open; KNOWN-1b stated broken).
+
+## Done criteria
+
+Per CONTRIBUTING §"before you open a PR": output proving the change pasted into
+the PR, the privacy checklist ticked, no claim the code does not support, and
+any doc the change contradicts fixed in the same PR.
+
+Nothing in this session may be called *done* on the strength of a Linux pass
+alone if it changes keyboard *behaviour*; the highest status available without
+a device is **unverified pending a device pass**, stated in the issue.
+
+## Decision log (kept current)
+
+- **2026-12-07** — Gate hygiene first, rather than last: a red gate that is red
+  for noise trains everyone to ignore it, and every later claim inherits that.
+- **2026-12-07** — Land #260 separately rather than folding #258/#259 into it.
+  The #257 guard changes corruption into a decline; #258/#259 change state
+  clearing and key handling. One review each keeps the blame surface clean.
+- **2026-12-07** — #261 part 3 is deliberately deferred: the 24 pt cap is a
+  judgement with no measurement behind it yet.
