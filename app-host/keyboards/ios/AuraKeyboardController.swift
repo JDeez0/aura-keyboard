@@ -981,6 +981,25 @@ final class AuraKeyboardController: UIInputViewController {
     /// negative result, is the more informative order.
     private static let useInputViewAllowsSelfSizing = false
 
+    /// Experiment lever (2026-12-08, gh#276), OFF by default.
+    ///
+    /// The measured pair is `v242 s216 w216` cold and `v242 s242 w242` warm:
+    /// the host gives the first session of a freshly launched app 26 pt less
+    /// than Aura asks for, and it does not re-measure when the extension's
+    /// graph is installed earlier (lever E). What it DOES do is follow a size
+    /// change made during a session — lever B's published value went sticky,
+    /// wrong value and all.
+    ///
+    /// So: conform first, then grow. On the first pass, if the container is
+    /// shorter than the content, set the view to exactly the container and the
+    /// band to whatever is left (zero), so nothing is clipped. On the next
+    /// runloop turn ask for the real height again. If the host follows the
+    /// change, the window grows and the keyboard is correct on the first
+    /// appearance; if it does not, the session ends up as a clean
+    /// 216 pt keyboard with no band rather than a clipped one — no worse than
+    /// today, and with no cut content.
+    private static let useTwoStepHeightGrow = true
+
     /// 2026-08-09 (KNOWN-12): `true` is the shipped attempt at the fix the
     /// 2026-08-09 window-height finding precisely implicates — see
     /// `installRootViewPositionConstraintsIfNeeded`'s doc comment for the
@@ -1606,6 +1625,9 @@ final class AuraKeyboardController: UIInputViewController {
     /// (docs/research/gboard-extension-internals.md).
     private var offsetTrickPending = false
 
+    /// One conform-then-grow attempt per appearance (`useTwoStepHeightGrow`).
+    private var didTwoStepGrowThisAppearance = false
+
 
     /// 2026-08-11 (KNOWN-12, arm B): the chain's ONLY mutation path — every
     /// constant recomputed from content (`preferredHeight` /
@@ -1673,6 +1695,25 @@ final class AuraKeyboardController: UIInputViewController {
         // `KeyboardBandHeight`, where a Linux test can hold it.
         let contentHeight = KeyboardBandHeight.contentHeight(
             bar: barTarget, card: cardTarget, keyboard: keyboardTarget)
+
+        // Conform, then grow. See `useTwoStepHeightGrow`.
+        if Self.useTwoStepHeightGrow,
+           !didTwoStepGrowThisAppearance,
+           let container = view.superview?.bounds.height,
+           container > 0, container + 0.5 < contentHeight {
+            didTwoStepGrowThisAppearance = true
+            setChainConstant(contentDrivenViewHeightConstraint, to: container)
+            setChainConstant(contentDrivenBarHeightConstraint, to: max(0, container - keyboardTarget))
+            view.layoutIfNeeded()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.setChainConstant(self.contentDrivenBarHeightConstraint, to: barTarget)
+                self.setChainConstant(self.contentDrivenViewHeightConstraint, to: contentHeight)
+            }
+            lastRequestedHeight = contentHeight
+            log.debug("[height] twoStep: conformed, then asked to grow")
+            return
+        }
         // While the iOS 26 offset trick holds its pre-first-draw shim, the
         // per-pass refresh must not clobber it (see `offsetTrickPending`).
         if !offsetTrickPending {
@@ -1773,6 +1814,7 @@ final class AuraKeyboardController: UIInputViewController {
         // `view` is TAMIC-on with an active internal chain as small as
         // possible. Idempotent; `viewDidLayoutSubviews` backstops it.
         installContentDrivenHeightChainIfNeeded()
+        didTwoStepGrowThisAppearance = false
         // Experiment lever, inert unless the flag is flipped: ask the host to
         // size its container from this input view rather than from its own
         // remembered default. See `useInputViewAllowsSelfSizing` — the flag was
