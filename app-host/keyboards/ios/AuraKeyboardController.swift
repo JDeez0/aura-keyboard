@@ -981,6 +981,20 @@ final class AuraKeyboardController: UIInputViewController {
     /// negative result, is the more informative order.
     private static let useInputViewAllowsSelfSizing = false
 
+    /// Experiment lever (2026-12-07, gh#276), OFF by default.
+    ///
+    /// The fourth candidate, and the one the symptom itself points at: app
+    /// activation fixes the cold-launch clip, and what app activation does that
+    /// a keyboard dismiss/reopen does not is tear down and rebuild the input
+    /// session. `reloadInputViews()` is the documented way to ask for exactly
+    /// that from inside. One-shot per appearance, at the end of the first
+    /// layout pass — once the graph has real constants, so the rebuilt session
+    /// is sized from content rather than from the same default.
+    ///
+    /// Expect a flicker if this works; expect no change if the host ignores it.
+    private static let useReloadInputViewsAfterFirstLayout = false
+    private var didReloadInputViewsThisAppearance = false
+
     /// 2026-08-09 (KNOWN-12): `true` is the shipped attempt at the fix the
     /// 2026-08-09 window-height finding precisely implicates — see
     /// `installRootViewPositionConstraintsIfNeeded`'s doc comment for the
@@ -1773,6 +1787,7 @@ final class AuraKeyboardController: UIInputViewController {
         // `view` is TAMIC-on with an active internal chain as small as
         // possible. Idempotent; `viewDidLayoutSubviews` backstops it.
         installContentDrivenHeightChainIfNeeded()
+        didReloadInputViewsThisAppearance = false
         // Experiment lever, inert unless the flag is flipped: ask the host to
         // size its container from this input view rather than from its own
         // remembered default. See `useInputViewAllowsSelfSizing` — the flag was
@@ -2799,6 +2814,12 @@ final class AuraKeyboardController: UIInputViewController {
             // the controller's own `viewSafeAreaInsetsDidChange`, and a
             // width change (rotation, iPad pane resize).
             updateContentDrivenHeightConstants()
+            // If the host sized the session before the graph settled, the only
+            // way to get a new measurement is a new session.
+            if Self.useReloadInputViewsAfterFirstLayout, !didReloadInputViewsThisAppearance {
+                didReloadInputViewsThisAppearance = true
+                reloadInputViews()
+            }
             log.debug("[height] viewDidLayoutSubviews")
             return
         }
