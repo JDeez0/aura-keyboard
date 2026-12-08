@@ -136,6 +136,102 @@ The tool was validated against the 2026-08-06 screenshot (`~/Pictures/aura1`):
 it reproduces the known ~202 pt dead band of `(32,32,32)` above the keys that
 the KNOWN-10/12 corpus measured by hand.
 
+
+## 2026-12-07 — the cold-launch signature, and what it means
+
+The founder supplied the trigger that no measurement had produced:
+
+> The shorter height happens when an app is **just recently opened**. On the
+> first time opening an app that was not open/loaded before, the keyboard can
+> be opened and closed over and over and stays the wrong, short height. Swipe
+> out to the home screen or another app and return, and the height is fixed and
+> back to its taller position.
+
+Two screenshots (`~/Desktop/correct.webp`, `~/Desktop/broken.webp`), both Aura,
+same phone, same conversation app, measured:
+
+| | correct | broken |
+|---|---|---|
+| panel's top edge | y = 630-636 px | y = 650-657 px |
+| key row tops | 684, 750, 819, 879 px | **684, 750, 819, 879 px** |
+| suggestion text's last row | 663 px | **663 px** |
+| distance text -> first key row | 21 px | **21 px** |
+| row pitch | 66 px | **66 px** |
+
+So: the keys are pixel-identical, the key pitch is identical, and the
+suggestion text sits at exactly the same offset above the keys. The only thing
+that moved is the top edge, **down by 20.5 px ≈ 17 pt**, and the loss is
+entirely above the bar's text. That is a **clip at the top of the band**, not a
+collapse (the bar is present, with suggestions, and its content has not moved),
+not a surplus (the edge moved down, nothing was exposed above), not the dock row
+(the keys did not move), and not a layout-profile change (the pitch is
+unchanged).
+
+**Mechanism.** The keyboard's hosting container is sized by the host, not by
+Aura — established directly in this file's own history: `KNOWN-12`'s
+alternating-height experiment declared 300 pt and 700 pt on alternate
+appearances and the rendered size never changed, and the 2026-08-09 note quotes
+three shipping keyboards reporting that "iOS transiently remembers/reapplies a
+keyboard's PRIOR appearance's height rather than always deriving fresh from
+what's currently declared" (lime-ime, dictus#137: "inherits a stale inputView
+size"). KNOWN-12's counted data says the same from inside the process: the
+container matches *this* appearance's requested height on **0 of 984** samples.
+
+The cold-launch behaviour fits that exactly. The host creates the input session
+for a newly-launched app with a remembered/default height (≈225 pt on this
+device, 17 pt short of Aura's 242.4). Aura's view is bottom-pinned with a
+required content height, so it extends 17 pt above the container and the host
+clips it. Dismissing and re-showing the keyboard *within* the app does not
+create a new input session, so the container keeps the wrong height. Backgrounding
+the app tears the remote keyboard session down; returning creates a fresh one,
+and this time the host sizes it from the extension that has already been laid
+out once — 242.4 — so the band stops being clipped.
+
+This is a distinct mechanism from the per-field collapse decided in the same
+session: that one is ours, by design, and shows an *empty* band. This one is the
+host's, shows a *populated* band with its top clipped, and is triggered by app
+lifecycle rather than by field traits.
+
+### Why no Aura-side constraint can fix it
+
+Already argued above and now confirmed by the trigger: the container is chosen
+by the host. Aura can only (a) make the host derive the container from the input
+view, (b) report a size earlier/again, or (c) ask for the same height in a way
+the host re-reads. The constraint graph (parts 1-2) changes only what happens
+*after* the host's choice.
+
+### The levers, and the experiments
+
+Ordered by how directly each addresses "the host remembered a default":
+
+1. **`inputView.allowsSelfSizing = true`.** The property asks the host to size
+   the container from the input view's fitting size. The flag
+   (`useInputViewAllowsSelfSizing`) was **never wired** — it was dead code until
+   2026-12-07, so any past experiment with it observed nothing. It is now
+   applied in `viewWillAppear`, still off by default. One variable, one build.
+2. **`preferredContentSize`.** Never set anywhere in the controller. A
+   `UIViewController` property the hosting side may consult; worth one
+   single-variable test (`CGSize(width: 0, height: contentHeight)` whenever the
+   content height changes). No evidence either way — that is the point of
+   testing it.
+3. **Force a measure before the first host query.** `view.layoutIfNeeded()` in
+   `viewIsAppearing` so the chain materialises its constants before the host's
+   first sizing; this is the same neighbourhood as the offset trick
+   (`useSystemHeightOffsetTrick`, off) and needs its own run.
+4. **Offset trick** as recorded in the KNOWN-12 corpus.
+5. Only then **parts 1-2** of gh#261, for graph sanity — not for height.
+
+### The acceptance test this adds
+
+A better repro than any previously recorded, and it is free:
+
+> Cold-launch the host app from a terminated state, open the keyboard: the
+> painted top edge must be within 2 pt of the edge seen after backgrounding and
+> returning. Keyboard dismiss/reopen is **not** a reset; app activation is.
+
+That single sentence belongs in the DoD for the height work, because it is the
+one condition that reproduces the shortfall deterministically.
+
 ## Decisions and open items
 
 **Decided, 2026-12-07 (founder): keep the per-field height.** The 21.7 pt
@@ -152,13 +248,11 @@ caught only by reading).
 
 Open:
 
-1. **The screenshot pair** — the founder is taking one. Read it with
-   `tools/screenshot_profile.py` and use the table above. If it shows the
-   collapsed band, the answer is "by design" and this issue can close once the
-   part 4 fix is device-confirmed. If it shows a slab, clipped bar text, a
-   clipped key row, or keys that moved with it, the corresponding item
-   re-opens.
-2. **Part 3 (24 pt surplus cap)** only if the pair shows a slab.
-3. **`allowsSelfSizing` / offset-trick experiments** only if the pair shows a
-   shortfall or a slab outside the cap; both need one variable at a time on a
-   device.
+1. ~~The screenshot pair~~ **Done, 2026-12-07.** It shows the cold-launch
+   mechanism above: keys identical, top edge 17 pt lower, bar populated. The
+   per-field collapse is not involved and the issue's height question is now
+   two separate tracks (by-design collapse — decided; host session sizing —
+   tracked as its own issue, #276).
+2. **The lever experiments** in the cold-launch section, in that order, one
+   variable per build. The first (`allowsSelfSizing`) is now wired but off.
+3. **Part 3 (24 pt surplus cap)** only if a future pair shows a slab.
