@@ -981,6 +981,22 @@ final class AuraKeyboardController: UIInputViewController {
     /// negative result, is the more informative order.
     private static let useInputViewAllowsSelfSizing = false
 
+    /// Diagnostic overlay (2026-12-07, gh#276). OFF on `main`; flipped only on
+    /// `diag/276-heights`.
+    ///
+    /// PG008 forbids logging runtime values from the keyboard target, so the
+    /// numbers that decide the top edge are RENDERED instead: view height,
+    /// superview (container) height, window height, requested content height,
+    /// the bar's constraint, the size class and the width. Drawn over the top
+    /// key row deliberately — the band is exactly what gets clipped, and a
+    /// measurement must survive the condition it measures.
+    ///
+    /// Reading it from a screenshot replaces inference with data: after four
+    /// failed levers, the next question is what the container actually is on a
+    /// cold launch versus a warm one, not another guess at which API moves it.
+    private static let showHeightDiagnosticOverlay = true
+    private var heightDiagnosticLabel: UILabel?
+
     /// 2026-08-09 (KNOWN-12): `true` is the shipped attempt at the fix the
     /// 2026-08-09 window-height finding precisely implicates — see
     /// `installRootViewPositionConstraintsIfNeeded`'s doc comment for the
@@ -1685,6 +1701,40 @@ final class AuraKeyboardController: UIInputViewController {
         if wroteAnyConstant {
             log.debug("[height] contentDrivenChain: constants refreshed")
         }
+    }
+
+    /// Render the height numbers on screen (diagnostic builds only).
+    private func updateHeightDiagnosticOverlay() {
+        guard keyboardView != nil else { return }
+        let label: UILabel
+        if let existing = heightDiagnosticLabel {
+            label = existing
+        } else {
+            label = UILabel()
+            label.font = UIFont.monospacedSystemFont(ofSize: 9, weight: .semibold)
+            label.textColor = .white
+            label.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+            label.numberOfLines = 2
+            label.isUserInteractionEnabled = false
+            label.layer.zPosition = 10_000
+            view.addSubview(label)
+            heightDiagnosticLabel = label
+        }
+        let superHeight = view.superview?.bounds.height ?? -1
+        let windowHeight = view.window?.bounds.height ?? -1
+        let barHeight = contentDrivenBarHeightConstraint?.constant ?? -1
+        let sizeClass = traitCollection.verticalSizeClass == .compact ? "c" : "r"
+        let text = String(format: "v%.0f s%.0f w%.0f r%.0f\nb%.0f %@ %.0f",
+                          view.bounds.height, superHeight, windowHeight,
+                          lastRequestedHeight, barHeight, sizeClass,
+                          view.bounds.width)
+        if label.text != text { label.text = text }
+        label.sizeToFit()
+        let frame = CGRect(x: 4,
+                           y: keyboardView.frame.minY + 2,
+                           width: label.bounds.width + 8,
+                           height: label.bounds.height + 2)
+        if label.frame != frame { label.frame = frame }
     }
 
     /// Idempotent `.constant` write for the chain — sub-half-point deltas are
@@ -2815,6 +2865,9 @@ final class AuraKeyboardController: UIInputViewController {
             // the controller's own `viewSafeAreaInsetsDidChange`, and a
             // width change (rotation, iPad pane resize).
             updateContentDrivenHeightConstants()
+            if Self.showHeightDiagnosticOverlay {
+                updateHeightDiagnosticOverlay()
+            }
             log.debug("[height] viewDidLayoutSubviews")
             return
         }
