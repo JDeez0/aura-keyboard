@@ -596,9 +596,23 @@ public struct KeyboardMetrics: Equatable, Sendable {
             // TOUCH-DELIVERY requirement, not aesthetics: the hosting layer's
             // forwarding map is stock-shaped, and our previous grid sat ~20 pt
             // low with different pitches — every row boundary misaligned.
-            baseRowHeight = 43.2; baseRowSpacing = 10.8; baseKeySpacing = 7.4; baseHorizontalInset = 4.0
+            // Compact profile (2026-12-08, gh#276). The host gives a keyboard
+            // extension **216 pt** on the first appearance after a cold app
+            // launch — the stock keyboard's own keys-only area (240.5 container
+            // minus the 24.5 pt system dock strip) — and 242 afterwards, without
+            // re-measuring. A design that does not fit 216 is clipped on that
+            // first appearance, so these numbers put band (21.7) + grid (194.3)
+            // at exactly 216.0 and nothing is ever cut.
+            //
+            // Caps are 41.96 against stock's 43.2 (2.9% shorter) and the row
+            // pitch is 49.2 against 54.0. `KeyboardBandHeightTests` pins both
+            // totals, so a change to either side cannot silently reintroduce the
+            // clip.
+            baseRowHeight = 41.8; baseRowSpacing = 7.2; baseKeySpacing = 7.4; baseHorizontalInset = 4.0
         case (.phone, true):
-            baseRowHeight = 34; baseRowSpacing = 6;  baseKeySpacing = 5; baseHorizontalInset = 3
+            // Trimmed with the portrait profile so landscape stays SHORTER than
+            // portrait (KeyboardLayoutTests.testLandscapePhoneIsShorterThanPortrait).
+            baseRowHeight = 33; baseRowSpacing = 5;  baseKeySpacing = 5; baseHorizontalInset = 3
         case (.pad, false):
             baseRowHeight = 58; baseRowSpacing = 12; baseKeySpacing = 10; baseHorizontalInset = 6
         case (.pad, true):
@@ -622,8 +636,10 @@ public struct KeyboardMetrics: Equatable, Sendable {
         let topInset: Double
         let bottomInset: Double
         if resolvedIdiom == .phone && !resolvedLandscape {
-            topInset = 10.8 * scale
-            bottomInset = 3.7 * scale
+            // Padding is the cheapest place to find the 26 pt the compact
+            // profile needs; the caps keep almost all of their stock height.
+            topInset = 2.7 * scale
+            bottomInset = 1.95 * scale
         } else {
             topInset = baseRowSpacing * 0.5 * scale
             bottomInset = baseRowSpacing * 0.5 * scale

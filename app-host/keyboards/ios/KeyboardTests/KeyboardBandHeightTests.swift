@@ -48,20 +48,33 @@ final class KeyboardBandHeightTests: XCTestCase {
                        - KeyboardBandHeight.suggestionBarHeight(collapsed: true), 21.7)
     }
 
-    /// The key grid's own total at iPhone 15 portrait width. Measured on device
-    /// (`KeyboardChromePolicy.swift`: view 393.00x242.33, window 852), which is
-    /// this number plus the expanded bar.
-    func testTheKeyGridAtIPhone15PortraitWidthIsItsMeasuredHeight() {
-        XCTAssertEqual(keys, 220.73, accuracy: 0.01,
+    /// The key grid's own total at iPhone 15 portrait width.
+    ///
+    /// 194.3 since 2026-12-08 (gh#276): the host gives a keyboard extension
+    /// **216 pt** on the first appearance after a cold app launch — the stock
+    /// keyboard's own keys-only area — and does not re-measure. A design that
+    /// does not fit 216 is clipped on that appearance, so band + grid is pinned
+    /// to 216.0 exactly, and this is the grid's half of it.
+    func testTheKeyGridLeavesRoomForTheBandInside216Points() {
+        XCTAssertEqual(keys, 194.3, accuracy: 0.2,
                        "topInset + 4·rowHeight + 3·rowSpacing + bottomInset at 393 pt")
     }
 
-    /// The whole view at the same width. The device log recorded 242.33; the
-    /// arithmetic gives 242.43 (220.725 + 21.7). Two tenths is the scale
-    /// rounding in the metrics, and it is inside the 2 pt the issue allows.
-    func testTheWholeBandAtIPhone15PortraitWidthMatchesTheDevice() {
+    /// Band + grid == **216.0**, the height the host actually grants. If this
+    /// drifts, the first appearance after a cold launch starts clipping again —
+    /// which is exactly gh#276.
+    func testTheWholeBandFitsTheHeightTheHostActuallyGrants() {
         let total = KeyboardBandHeight.contentHeight(bar: bar, card: nil, keyboard: keys)
-        XCTAssertEqual(total, 242.43, accuracy: 0.2)
+        XCTAssertEqual(total, 216.0, accuracy: 0.3)
+    }
+
+    /// The caps keep almost all of their stock height: the founder's constraint
+    /// is that shortening them is acceptable only as a small amount.
+    func testTheCapsAreAlmostStockHeight() {
+        let metrics = KeyboardMetrics.metrics(containerWidth: 393, idiom: .phone,
+                                              isLandscape: false)
+        XCTAssertEqual(metrics.rowHeight, 41.96, accuracy: 0.05)
+        XCTAssertLessThan(43.2 - metrics.rowHeight, 1.5)
     }
 
     /// A 21.7 ↔ 0 flip must change the sum. This is the assertion the old

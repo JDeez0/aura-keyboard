@@ -1832,6 +1832,18 @@ final class AuraKeyboardController: UIInputViewController {
         // lever). One coalesced sync per appearance costs nothing and removes
         // the window by construction.
         scheduleDocumentSync()
+        // The first appearance of a cold-started app happens BEFORE the host
+        // focuses its text field, so there is no document context to build
+        // suggestions from yet and the bar is legitimately empty. The host's
+        // focus callback arrives a little later; these retries make sure the bar
+        // is populated when it does, without waiting for the user's first
+        // keystroke. Coalesced by `scheduleDocumentSync`, so a burst costs one
+        // pass, and each is one cheap read of a bounded window.
+        for delay in [0.15, 0.45, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.scheduleDocumentSync()
+            }
+        }
 
         // The real constraint install is deferred to the first real layout
         // pass (see `viewDidLayoutSubviews`) — see

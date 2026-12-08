@@ -47,8 +47,12 @@ public enum KeyboardBandHeight {
     /// could see them — which is how the band tests came to assert a 45 pt bar
     /// while the shipping code used 21.7 and nothing failed (gh#261).
     ///
-    /// 21.7 is the measured iOS 26 system suggestion-bar height. Collapsed is
-    /// zero; the strip stays visible as a thin glass pad either way.
+    /// 21.7 is the measured iOS 26 system suggestion-bar height — the same
+    /// height the system keyboard's own strip occupies, which is the only
+    /// number here that is measured rather than chosen. It stays as the
+    /// measured value: an invented 27.5 pt band was tried on 2026-12-08 and
+    /// made the bar's position depend on the window height, which is the
+    /// opposite of consistency.
     public static let suggestionBarExpanded: CGFloat = 21.7
     public static let suggestionBarCollapsed: CGFloat = 0
 
