@@ -4248,6 +4248,26 @@ extension AuraKeyboardController: KeyboardViewDelegate {
         if mayAssist, let engine = suggestionEngine {
             let word = TextEditing.currentWord(before: before)
             if !word.isEmpty {
+                // Decide "is this a whole word Aura typed" HERE, before any
+                // branch can report `kept`. `replaceCurrentWord` has the same
+                // guard, but it is only reached when there is a correction
+                // candidate — and a fragment of a known word ("the" out of
+                // "there") usually has none. That path returned `.kept` and
+                // let the retro step rewrite the previous word on the
+                // fragment's letters. Device test, 2026-12-08: typing
+                // "i their there", tapping between "the" and "re", then space
+                // produced "I they're the re" with the previous build.
+                if Self.useContextCorrector {
+                    let following = textDocumentProxy.documentContextAfterInput ?? ""
+                    guard TextEditing.commitIsTrustworthy(currentWord: word,
+                                                          typedWord: tapBuffer.typedWord,
+                                                          followingText: following) else {
+                        // The fragment's taps describe nothing that will be
+                        // committed; drop them so the next word starts clean.
+                        tapBuffer.removeAll()
+                        return .declined
+                    }
+                }
                 if Self.useContextCorrector {
                     outcome = applyContextCorrection(for: word, before: before,
                                                      engine: engine)
