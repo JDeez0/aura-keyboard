@@ -963,10 +963,15 @@ final class AuraKeyboardController: UIInputViewController {
     /// implicates: the host sizes the container from its own memory on a cold
     /// app's first input session, and `allowsSelfSizing` is the property that
     /// asks it to derive that size from the input view instead.
-    /// `self.inputView` (distinct from `self.view`; iOS auto-provides it for a
-    /// keyboard extension, this codebase has never touched it) is a real
-    /// `UIInputView`, which is the only object type `allowsSelfSizing` exists
-    /// on. `rileytestut/Clip` ships `self.inputView?.allowsSelfSizing = true`
+    /// `self.inputView` is a real `UIInputView`, which is the only object type
+    /// `allowsSelfSizing` exists on.
+    ///
+    /// 2026-12-08: this comment used to say the input view is "distinct from
+    /// `self.view`". On iOS 27 it is **the same object** — `self.inputView ===
+    /// self.view`, measured on device by rendering both identities on screen
+    /// (gh#276). That is why levers aimed at "the input view" changed nothing:
+    /// they constrained the view the height chain already constrains. The host's
+    /// container is outside this hierarchy entirely. `rileytestut/Clip` ships `self.inputView?.allowsSelfSizing = true`
     /// with no reported issue. `lime-ime/limeime` tried the identical call and
     /// found it actively harmful — "no effect on rotation, and it added a
     /// show-time height overshoot (keyboard momentarily reported 772 pt)".

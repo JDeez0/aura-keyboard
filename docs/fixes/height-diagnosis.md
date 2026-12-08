@@ -219,6 +219,24 @@ Every earlier account is now excluded by measurement: requested height, view
 height, width and size class all agree with the design; the collapse is not
 involved; the band's 21.7 pt is not the delta (26.4 is).
 
+### The last lever, and the identity that closes it
+
+Lever F constrained `inputView` — the object this file's comments described as a
+separate, system-provided `UIInputView`. The overlay reported `i242v`: the input
+view's height is 242 **and `self.inputView === self.view`**. On iOS 27 it is the
+same object, so every lever aimed at "the input view" was aimed at the view the
+height chain already constrains. The comment claiming otherwise is corrected in
+the source.
+
+**A caveat on the geometry.** The overlay reads the container at 216 while the
+suggestion text is still visible in the cold screenshots. A 216 container that
+truly clipped a 242 view at the top would hide the band entirely, so either the
+on-screen reading was taken before the host settled, or the container does not
+clip the way a bottom-pinned overflow would. What is not in doubt is the
+user-visible behaviour and the pair of readings across states: the top edge is
+lower on the first appearance and taller after app activation, the key grid is
+pixel-identical in both, and none of the five mechanisms tried changes it.
+
 ### Why no Aura-side constraint can fix it
 
 Already argued above and now confirmed by the trigger: the container is chosen
@@ -275,11 +293,15 @@ caught only by reading).
 
 Open:
 
-1. ~~The screenshot pair~~ **Done, 2026-12-07.** It shows the cold-launch
-   mechanism above: keys identical, top edge 17 pt lower, bar populated. The
-   per-field collapse is not involved and the issue's height question is now
-   two separate tracks (by-design collapse — decided; host session sizing —
-   tracked as its own issue, #276).
-2. **The lever experiments** in the cold-launch section, in that order, one
-   variable per build. The first (`allowsSelfSizing`) is now wired but off.
-3. **Part 3 (24 pt surplus cap)** only if a future pair shows a slab.
+**Closed, 2026-12-08.** The screenshot pair, the device measurements and six
+lever builds are all recorded above and on gh#276 (closed as host-owned). No
+in-process API this file can reach changes the first session's height; the keys
+are unaffected in every appearance; the band returns on the next session. The
+Apple Feedback draft is at `docs/research/apple-feedback-cold-launch-height.md`.
+
+If the difference is ever worth removing from the user's experience, the only
+remaining option is a product one: size Aura's view to the container it is
+actually given on a cold session, so nothing is clipped. Because 216 is below
+the key grid's own height, that means a *bandless* keyboard on that first
+appearance — trading the suggestions away to remove the cut. Not recommended
+over today's behaviour, where the keys are whole and the band returns.
