@@ -1703,8 +1703,11 @@ final class AuraKeyboardController: UIInputViewController {
             barToKeys = containerHeight - contentHeight
             finalContentHeight = containerHeight
         }
+        // NEGATIVE: the band's bottom is `barToKeys` ABOVE the keys' top. A
+        // positive constant would push the band down through the top row (that
+        // was the 2026-12-08 build that put the text below the keys' top edge).
         wroteAnyConstant = setChainConstant(contentDrivenBarToKeysConstraint,
-                                            to: barToKeys) || wroteAnyConstant
+                                            to: -barToKeys) || wroteAnyConstant
 
         // While the iOS 26 offset trick holds its pre-first-draw shim, the
         // per-pass refresh must not clobber it (see `offsetTrickPending`).
@@ -1867,7 +1870,7 @@ final class AuraKeyboardController: UIInputViewController {
         // is populated when it does, without waiting for the user's first
         // keystroke. Coalesced by `scheduleDocumentSync`, so a burst costs one
         // pass, and each is one cheap read of a bounded window.
-        for delay in [0.15, 0.45, 1.0] {
+        for delay in [0.1, 0.3, 0.6, 1.0, 1.6, 2.4] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 self?.scheduleDocumentSync()
             }
