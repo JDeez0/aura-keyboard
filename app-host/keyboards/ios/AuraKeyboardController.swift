@@ -851,6 +851,14 @@ final class AuraKeyboardController: UIInputViewController {
         loadLengthBaseline()
         loadScoreBaseline()
 
+        // With the early-install lever on, the chain and its constants exist
+        // before the host creates the keyboard's window. See
+        // `useEarlyHeightChainInstall`.
+        if Self.useEarlyHeightChainInstall {
+            installContentDrivenHeightChainIfNeeded()
+            updateContentDrivenHeightConstants()
+        }
+
         // The height constraint itself is installed on the first real layout
         // pass of the first appearance, via `installOrRefreshHeightConstraint()`
         // — not here — see that method's doc comment for why.
@@ -980,6 +988,21 @@ final class AuraKeyboardController: UIInputViewController {
     /// either — though testing it alone first, given LimeIME's concrete
     /// negative result, is the more informative order.
     private static let useInputViewAllowsSelfSizing = false
+
+    /// Experiment lever (2026-12-08, gh#276), OFF by default.
+    ///
+    /// The measured cold-launch state is `v242 s216 w216 r242`: the host's
+    /// container and window are the system DEFAULT 216 pt while Aura asks for
+    /// 242.4. The window therefore exists before the extension has a size to
+    /// report — the content-driven chain is installed in `viewWillAppear`,
+    /// which is after the host has already created the window.
+    ///
+    /// This lever installs the chain (and writes its constants) at the end of
+    /// `viewDidLoad`, so the extension has a fitting size of 242.4 from the
+    /// first moment the host can ask. That is the same graph, earlier — the
+    /// chain has no superview dependency, which is why it is installable
+    /// before the view is in a window.
+    private static let useEarlyHeightChainInstall = true
 
     /// 2026-08-09 (KNOWN-12): `true` is the shipped attempt at the fix the
     /// 2026-08-09 window-height finding precisely implicates — see
