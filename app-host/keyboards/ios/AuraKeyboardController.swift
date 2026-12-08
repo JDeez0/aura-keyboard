@@ -986,6 +986,22 @@ final class AuraKeyboardController: UIInputViewController {
     /// negative result, is the more informative order.
     private static let useInputViewAllowsSelfSizing = false
 
+    /// Experiment lever (2026-12-08, gh#276), OFF by default.
+    ///
+    /// The host gives the first appearance after a cold app launch 216 pt and
+    /// later appearances 242 pt, and it does not re-measure (measured on device;
+    /// see `docs/fixes/height-diagnosis.md`). The suggestion band is 21.7 pt and
+    /// the caps are 220.7 pt, so a 216 pt container cannot hold both at their
+    /// designed sizes.
+    ///
+    /// This lever keeps the BAND at its full 21.7 pt — the founder's ask, that
+    /// the suggestion bar have a consistent height — and fits the grid into what
+    /// is left by giving up padding, then row spacing. Caps never shrink: their
+    /// frames must stay stock-coincident for the hosting layer's forwarding map
+    /// (#219). The keyboard therefore looks complete and slightly tighter in a
+    /// short session, instead of losing the top of the band.
+    private static let useFitKeyboardToContainer = true
+
     /// 2026-08-09 (KNOWN-12): `true` is the shipped attempt at the fix the
     /// 2026-08-09 window-height finding precisely implicates — see
     /// `installRootViewPositionConstraintsIfNeeded`'s doc comment for the
@@ -1636,6 +1652,9 @@ final class AuraKeyboardController: UIInputViewController {
         let sideInset = max(view.safeAreaInsets.left, view.safeAreaInsets.right)
 
         var wroteAnyConstant = false
+        // The design height, with any previous fit cleared: every decision below
+        // compares against this, so a fit can never feed back into itself.
+        keyboardView.heightBudget = nil
         let keyboardTarget = keyboardView.preferredHeight(forWidth: width)
         wroteAnyConstant = setChainConstant(contentDrivenKeyboardHeightConstraint, to: keyboardTarget) || wroteAnyConstant
         let barTarget = suggestionBar.preferredHeight()
@@ -1678,11 +1697,44 @@ final class AuraKeyboardController: UIInputViewController {
         // `KeyboardBandHeight`, where a Linux test can hold it.
         let contentHeight = KeyboardBandHeight.contentHeight(
             bar: barTarget, card: cardTarget, keyboard: keyboardTarget)
+
+        // A container shorter than the content: keep the BAND whole and fit the
+        // grid into the rest, so the suggestion bar has the same height on
+        // every appearance and nothing is clipped. See
+        // `useFitKeyboardToContainer`.
+        //
+        // The comparison is against the NATURAL content — with any previous fit
+        // cleared first — and never against our own last answer. That is the
+        // difference between a stable rule and a loop: fitted to 216, our own
+        // request becomes 216, so a rule that compared the container with the
+        // *fitted* height would conclude the container is no longer short, drop
+        // the fit, ask for 242 again, and start over — which is exactly the
+        // flicker and the bar-sitting-on-the-keys the founder saw on the
+        // 2026-12-08 build.
+        var finalContentHeight = contentHeight
+        if Self.useFitKeyboardToContainer {
+            let containerHeight = view.superview?.bounds.height ?? 0
+            if containerHeight > 0, containerHeight < contentHeight - 0.5 {
+                let bandHeight = KeyboardBandHeight.band(bar: barTarget, card: cardTarget)
+                let gridBudget = containerHeight - bandHeight
+                if gridBudget > 0 {
+                    keyboardView.heightBudget = gridBudget
+                    let fittedGrid = keyboardView.preferredHeight(forWidth: width)
+                    if abs(fittedGrid - keyboardTarget) > 0.01 {
+                        wroteAnyConstant = setChainConstant(contentDrivenKeyboardHeightConstraint,
+                                                            to: fittedGrid) || wroteAnyConstant
+                    }
+                    finalContentHeight = bandHeight + fittedGrid
+                    log.debug("[height] fitToContainer")
+                }
+            }
+        }
+
         // While the iOS 26 offset trick holds its pre-first-draw shim, the
         // per-pass refresh must not clobber it (see `offsetTrickPending`).
         if !offsetTrickPending {
             wroteAnyConstant = setChainConstant(contentDrivenViewHeightConstraint,
-                                                to: contentHeight) || wroteAnyConstant
+                                                to: finalContentHeight) || wroteAnyConstant
         }
         lastRequestedHeight = effectiveDiagnosticHeight() ?? contentHeight
         // Logged only when a constant genuinely moved, so a capture shows

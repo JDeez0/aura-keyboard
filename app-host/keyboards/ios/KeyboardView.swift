@@ -72,6 +72,14 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     private var metrics: KeyboardMetrics
     private var lastSolvedWidth: CGFloat = -1
 
+    /// The height the grid has been given by the controller, when it is less
+    /// than the grid naturally wants. Set only while a container is shorter
+    /// than the content (gh#276: 216 pt on the first appearance after a cold
+    /// app launch). The grid fits itself to it by giving up padding and row
+    /// spacing — **never** by shrinking a cap, because the hosting layer
+    /// forwards touches by the stock layout (#219).
+    var heightBudget: CGFloat?
+
     /// 2026-08-11 (Track K, #189): container-owned Bayesian hit arbitration.
     /// When true, `hitTest(_:with:)` ranks ALL keys by Bayesian Touch Distance
     /// (`TouchDecoder`) and routes the touch to the single most-likely key,
@@ -304,11 +312,20 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
     /// the home indicator is occupying rather than the bottom row being pushed
     /// under it.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
-        let solved = KeyboardMetrics.metrics(containerWidth: Double(width),
-                                             idiom: idiom,
-                                             isLandscape: isLandscape(width: width),
-                                             safeArea: currentSafeArea())
+        let solved = solvedMetrics(forWidth: width)
         return CGFloat(solved.totalHeight(rowCount: layoutModel.rows.count))
+    }
+
+    /// The metrics for this width, fitted to `heightBudget` when one is set.
+    /// One place, so the height the controller claims and the frames the grid
+    /// draws can never disagree.
+    private func solvedMetrics(forWidth width: CGFloat) -> KeyboardMetrics {
+        let base = KeyboardMetrics.metrics(containerWidth: Double(width),
+                                           idiom: idiom,
+                                           isLandscape: isLandscape(width: width),
+                                           safeArea: currentSafeArea())
+        guard let budget = heightBudget, budget > 0 else { return base }
+        return base.fittedToHeight(Double(budget), rowCount: layoutModel.rows.count).metrics
     }
 
     /// `view.safeAreaInsets` as the pure-model value type.
@@ -381,10 +398,7 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         super.layoutSubviews()
         guard bounds.width > 0 else { return }
 
-        metrics = KeyboardMetrics.metrics(containerWidth: Double(bounds.width),
-                                          idiom: idiom,
-                                          isLandscape: isLandscape(width: bounds.width),
-                                          safeArea: currentSafeArea())
+        metrics = solvedMetrics(forWidth: bounds.width)
 
         // 2026-08-11 (founder): bigger keys, tighter gaps. The visible cap now
         // nearly fills its layout slot, so the gap between caps is essentially
@@ -516,10 +530,7 @@ final class KeyboardView: UIView, KeyViewDelegate, UIInputViewAudioFeedback {
         let solveBounds = LayoutRect(x: 0, y: 0,
                                      width: Double(bounds.width),
                                      height: Double(bounds.height))
-        let m = KeyboardMetrics.metrics(containerWidth: Double(bounds.width),
-                                        idiom: idiom,
-                                        isLandscape: isLandscape(width: bounds.width),
-                                        safeArea: currentSafeArea())
+        let m = solvedMetrics(forWidth: bounds.width)
         let frames = KeyboardLayoutSolver.solve(layout: layoutModel, in: solveBounds, metrics: m)
         let tiled = KeyboardLayoutSolver.tile(frames, in: solveBounds)
         let scale = max(traitCollection.displayScale, 1)

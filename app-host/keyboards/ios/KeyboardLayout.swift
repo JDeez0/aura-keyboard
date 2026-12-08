@@ -523,6 +523,67 @@ public struct KeyboardMetrics: Equatable, Sendable {
             + Double(rowCount - 1) * rowSpacing
     }
 
+    /// The same metrics fitted into `height`, **without ever shrinking a cap**.
+    ///
+    /// The host sometimes gives the keyboard a container shorter than its
+    /// content (gh#276: 216 pt on the first appearance after a cold app launch,
+    /// 242 afterwards). Something has to give, and the caps are the one thing
+    /// that must not: their frames must stay stock-coincident because the
+    /// hosting layer forwards touches by the stock layout (#219). So the grid
+    /// gives up its padding first, then tightens the space between rows, and
+    /// only reports a shortfall if even that cannot fit.
+    ///
+    /// The result's total height is exactly `min(height, natural)` whenever the
+    /// caps alone fit, with any leftover handed to `topInset` — so a caller that
+    /// sizes the root view to the container has no unexplained gap to distribute.
+    /// `shortfall` is the amount that still does not fit (0 in the normal case);
+    /// a positive value means the caller must decide, and this is where it is
+    /// measured rather than guessed.
+    ///
+    /// - Parameter rowSpacingFloor: the tightest pitch allowed between rows.
+    public func fittedToHeight(_ height: Double, rowCount: Int,
+                               rowSpacingFloor: Double = 3.0)
+        -> (metrics: KeyboardMetrics, shortfall: Double) {
+        let natural = totalHeight(rowCount: rowCount)
+        guard height < natural else {
+            var filled = self
+            filled.topInset += (height - natural)
+            return (filled, 0)
+        }
+
+        var fitted = self
+        var deficit = natural - height
+
+        // Give up padding first: bottom before top (the top edge is where the
+        // suggestion band sits, and keeping a little there matters more than
+        // keeping space under the last row).
+        let bottomRoom = max(0, fitted.bottomInset)
+        let takeBottom = min(bottomRoom, deficit)
+        fitted.bottomInset -= takeBottom
+        deficit -= takeBottom
+
+        let topRoom = max(0, fitted.topInset)
+        let takeTop = min(topRoom, deficit)
+        fitted.topInset -= takeTop
+        deficit -= takeTop
+
+        if deficit > 0, rowCount > 1 {
+            let pitches = Double(rowCount - 1)
+            let room = max(0, fitted.rowSpacing - rowSpacingFloor) * pitches
+            let take = min(room, deficit)
+            fitted.rowSpacing -= take / pitches
+            deficit -= take
+        }
+
+        // Hand any remainder back to the top inset so the total is exact.
+        let total = fitted.totalHeight(rowCount: rowCount)
+        if deficit <= 0, total < height {
+            fitted.topInset += (height - total)
+        }
+        let shortfall = max(0, fitted.totalHeight(rowCount: rowCount) - height)
+        return (fitted, shortfall)
+    }
+
     /// Reference widths the base metrics were tuned against.
     static func referenceWidth(for idiom: DeviceIdiom) -> Double {
         switch idiom {
