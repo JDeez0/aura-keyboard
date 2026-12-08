@@ -267,6 +267,45 @@ bundle predates the evidence floor and the keyboard will nudge on two-word
 inputs — see [fixes/evidence-floor-fix.md](fixes/evidence-floor-fix.md).
 `scripts/sync_classifier_model.py` is what keeps the two copies aligned.
 
+### 4.3a Building without the VM — Codemagic, from this Linux host
+
+`codemagic.yaml` defines one workflow, `ios-dev-sideload`, on a macOS 26 / Xcode
+26.6 image. It has no `triggering:` block on purpose: a build starts only when
+asked, so a push can never spend the free minutes. Both halves are available
+from Linux.
+
+The API token and app id are in `~/.config/planetc/codemagic.env` (user-local,
+never in the repo). The Aura app id is **not** the one in that file's
+`CODEMAGIC_APP_ID` — that file belongs to `planetc`; list the account's apps and
+pick the one whose repository is `JDeez0/aura-keyboard`:
+
+```sh
+set -a; . ~/.config/planetc/codemagic.env; set +a
+curl -s -H "x-auth-token: $CODEMAGIC_API_TOKEN" https://api.codemagic.io/apps |
+  python3 -c 'import json,sys;[print(a["_id"], a["appName"]) for a in json.load(sys.stdin)["applications"]]'
+# aura-keyboard is 6a7f5b0ca38b2a4b8fc7410e (as of 2026-12-07)
+
+AURA_APP=6a7f5b0ca38b2a4b8fc7410e
+curl -s -X POST -H "x-auth-token: $CODEMAGIC_API_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d "{\"appId\":\"$AURA_APP\",\"workflowId\":\"ios-dev-sideload\",\"branch\":\"main\"}" \
+     https://api.codemagic.io/builds          # -> {"buildId": "..."}
+
+curl -s -H "x-auth-token: $CODEMAGIC_API_TOKEN" \
+     https://api.codemagic.io/builds/<buildId>  # status + per-step buildActions
+```
+
+A failed step's log is `https://api.codemagic.io/builds/<buildId>/step/<actionId>`
+with the same token; the compiler diagnostics are in there as HTML spans (strip
+them before reading). The artifact URL is in the build's `artefacts` field and
+downloads with the same header.
+
+**This is the only type-check the keyboard target gets.** `AuraKeyboardController.swift`
+is excluded from `Package.swift`, and `swift_parse_check.sh` is syntax-only — on
+2026-12-07 the first build of `main` found a call to a method that had never
+existed on the receiver, introduced three months earlier. Run this after any
+controller change before trusting a green Linux gate.
+
 ### 4.4 Installing on the phone
 
 The iPhone is on the **Linux** host, and its iOS is newer than the VM's Xcode
