@@ -1678,11 +1678,40 @@ final class AuraKeyboardController: UIInputViewController {
         // `KeyboardBandHeight`, where a Linux test can hold it.
         let contentHeight = KeyboardBandHeight.contentHeight(
             bar: barTarget, card: cardTarget, keyboard: keyboardTarget)
+        // ONE rule for the whole height problem, and it is deliberately dull.
+        //
+        // The host gives a keyboard extension 216 pt on the first appearance
+        // after a cold app launch — the stock keyboard's own keys-only area —
+        // and 242 afterwards, and it does not re-measure (measured on device;
+        // docs/fixes/height-diagnosis.md). Seven attempts to change that number
+        // failed. So the design is built to FIT 216: the compact metrics make
+        // band + grid exactly 216.0, the band is 21.7 pt in every appearance,
+        // and the caps never change size.
+        //
+        // The only thing that varies with a bigger container is the space ABOVE
+        // the band, which keeps the bar at the same distance from the keys and
+        // pushes it slightly down instead — so nothing is ever clipped and no
+        // key ever moves relative to the bottom edge.
+        //
+        // It cannot oscillate: the surplus goes to `topGap`, which is not an
+        // input to any size above it. The earlier attempt compared the
+        // container with the CURRENT content height (which the fit had just set
+        // to the container), so it flipped between fitted and natural forever.
+        var finalContentHeight = contentHeight
+        var topGap: CGFloat = 0
+        if let containerHeight = view.superview?.bounds.height, containerHeight > 0,
+           containerHeight > contentHeight + 0.5 {
+            topGap = containerHeight - contentHeight
+            finalContentHeight = containerHeight
+        }
+        wroteAnyConstant = setChainConstant(contentDrivenViewTopToBarConstraint,
+                                            to: topGap) || wroteAnyConstant
+
         // While the iOS 26 offset trick holds its pre-first-draw shim, the
         // per-pass refresh must not clobber it (see `offsetTrickPending`).
         if !offsetTrickPending {
             wroteAnyConstant = setChainConstant(contentDrivenViewHeightConstraint,
-                                                to: contentHeight) || wroteAnyConstant
+                                                to: finalContentHeight) || wroteAnyConstant
         }
         lastRequestedHeight = effectiveDiagnosticHeight() ?? contentHeight
         // Logged only when a constant genuinely moved, so a capture shows

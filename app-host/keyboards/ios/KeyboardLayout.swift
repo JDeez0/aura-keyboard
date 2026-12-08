@@ -596,9 +596,23 @@ public struct KeyboardMetrics: Equatable, Sendable {
             // TOUCH-DELIVERY requirement, not aesthetics: the hosting layer's
             // forwarding map is stock-shaped, and our previous grid sat ~20 pt
             // low with different pitches — every row boundary misaligned.
-            baseRowHeight = 43.2; baseRowSpacing = 10.8; baseKeySpacing = 7.4; baseHorizontalInset = 4.0
+            // 2026-12-08 (gh#276): 4x43.2 caps + 3x10.8 gaps + padding = 220.7,
+            // which with a 21.7 suggestion band is 242.4. The host gives a
+            // keyboard extension **216** on the first appearance after a cold
+            // app launch — the stock keyboard's own keys-only area — and does
+            // not re-measure (measured on device; docs/fixes/height-diagnosis.md).
+            // A design that does not fit 216 can therefore never look the same
+            // twice. These numbers make the compact grid 194.3 at 393 pt, so
+            // band + grid = 216.0 exactly: caps are 2.9% shorter than stock
+            // (41.96 vs 43.2) and the row pitch is 49.2 instead of 54.0.
+            // `KeyboardMetricsFittingTests` pins both totals.
+            baseRowHeight = 41.8; baseRowSpacing = 7.2; baseKeySpacing = 7.4; baseHorizontalInset = 4.0
         case (.phone, true):
-            baseRowHeight = 34; baseRowSpacing = 6;  baseKeySpacing = 5; baseHorizontalInset = 3
+            // Trimmed with the portrait profile (2026-12-08, gh#276): landscape
+            // must stay SHORTER than portrait, and the compact portrait grid is
+            // now 194.3. `KeyboardLayoutTests.testLandscapePhoneIsShorterThanPortrait`
+            // is the invariant.
+            baseRowHeight = 33; baseRowSpacing = 5;  baseKeySpacing = 5; baseHorizontalInset = 3
         case (.pad, false):
             baseRowHeight = 58; baseRowSpacing = 12; baseKeySpacing = 10; baseHorizontalInset = 6
         case (.pad, true):
@@ -622,8 +636,10 @@ public struct KeyboardMetrics: Equatable, Sendable {
         let topInset: Double
         let bottomInset: Double
         if resolvedIdiom == .phone && !resolvedLandscape {
-            topInset = 10.8 * scale
-            bottomInset = 3.7 * scale
+            // Padding is the first thing to give when the budget is tight; see
+            // the baseRowHeight note above for why 194.3 is the target.
+            topInset = 2.7 * scale
+            bottomInset = 1.95 * scale
         } else {
             topInset = baseRowSpacing * 0.5 * scale
             bottomInset = baseRowSpacing * 0.5 * scale
