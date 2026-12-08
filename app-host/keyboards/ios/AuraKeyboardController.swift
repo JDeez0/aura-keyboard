@@ -3191,7 +3191,15 @@ final class AuraKeyboardController: UIInputViewController {
         // The contraction counterpart of a validly-typed word ("were" ->
         // "we're"), offered as a non-default bar tap. Computed on main from
         // the engine's pure inverse index; never auto-committed.
-        let contraction = engine.contractionSuggestion(for: word)
+        //
+        // On `Lexicon`, not on the engine. This line read
+        // `engine.contractionSuggestion(...)` from 2026-09-09 — a method that
+        // has never existed on `LexiconSuggestionEngine` — so the keyboard
+        // stopped compiling the moment that commit landed and nothing on Linux
+        // could see it (the controller is excluded from `Package.swift`; the
+        // tests call the method on a `Lexicon`, where it does exist). Found by
+        // the first Codemagic archive, 2026-12-07.
+        let contraction = engine.lexicon.contractionSuggestion(for: word)
         // Learned vocabulary read on main, carried into the closure by value.
         let personalWords = learnedWords.knownWords
 
