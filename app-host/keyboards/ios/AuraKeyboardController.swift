@@ -630,6 +630,11 @@ final class AuraKeyboardController: UIInputViewController {
     private var contentDrivenBarLeadingConstraint: NSLayoutConstraint?
     private var contentDrivenBarTrailingConstraint: NSLayoutConstraint?
     private var contentDrivenViewTopToBarConstraint: NSLayoutConstraint?
+
+    /// `bar.bottom == keys.top + constant`. Zero at the design height; when the
+    /// host grants a taller window the surplus lands HERE, between the band and
+    /// the keys, which raises the band's text and dividers without moving a key.
+    private var contentDrivenBarToKeysConstraint: NSLayoutConstraint?
     private var contentDrivenCardHeightConstraint: NSLayoutConstraint?
     private var contentDrivenCardLeadingConstraint: NSLayoutConstraint?
     private var contentDrivenCardTrailingConstraint: NSLayoutConstraint?
@@ -1552,6 +1557,13 @@ final class AuraKeyboardController: UIInputViewController {
         // comment: a transient system height constraint on `view` must lose
         // against this one deterministically, not force an arbitrary break
         // somewhere inside the chain.
+        // The band sits at the TOP of the view in both appearances, so its
+        // text and dividers keep the same distance from the keyboard's top
+        // edge. Any height the host grants beyond the design height goes
+        // BETWEEN the band and the keys, which raises the band (and nothing
+        // else moves): the founder's ask, 2026-12-08.
+        let barToKeys = suggestionBar.bottomAnchor.constraint(
+            equalTo: keyboardView.topAnchor, constant: 0)
         let viewTopToBar = suggestionBar.topAnchor.constraint(equalTo: view.topAnchor)
         viewTopToBar.priority = UILayoutPriority(999)
 
@@ -1579,12 +1591,13 @@ final class AuraKeyboardController: UIInputViewController {
             keyboardHeight,
             barLeading,
             barTrailing,
-            suggestionBar.bottomAnchor.constraint(equalTo: keyboardView.topAnchor),
+            barToKeys,
             barHeight,
             viewTopToBar
         ])
         contentDrivenKeyboardHeightConstraint = keyboardHeight
         contentDrivenBarHeightConstraint = barHeight
+        contentDrivenBarToKeysConstraint = barToKeys
         contentDrivenBarLeadingConstraint = barLeading
         contentDrivenBarTrailingConstraint = barTrailing
         contentDrivenViewTopToBarConstraint = viewTopToBar
@@ -1678,11 +1691,26 @@ final class AuraKeyboardController: UIInputViewController {
         // `KeyboardBandHeight`, where a Linux test can hold it.
         let contentHeight = KeyboardBandHeight.contentHeight(
             bar: barTarget, card: cardTarget, keyboard: keyboardTarget)
+        // The only thing the host's height is allowed to change: how much space
+        // sits between the suggestion band and the keys. The band stays at the
+        // top and the keys stay at the bottom, so neither ever moves between
+        // appearances; a taller window simply gives the band more room and lifts
+        // its text further from the keys.
+        var finalContentHeight = contentHeight
+        var barToKeys: CGFloat = 0
+        if let containerHeight = view.superview?.bounds.height,
+           containerHeight > contentHeight + 0.5 {
+            barToKeys = containerHeight - contentHeight
+            finalContentHeight = containerHeight
+        }
+        wroteAnyConstant = setChainConstant(contentDrivenBarToKeysConstraint,
+                                            to: barToKeys) || wroteAnyConstant
+
         // While the iOS 26 offset trick holds its pre-first-draw shim, the
         // per-pass refresh must not clobber it (see `offsetTrickPending`).
         if !offsetTrickPending {
             wroteAnyConstant = setChainConstant(contentDrivenViewHeightConstraint,
-                                                to: contentHeight) || wroteAnyConstant
+                                                to: finalContentHeight) || wroteAnyConstant
         }
         lastRequestedHeight = effectiveDiagnosticHeight() ?? contentHeight
         // Logged only when a constant genuinely moved, so a capture shows
