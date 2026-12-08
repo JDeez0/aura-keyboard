@@ -17,6 +17,16 @@ A dated record of **decisions, gates and material changes**. Newest first.
 
 ---
 
+---
+
+## 2026-12-07 — The keyboard had not compiled since 2026-09-09; the first cloud build found it
+
+**Finding:** the first Codemagic archive of `main` failed at `CompileSwift` in `AuraKeyboard` with
+`AuraKeyboardController.swift:3194:34: value of type 'LexiconSuggestionEngine' has no member 'contractionSuggestion'`. The method is declared on `Lexicon` (which the engine owns); the call landed with the 2026-09-09 contraction commit (`360ce3c`). **The keyboard target has therefore been unbuildable for three months**, and no Linux check could see it: `AuraKeyboardController.swift` is excluded from `Package.swift`, the Swift tests call the method on a `Lexicon` (where it exists), and `swift_parse_check.sh` is syntax-only. It was caught by the only mechanism that can catch it — a real Xcode 26.6 compile — which the Codemagic workflow provides and which had not been run since the fix that introduced the defect.
+**Change:** `engine.lexicon.contractionSuggestion(for: word)` (no behaviour change, same method through the object that declares it). `main` at `0284c7f` now archives cleanly, and the IPA contains all five bundles.
+**Impact:** there is a working device build path again, from Linux, without the Mac VM: Codemagic API trigger → artifact download → `pymobiledevice3 apps install`. This is also the first time any of the 2026-12-07 controller changes (caret-trust veto, `WordCommitOutcome`, band-collapse-per-field, the `allowsSelfSizing` wiring) have been compiled. The parse check's blind spot is now demonstrated, not theorised.
+**Evidence:** build `6b17649b5a2575cc096228ca` (failure, log line 694) → `0284c7f` (fix, #279) → build `6b17658e61504a0c67c935c8` (success); IPA `~/Downloads/aura-builds/AuraHost-0284c7f.ipa` (2.3 MB, 5 bundles, `com.jasperdeen.aura` 0.1.0/1).
+
 ## 2026-12-07 — The height bug is a cold-launch container clip, not the suggestion band
 
 **Finding (founder repro + two screenshots, measured):** the keyboard is ~17 pt shorter on the **first** appearance in an app that was not already loaded, persists across keyboard dismiss/reopen, and is fixed only by backgrounding the app and returning. Pixel measurement of the pair: key row tops and row pitch are identical (684/750/819/879 px; 66 px), the suggestion text sits at the same offset above the keys (21 px) and is present in both, while the panel's top edge is **20.5 px (~17 pt) lower** with the loss entirely above the bar's text. That is a **clip at the top of the band** by a host container that is 17 pt short — not the per-field collapse (which is empty, by design, and field-triggered), not a surplus slab, not the dock row, not a layout-profile change.
