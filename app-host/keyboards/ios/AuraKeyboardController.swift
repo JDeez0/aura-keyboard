@@ -981,6 +981,19 @@ final class AuraKeyboardController: UIInputViewController {
     /// negative result, is the more informative order.
     private static let useInputViewAllowsSelfSizing = false
 
+    /// Experiment lever (2026-12-07, gh#276), OFF by default.
+    ///
+    /// `preferredContentSize` is the `UIViewController` property an input-view
+    /// host may consult when it sizes the keyboard's container. This
+    /// controller has never set it. The cold-launch clip (gh#276) is a host
+    /// container that is ~17 pt shorter than Aura's content for the life of an
+    /// app's first input session, so the two candidate mechanisms are "the
+    /// host never sees Aura's size" and "the host sees it too late". This lever
+    /// is the direct test of the first: report it, and report it again whenever
+    /// the content height changes. Single-variable build; do not combine with
+    /// `useInputViewAllowsSelfSizing`.
+    private static let usePreferredContentSizeReporting = false
+
     /// 2026-08-09 (KNOWN-12): `true` is the shipped attempt at the fix the
     /// 2026-08-09 window-height finding precisely implicates — see
     /// `installRootViewPositionConstraintsIfNeeded`'s doc comment for the
@@ -1585,6 +1598,12 @@ final class AuraKeyboardController: UIInputViewController {
         contentDrivenViewTopToBarConstraint = viewTopToBar
         contentDrivenViewHeightConstraint = viewHeight
         lastRequestedHeight = barHeight.constant + keyboardHeight.constant
+        // With the reporting lever on, publish the size immediately rather
+        // than waiting for the first layout pass: the host's first sizing query
+        // is exactly the moment this experiment is trying to reach.
+        if Self.usePreferredContentSizeReporting {
+            updateContentDrivenHeightConstants()
+        }
         log.debug("[height] contentDrivenChain: installed")
     }
 
@@ -1680,6 +1699,14 @@ final class AuraKeyboardController: UIInputViewController {
                                                 to: contentHeight) || wroteAnyConstant
         }
         lastRequestedHeight = effectiveDiagnosticHeight() ?? contentHeight
+        // The host may read this instead of, or before, the constraint graph.
+        // Written only on a real change, like every other height write here.
+        if Self.usePreferredContentSizeReporting {
+            let target = CGSize(width: view.bounds.width, height: contentHeight)
+            if abs(preferredContentSize.height - target.height) > 0.5 {
+                preferredContentSize = target
+            }
+        }
         // Logged only when a constant genuinely moved, so a capture shows
         // real content changes rather than one line per layout pass.
         if wroteAnyConstant {
