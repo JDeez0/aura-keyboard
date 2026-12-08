@@ -951,6 +951,18 @@ final class AuraKeyboardController: UIInputViewController {
 
     /// 2026-08-09 (KNOWN-12): third experiment lever, lowest-confidence of the
     /// three — real evidence on this one is genuinely mixed, not just untested.
+    ///
+    /// 2026-12-07: this lever was **never wired**. The flag existed and its
+    /// documentation described what flipping it would do, but no code read it,
+    /// so any past experiment that flipped it changed nothing and any
+    /// conclusion drawn from one was a conclusion about an inert constant.
+    /// It is now applied in `viewWillAppear` (never `viewDidLoad` — reading
+    /// `self.inputView` that early measurably worsened KNOWN-12, see
+    /// `viewDidLoad`'s note), still `false` by default so landing this changes
+    /// no behaviour. It is the lever the cold-launch shortfall most directly
+    /// implicates: the host sizes the container from its own memory on a cold
+    /// app's first input session, and `allowsSelfSizing` is the property that
+    /// asks it to derive that size from the input view instead.
     /// `self.inputView` (distinct from `self.view`; iOS auto-provides it for a
     /// keyboard extension, this codebase has never touched it) is a real
     /// `UIInputView`, which is the only object type `allowsSelfSizing` exists
@@ -1761,6 +1773,15 @@ final class AuraKeyboardController: UIInputViewController {
         // `view` is TAMIC-on with an active internal chain as small as
         // possible. Idempotent; `viewDidLayoutSubviews` backstops it.
         installContentDrivenHeightChainIfNeeded()
+        // Experiment lever, inert unless the flag is flipped: ask the host to
+        // size its container from this input view rather than from its own
+        // remembered default. See `useInputViewAllowsSelfSizing` — the flag was
+        // dead code until 2026-12-07. Deliberately here and not in
+        // `viewDidLoad`: reading `self.inputView` that early is a documented
+        // hazard in this file (KNOWN-12, 2026-08-09).
+        if Self.useInputViewAllowsSelfSizing {
+            inputView?.allowsSelfSizing = true
+        }
 
         // 2026-08-09 (KNOWN-12): freeze before this appearance's own request
         // overwrites it — see `previousAppearanceRequestedHeight`'s doc
