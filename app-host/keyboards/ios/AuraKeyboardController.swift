@@ -1812,6 +1812,22 @@ final class AuraKeyboardController: UIInputViewController {
         resetModeFromDocument()
         rebuildLayout()
 
+        // `resetForNewField()` above empties the suggestion bar, and the only
+        // thing that refills it is a document sync. Until 2026-12-07 nothing
+        // here asked for one: the appearance relied on the host sending
+        // `textDidChange`/`selectionDidChange` afterwards. When the engine
+        // finished loading *before* this reset — which is exactly what happens
+        // on a cold app launch against an already-warm keyboard extension,
+        // because the lexicon and model are process-cached — the load
+        // completion's own `scheduleDocumentSync()` had come and gone, the bar
+        // was emptied by the reset, and nothing repopulated it until the next
+        // keystroke. That is "the suggestions did not show up at all when I
+        // first opened the app" (founder report, 2026-12-07, on the
+        // `allowsSelfSizing` experiment build; the race is independent of that
+        // lever). One coalesced sync per appearance costs nothing and removes
+        // the window by construction.
+        scheduleDocumentSync()
+
         // The real constraint install is deferred to the first real layout
         // pass (see `viewDidLayoutSubviews`) — see
         // `installOrRefreshHeightConstraint`'s doc comment for why. In
