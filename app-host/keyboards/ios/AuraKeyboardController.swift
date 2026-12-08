@@ -981,6 +981,21 @@ final class AuraKeyboardController: UIInputViewController {
     /// negative result, is the more informative order.
     private static let useInputViewAllowsSelfSizing = false
 
+    /// Experiment lever (2026-12-08, gh#276, untested mechanism), OFF by default.
+    ///
+    /// Every previous lever constrained `view` or asked the host to re-measure.
+    /// The object the host actually owns and reads is `inputView` — a separate,
+    /// system-provided `UIInputView` (see `viewDidLoad`'s note). It has never
+    /// been constrained in this file. If the host sizes its window from
+    /// `inputView`'s frame, then `view`'s required 242 pt has been overflowing a
+    /// 216 pt input view all along, and the fix is to make the input view
+    /// itself 242 pt.
+    ///
+    /// The diagnostic overlay rides along because this is a measurement as much
+    /// as a fix: it shows whether `inputView` is `view` (`v`), its superview
+    /// (`s`) or something else (`-`), and the input view's own height.
+    private static let useInputViewHeightConstraint = true
+
     /// 2026-08-09 (KNOWN-12): `true` is the shipped attempt at the fix the
     /// 2026-08-09 window-height finding precisely implicates — see
     /// `installRootViewPositionConstraintsIfNeeded`'s doc comment for the
@@ -1606,6 +1621,14 @@ final class AuraKeyboardController: UIInputViewController {
     /// (docs/research/gboard-extension-internals.md).
     private var offsetTrickPending = false
 
+    /// `inputView.heightAnchor == contentHeight`, installed by
+    /// `useInputViewHeightConstraint`. The input view is the host's object, not
+    /// ours, so this is deliberately the last graph this file touches.
+    private var inputViewHeightConstraint: NSLayoutConstraint?
+
+    /// Rendered height numbers (this branch only).
+    private var heightDiagnosticLabel: UILabel?
+
 
     /// 2026-08-11 (KNOWN-12, arm B): the chain's ONLY mutation path — every
     /// constant recomputed from content (`preferredHeight` /
@@ -1679,12 +1702,52 @@ final class AuraKeyboardController: UIInputViewController {
             wroteAnyConstant = setChainConstant(contentDrivenViewHeightConstraint,
                                                 to: contentHeight) || wroteAnyConstant
         }
+        if Self.useInputViewHeightConstraint {
+            setChainConstant(inputViewHeightConstraint, to: contentHeight)
+        }
         lastRequestedHeight = effectiveDiagnosticHeight() ?? contentHeight
         // Logged only when a constant genuinely moved, so a capture shows
         // real content changes rather than one line per layout pass.
         if wroteAnyConstant {
             log.debug("[height] contentDrivenChain: constants refreshed")
         }
+    }
+
+    /// Render the height numbers on screen (this branch only).
+    private func updateHeightDiagnosticOverlay() {
+        guard keyboardView != nil else { return }
+        let label: UILabel
+        if let existing = heightDiagnosticLabel {
+            label = existing
+        } else {
+            label = UILabel()
+            label.font = UIFont.monospacedSystemFont(ofSize: 9, weight: .semibold)
+            label.textColor = .white
+            label.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+            label.numberOfLines = 2
+            label.isUserInteractionEnabled = false
+            label.layer.zPosition = 10_000
+            view.addSubview(label)
+            heightDiagnosticLabel = label
+        }
+        let input = inputView
+        let inputHeight = input?.bounds.height ?? -1
+        let inputRelation = input === view ? "v" : (input === view.superview ? "s" : "-")
+        let text = String(format: "v%.0f s%.0f w%.0f r%.0f\ni%.0f%@ b%.0f %@ %.0f",
+                          view.bounds.height,
+                          view.superview?.bounds.height ?? -1,
+                          view.window?.bounds.height ?? -1,
+                          lastRequestedHeight,
+                          inputHeight, inputRelation,
+                          contentDrivenBarHeightConstraint?.constant ?? -1,
+                          traitCollection.verticalSizeClass == .compact ? "c" : "r",
+                          view.bounds.width)
+        if label.text != text { label.text = text }
+        label.sizeToFit()
+        let frame = CGRect(x: 4, y: keyboardView.frame.minY + 2,
+                           width: label.bounds.width + 8,
+                           height: label.bounds.height + 2)
+        if label.frame != frame { label.frame = frame }
     }
 
     /// Idempotent `.constant` write for the chain — sub-half-point deltas are
@@ -1781,6 +1844,15 @@ final class AuraKeyboardController: UIInputViewController {
         // hazard in this file (KNOWN-12, 2026-08-09).
         if Self.useInputViewAllowsSelfSizing {
             inputView?.allowsSelfSizing = true
+        }
+        if Self.useInputViewHeightConstraint, let input = inputView,
+           inputViewHeightConstraint == nil {
+            input.translatesAutoresizingMaskIntoConstraints = false
+            let height = input.heightAnchor.constraint(equalToConstant: 100)
+            height.identifier = "aura.inputView.height"
+            height.priority = .required
+            height.isActive = true
+            inputViewHeightConstraint = height
         }
 
         // 2026-08-09 (KNOWN-12): freeze before this appearance's own request
@@ -2815,6 +2887,9 @@ final class AuraKeyboardController: UIInputViewController {
             // the controller's own `viewSafeAreaInsetsDidChange`, and a
             // width change (rotation, iPad pane resize).
             updateContentDrivenHeightConstants()
+            if Self.useInputViewHeightConstraint {
+                updateHeightDiagnosticOverlay()
+            }
             log.debug("[height] viewDidLayoutSubviews")
             return
         }
