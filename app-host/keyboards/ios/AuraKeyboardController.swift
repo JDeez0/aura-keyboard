@@ -630,6 +630,11 @@ final class AuraKeyboardController: UIInputViewController {
     private var contentDrivenBarLeadingConstraint: NSLayoutConstraint?
     private var contentDrivenBarTrailingConstraint: NSLayoutConstraint?
     private var contentDrivenViewTopToBarConstraint: NSLayoutConstraint?
+
+    /// `bar.bottom == keys.top + constant`. Non-zero only when the host grants a
+    /// window taller than the compact design, so the spare height is split
+    /// evenly above and below the band.
+    private var contentDrivenBarToKeysConstraint: NSLayoutConstraint?
     private var contentDrivenCardHeightConstraint: NSLayoutConstraint?
     private var contentDrivenCardLeadingConstraint: NSLayoutConstraint?
     private var contentDrivenCardTrailingConstraint: NSLayoutConstraint?
@@ -1543,6 +1548,12 @@ final class AuraKeyboardController: UIInputViewController {
         keyboardHeight.identifier = "aura.contentChain.keyboardHeight"
         let barHeight = suggestionBar.heightAnchor.constraint(
             equalToConstant: suggestionBar.preferredHeight())
+        // The gap between the band and the keys. Zero in the compact design; it
+        // only grows when the host gives a taller window, which is how the
+        // spare space is split evenly above and below the band instead of
+        // leaving one gap at the top (2026-12-08, founder's choice).
+        let barToKeys = suggestionBar.bottomAnchor.constraint(
+            equalTo: keyboardView.topAnchor, constant: 0)
         barHeight.identifier = "aura.contentChain.barHeight"
         let barLeading = suggestionBar.leadingAnchor.constraint(
             equalTo: view.leadingAnchor, constant: sideInset)
@@ -1579,12 +1590,13 @@ final class AuraKeyboardController: UIInputViewController {
             keyboardHeight,
             barLeading,
             barTrailing,
-            suggestionBar.bottomAnchor.constraint(equalTo: keyboardView.topAnchor),
+            barToKeys,
             barHeight,
             viewTopToBar
         ])
         contentDrivenKeyboardHeightConstraint = keyboardHeight
         contentDrivenBarHeightConstraint = barHeight
+        contentDrivenBarToKeysConstraint = barToKeys
         contentDrivenBarLeadingConstraint = barLeading
         contentDrivenBarTrailingConstraint = barTrailing
         contentDrivenViewTopToBarConstraint = viewTopToBar
@@ -1699,13 +1711,22 @@ final class AuraKeyboardController: UIInputViewController {
         // to the container), so it flipped between fitted and natural forever.
         var finalContentHeight = contentHeight
         var topGap: CGFloat = 0
+        var barToKeys: CGFloat = 0
         if let containerHeight = view.superview?.bounds.height, containerHeight > 0,
            containerHeight > contentHeight + 0.5 {
-            topGap = containerHeight - contentHeight
+            // Split the surplus evenly above and below the band, so the bar is
+            // centred in the space it has rather than pushed to the top of a
+            // taller keyboard. Same content in both states; only the padding
+            // around the band changes.
+            let surplus = containerHeight - contentHeight
+            topGap = (surplus / 2).rounded()
+            barToKeys = surplus - topGap
             finalContentHeight = containerHeight
         }
         wroteAnyConstant = setChainConstant(contentDrivenViewTopToBarConstraint,
                                             to: topGap) || wroteAnyConstant
+        wroteAnyConstant = setChainConstant(contentDrivenBarToKeysConstraint,
+                                            to: barToKeys) || wroteAnyConstant
 
         // While the iOS 26 offset trick holds its pre-first-draw shim, the
         // per-pass refresh must not clobber it (see `offsetTrickPending`).
