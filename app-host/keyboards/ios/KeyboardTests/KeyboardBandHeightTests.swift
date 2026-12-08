@@ -34,9 +34,11 @@ final class KeyboardBandHeightTests: XCTestCase {
     /// The bar's expanded height. 21.7 is the measured iOS 26 system
     /// suggestion-bar height; the docs and a stale comment said 45, and the
     /// tests agreed with the 45.
-    func testTheExpandedBarIsTheMeasuredHeight() {
-        XCTAssertEqual(KeyboardBandHeight.suggestionBarExpanded, 21.7)
-        XCTAssertEqual(KeyboardBandHeight.suggestionBarHeight(collapsed: false), 21.7)
+    func testTheExpandedBarIsTheFounderChosenBand() {
+        // 21.7 is the measured system bar; 27.5 is that plus breathing room,
+        // bought with the space the compact profile frees. See the constant.
+        XCTAssertEqual(KeyboardBandHeight.suggestionBarExpanded, 27.5)
+        XCTAssertEqual(KeyboardBandHeight.suggestionBarHeight(collapsed: false), 27.5)
     }
 
     /// Collapsed is zero, and the difference is exactly what a user sees as the
@@ -45,7 +47,7 @@ final class KeyboardBandHeightTests: XCTestCase {
         XCTAssertEqual(KeyboardBandHeight.suggestionBarCollapsed, 0)
         XCTAssertEqual(KeyboardBandHeight.suggestionBarHeight(collapsed: true), 0)
         XCTAssertEqual(KeyboardBandHeight.suggestionBarExpanded
-                       - KeyboardBandHeight.suggestionBarHeight(collapsed: true), 21.7)
+                       - KeyboardBandHeight.suggestionBarHeight(collapsed: true), 27.5)
     }
 
     /// The key grid's own total at iPhone 15 portrait width.
@@ -57,7 +59,7 @@ final class KeyboardBandHeightTests: XCTestCase {
     /// puts band + grid at exactly 216.0 and absorbs any larger container above
     /// the band.
     func testTheKeyGridFitsTheContainersColdLaunchHeight() {
-        XCTAssertEqual(keys, 194.3, accuracy: 0.2,
+        XCTAssertEqual(keys, 188.5, accuracy: 0.2,
                        "topInset + 4·rowHeight + 3·rowSpacing + bottomInset at 393 pt")
     }
 
@@ -87,7 +89,7 @@ final class KeyboardBandHeightTests: XCTestCase {
         let collapsed = KeyboardBandHeight.contentHeight(
             bar: KeyboardBandHeight.suggestionBarHeight(collapsed: true),
             card: nil, keyboard: keys)
-        XCTAssertEqual(expanded - collapsed, 21.7, accuracy: 0.0001)
+        XCTAssertEqual(expanded - collapsed, 27.5, accuracy: 0.0001)
     }
 
     // MARK: The 2026-08 reflect-card regression

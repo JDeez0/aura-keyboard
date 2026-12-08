@@ -606,7 +606,10 @@ public struct KeyboardMetrics: Equatable, Sendable {
             // band + grid = 216.0 exactly: caps are 2.9% shorter than stock
             // (41.96 vs 43.2) and the row pitch is 49.2 instead of 54.0.
             // `KeyboardMetricsFittingTests` pins both totals.
-            baseRowHeight = 41.8; baseRowSpacing = 7.2; baseKeySpacing = 7.4; baseHorizontalInset = 4.0
+            // Grid 188.5 at 393 pt, so band (27.5) + grid = 216.0 exactly. The
+            // caps stay 41.96 (2.9% under stock's 43.2); the tightening comes
+            // out of the row gaps, which is the cheapest place to find it.
+            baseRowHeight = 41.8; baseRowSpacing = 5.28; baseKeySpacing = 7.4; baseHorizontalInset = 4.0
         case (.phone, true):
             // Trimmed with the portrait profile (2026-12-08, gh#276): landscape
             // must stay SHORTER than portrait, and the compact portrait grid is

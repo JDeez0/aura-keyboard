@@ -47,9 +47,22 @@ public enum KeyboardBandHeight {
     /// could see them — which is how the band tests came to assert a 45 pt bar
     /// while the shipping code used 21.7 and nothing failed (gh#261).
     ///
-    /// 21.7 is the measured iOS 26 system suggestion-bar height. Collapsed is
-    /// zero; the strip stays visible as a thin glass pad either way.
-    public static let suggestionBarExpanded: CGFloat = 21.7
+    /// The band above the keys, in points, on every appearance.
+    ///
+    /// 21.7 is the measured iOS 26 system suggestion-bar height; 27.5 is that
+    /// height plus breathing room above and below the text, bought with the
+    /// space the compact profile frees (2026-12-08, founder: "put the space we
+    /// are saving to work"). The text itself is unchanged and stays centred —
+    /// what grows is the gap between the top of the keys and the visual top
+    /// edge of the keyboard.
+    ///
+    /// This is THE dial for that gap. `KeyboardBandHeightTests` pins the rule
+    /// that band + compact grid == 216.0, the height the host actually grants,
+    /// so raising this takes the difference out of the key grid and never out
+    /// of the total.
+    ///
+    /// Collapsed is zero; the strip stays visible as a thin glass pad either way.
+    public static let suggestionBarExpanded: CGFloat = 27.5
     public static let suggestionBarCollapsed: CGFloat = 0
 
     /// The height the suggestion bar should claim for its current state.
