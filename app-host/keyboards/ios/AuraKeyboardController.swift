@@ -981,6 +981,19 @@ final class AuraKeyboardController: UIInputViewController {
     /// negative result, is the more informative order.
     private static let useInputViewAllowsSelfSizing = false
 
+    /// Experiment lever (2026-12-07, gh#276), OFF by default.
+    ///
+    /// The third candidate mechanism for the cold-launch clip: the host sizes
+    /// its container once per input session and never re-reads it. If that is
+    /// true, telling the host the input view's size is invalid makes it ask
+    /// again — after Aura's constraint graph has actually been laid out, which
+    /// is the one thing a cold launch cannot guarantee. One-shot per
+    /// appearance, so it cannot loop. Uses `self.inputView`, which is only a
+    /// documented hazard in `viewDidLoad` (see that method's note); this runs
+    /// at the end of a real layout pass.
+    private static let useForcedSizeRefresh = false
+    private var didForceSizeRefreshThisAppearance = false
+
     /// 2026-08-09 (KNOWN-12): `true` is the shipped attempt at the fix the
     /// 2026-08-09 window-height finding precisely implicates — see
     /// `installRootViewPositionConstraintsIfNeeded`'s doc comment for the
@@ -1773,6 +1786,7 @@ final class AuraKeyboardController: UIInputViewController {
         // `view` is TAMIC-on with an active internal chain as small as
         // possible. Idempotent; `viewDidLayoutSubviews` backstops it.
         installContentDrivenHeightChainIfNeeded()
+        didForceSizeRefreshThisAppearance = false
         // Experiment lever, inert unless the flag is flipped: ask the host to
         // size its container from this input view rather than from its own
         // remembered default. See `useInputViewAllowsSelfSizing` — the flag was
@@ -2799,6 +2813,13 @@ final class AuraKeyboardController: UIInputViewController {
             // the controller's own `viewSafeAreaInsetsDidChange`, and a
             // width change (rotation, iPad pane resize).
             updateContentDrivenHeightConstants()
+            // The graph is laid out by this point; if the host sized its
+            // container before that, this is the earliest moment it can be
+            // told to look again.
+            if Self.useForcedSizeRefresh, !didForceSizeRefreshThisAppearance {
+                didForceSizeRefreshThisAppearance = true
+                inputView?.invalidateIntrinsicContentSize()
+            }
             log.debug("[height] viewDidLayoutSubviews")
             return
         }
