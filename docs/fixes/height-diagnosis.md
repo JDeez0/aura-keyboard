@@ -237,6 +237,50 @@ user-visible behaviour and the pair of readings across states: the top edge is
 lower on the first appearance and taller after app activation, the key grid is
 pixel-identical in both, and none of the five mechanisms tried changes it.
 
+### What 216 actually is, and why the design has been asking for too much
+
+The stock keyboard measurements in `planning/16` decompose exactly:
+
+```
+container on screen        240.5 pt  (611.5 .. 852)
+  keys area                216.0      (10.8 top gap + 4x43.2 caps + 3x10.8 gaps)
+  system dock strip         24.5      (globe / dictation, drawn BELOW the extension)
+```
+
+**216.0 is the stock keyboard's whole key area** — the number the host gives a
+keyboard extension on a cold launch to the point. Aura's design asks for
+242.4 = 220.7 of grid + a 21.7 band, and its grid is 4.7 pt taller than stock's
+because of its own padding. So on a cold launch the host hands out the *stock
+keys-only* height, and Aura's request for a band on top of slightly-taller keys
+does not fit in it.
+
+That reframes "the host is wrong": the cold number is the platform's sane
+default, and the warm 242 is the host honouring Aura's (larger) request. Which
+means the band cannot be shown on a cold appearance *at Aura's current key
+padding*, and the only correct thing to do with a 216 pt session is to fit into
+it.
+
+
+### The design that makes the band consistent anyway
+
+The founder's constraint is that the suggestion bar should have the same height
+every time. That is achievable without controlling the container, by letting the
+GRID absorb the difference:
+
+- the band is **always 21.7 pt** (or 0 in a no-assistance field, by design);
+- the grid is fitted into `container − band`: padding first, then row spacing,
+  **never a cap** — cap frames must stay stock-coincident for the host's
+  forwarding map (#219);
+- a warm session has room for the natural grid, so it is unchanged; a cold
+  session tightens row spacing from 10.9 to ~6.9 and drops the paddings.
+
+`KeyboardMetrics.fittedToHeight` is the rule (pure, six tests). The first
+attempt at wiring it oscillated — it compared the container with the CURRENT
+content height, which the fit had just reduced to the container, so the next
+pass concluded no fit was needed and asked for 242 again. The rule now compares
+the container with the NATURAL height, measured with any fit cleared, so a fit
+cannot feed back into its own input.
+
 ### Why no Aura-side constraint can fix it
 
 Already argued above and now confirmed by the trigger: the container is chosen
