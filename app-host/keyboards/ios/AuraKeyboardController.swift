@@ -992,7 +992,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// is the direct test of the first: report it, and report it again whenever
     /// the content height changes. Single-variable build; do not combine with
     /// `useInputViewAllowsSelfSizing`.
-    private static let usePreferredContentSizeReporting = false
+    private static let usePreferredContentSizeReporting = true
 
     /// 2026-08-09 (KNOWN-12): `true` is the shipped attempt at the fix the
     /// 2026-08-09 window-height finding precisely implicates — see
