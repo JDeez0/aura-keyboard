@@ -192,6 +192,33 @@ session: that one is ours, by design, and shows an *empty* band. This one is the
 host's, shows a *populated* band with its top clipped, and is triggered by app
 lifecycle rather than by field traits.
 
+### Measured on the device, 2026-12-08 — the host owns the number
+
+A diagnostic build (no height lever) rendered the four numbers on screen; read
+from screenshots on an iPhone 15 / iOS 27.0, Messages:
+
+| state | extension view | superview (container) | window | requested |
+|---|---|---|---|---|
+| first session after cold launch | 242 | **216** | **216** | 242.4 |
+| after app activation | 242 | **242** | **242** | 242.4 |
+
+Aura's view is at its full content height in both states. The host's container
+and window are 216 — Apple's default keyboard height — on the first session of
+a freshly launched app, and 242 afterwards. The view is bottom-pinned, so the
+top 26.4 pt is clipped: 21.7 of band plus 4.7 of the grid's top padding, which
+is why the caps look intact and only the band loses its top.
+
+**The host chooses the session height and does not re-measure inside a
+session.** Installing the same constraint graph in `viewDidLoad` (lever E) does
+not change it; `allowsSelfSizing` (A) and `preferredContentSize` (B) do not
+change the first session either, although B's published value went sticky,
+which is the evidence that the host *does* follow a size change made during a
+session.
+
+Every earlier account is now excluded by measurement: requested height, view
+height, width and size class all agree with the design; the collapse is not
+involved; the band's 21.7 pt is not the delta (26.4 is).
+
 ### Why no Aura-side constraint can fix it
 
 Already argued above and now confirmed by the trigger: the container is chosen
