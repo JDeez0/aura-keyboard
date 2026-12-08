@@ -37,7 +37,8 @@ whatever the device can settle.
 | #257 / PR #260 | mid-word caret strands characters | **merged** (`71c5109`) | yes (logic) | yes, needs build |
 | #258 | `tapBuffer`/`cachedCorrection` survive a caret move | **fixed, in review** | yes (logic) | yes, needs build |
 | #259 | backspace swallowed when a revert declines | **fixed, in review** | yes (logic) | yes, needs build |
-| #261 | top edge intermittently sits lower | **part 4 + test pinning done**; audit says the rest is by-design per-field collapse; parts 1–3 held for a Mac build | yes (band arithmetic + screenshot tool) | yes, screenshot pair + build |
+| #261 | top edge intermittently sits lower | **split: per-field collapse decided (keep); the real remaining bug is #276** | yes (band arithmetic + screenshot tool) | yes, cold-launch repro |
+| #276 | cold app launch clips the band ~17 pt until the app is backgrounded | **diagnosed, lever wired (off); needs a build** | partly (measurements) | yes, lever experiments |
 | KNOWN-12 | height ratchet / lockup | fixed, unconfirmed on device | no | yes, needs build |
 | Dead keys | empty hit map / touch loss | self-heal shipped, never run | no | yes, needs build |
 | #255 | device test batch (autocorrect/vocabulary) | waiting on device | partly (expectations) | yes, needs build |

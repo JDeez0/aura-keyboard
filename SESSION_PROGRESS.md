@@ -17,6 +17,16 @@ A dated record of **decisions, gates and material changes**. Newest first.
 
 ---
 
+## 2026-12-07 — The height bug is a cold-launch container clip, not the suggestion band
+
+**Finding (founder repro + two screenshots, measured):** the keyboard is ~17 pt shorter on the **first** appearance in an app that was not already loaded, persists across keyboard dismiss/reopen, and is fixed only by backgrounding the app and returning. Pixel measurement of the pair: key row tops and row pitch are identical (684/750/819/879 px; 66 px), the suggestion text sits at the same offset above the keys (21 px) and is present in both, while the panel's top edge is **20.5 px (~17 pt) lower** with the loss entirely above the bar's text. That is a **clip at the top of the band** by a host container that is 17 pt short — not the per-field collapse (which is empty, by design, and field-triggered), not a surplus slab, not the dock row, not a layout-profile change.
+**Why:** the container is the host's (KNOWN-12: it matches the requested height on 0/984 samples; declaring 300 vs 700 pt never changed the rendered size). A cold launch creates the input session with a remembered/default height (~225 pt vs Aura's 242.4); dismiss/re-show keeps that session, app activation creates a new one that measures the already-laid-out extension.
+**Impact:** gh#261's remaining height question splits into two tracks — the per-field collapse (decided: keep) and host session sizing (gh#276). No Aura constraint can add height; the levers are `inputView.allowsSelfSizing`, `preferredContentSize`, an early forced measure, the offset trick, in that order, one variable per build.
+**Also changed:** `useInputViewAllowsSelfSizing` was **dead code** — defined and never read, so any past experiment with it tested nothing. Now applied in `viewWillAppear` (not `viewDidLoad`, a documented hazard), still `false`: landing it changes no behaviour.
+**Evidence:** `docs/fixes/height-diagnosis.md` ("the cold-launch signature"); gh#276; gh#277; `KeyboardChromePolicy.swift:27`; the two founder screenshots measured with `tools/screenshot_profile.py`. 991 Linux tests, 0 failures; 194-file parse.
+
+---
+
 ## 2026-12-07 — Keyboard height: the model is correct, and the per-field difference is kept on purpose
 
 **Decision / Change:** re-derived every input to the root-view height and checked it against the device log (220.726 keys + 21.7 bar = 242.43, measured 242.33), then separated the five mechanisms that can move the painted top edge. Two consequences were not previously written down: a container shortfall of 21.7 pt or less is geometrically identical to a collapsed suggestion band (only clipped bar *text* distinguishes them), and the system dock row moves the keys with the top edge (24.5 pt, toggled by `hasDictationKey`, which the code never reads). Established that gh#261 parts 1–2 cannot *add* height: a required height plus a bottom pin already resolves when the container is short, and the host clips the overflow; only `inputView.allowsSelfSizing` and the offset trick change what the host grants. **Founder decision: the per-field 21.7 pt difference stands** — Aura matches the system keyboard's no-QuickType behaviour rather than carrying a permanent empty strip. Parts 1–2 remain held until a build can compile them.
