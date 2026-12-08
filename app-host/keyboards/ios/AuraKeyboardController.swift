@@ -979,7 +979,7 @@ final class AuraKeyboardController: UIInputViewController {
     /// `useDemoteThenInstallTechnique` above, so it is safe to combine with
     /// either — though testing it alone first, given LimeIME's concrete
     /// negative result, is the more informative order.
-    private static let useInputViewAllowsSelfSizing = false
+    private static let useInputViewAllowsSelfSizing = true
 
     /// 2026-08-09 (KNOWN-12): `true` is the shipped attempt at the fix the
     /// 2026-08-09 window-height finding precisely implicates — see
