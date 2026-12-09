@@ -29,6 +29,18 @@ A dated record of **decisions, gates and material changes**. Newest first.
 
 ---
 
+---
+
+## 2026-12-08 — Session review: one real fix, and a height problem that is the platform's
+
+**Honest summary (founder's judgement, recorded as given):** most of the height work did not change what a user feels. One thing did, and it was blocking everything else — **the keyboard target had not compiled since 2026-09-09** (#279). Every fix merged in those three months went into a tree that could not build, and no Linux check could see it. The first cloud archive found it immediately.
+
+**Measured, not inferred:** the host gives the extension **216 pt** on the first appearance after a cold app launch and **242** afterwards, and never re-measures inside a session. 216.0 is the stock keyboard's own keys-only area (`planning/16`: 240.5 container − 24.5 dock strip). Seven single-variable builds tested five mechanisms (allowsSelfSizing, preferredContentSize, intrinsic invalidation, reloadInputViews, early chain install, input-view constraints, conform-then-grow). None moved the first number; one showed that on iOS 27 `inputView === view`, which is why all input-view levers were no-ops.
+
+**Process failures, recorded:** measurement came sixth when it should have been first (the overlay produced more in one build than four levers); five of the seven levers were the same idea with a different API; two self-inflicted regressions (an oscillating fit rule, and a band-to-keys gap with the wrong sign); one lever built and never installed.
+
+**State:** `main` carries the compile fix, the build/install loop and the caret fixes verified on device (#281, #284). The height redesign is held on `fix/276-simple` — it removes the clipping but permanently shortens caps 2.9%, and the founder has not seen the current build. The problem is not resolved, and the two honest options both leave the cold/warm difference in place; `docs/fixes/session-review-2026-12-08.md` says so plainly, and `docs/research/apple-feedback-cold-launch-height.md` carries the platform report.
+
 ## 2026-12-08 — The cold-launch height difference is the host's, measured and closed
 
 **Finding:** a diagnostic build that renders its numbers on screen (PG008 forbids logging them) measured the pair on an iPhone 15 / iOS 27.0: view **242** in both states, container and window **216** on the first appearance after a cold app launch, **242** after app activation. The host picks the session height itself, does not re-measure inside a session, and the extension cannot influence the first session through any API this file can reach. Six builds tested five mechanisms (`allowsSelfSizing`, `preferredContentSize`, `invalidateIntrinsicContentSize`, `reloadInputViews`, early constraint install, in-session grow, input-view constraints); none moved it. The key grid is pixel-identical cold and warm — only the suggestion band differs.
