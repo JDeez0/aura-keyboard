@@ -3171,7 +3171,7 @@ final class AuraKeyboardController: UIInputViewController {
             // space that committed it (exactly `revertPlan`'s contract).
             plan = TextEditing.revertPlan(literal: correction.literal, corrected: correctedSuffix)
         } else if before.count > correctedSuffix.count,
-                  let trailing = String(before.last),
+                  let trailing = String(before.last!),
                   TextEditing.commitsPendingWord(trailing),
                   before.dropLast().hasSuffix(correctedSuffix) {
             // The correction was committed by word-ending punctuation
